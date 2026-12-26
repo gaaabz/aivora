@@ -1,0 +1,29 @@
+{
+  "version": "3.8.0",
+  "targets": {
+    "win32-x64": {
+      "sha256": "89add6691c55a46f89b5f72bbecb51e57e9d221ac0ed2b3ff7d391f4ed878d27",
+      "bytes": 8944714
+    },
+    "win32-arm64": {
+      "sha256": "073c39158ff7580b57f1e82b94846bc616da062f51734c144f0eac916c55df6c",
+      "bytes": 8103857
+    },
+    "darwin-x64": {
+      "sha256": "071f251b347b9ae16f41f01be37571ebaa8d1edc8909a66114af79dbfc925d56",
+      "bytes": 8770241
+    },
+    "darwin-arm64": {
+      "sha256": "2de91724207d8db7dbcc7aee17def5d601e13e47b08472f4cd4973047643dc15",
+      "bytes": 8260822
+    },
+    "linux-x64": {
+      "sha256": "e2150199005ebb5b8177eae293497f5e9e798891b31e1a10d1ac5c68e0a57738",
+      "bytes": 8663012
+    },
+    "linux-arm64": {
+      "sha256": "adb1ddc2d89e02d15df55618f40f44cc1d919614ce9b06f0db2194afbff6230a",
+      "bytes": 7978966
+    }
+  }
+}

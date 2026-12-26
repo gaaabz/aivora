@@ -1,0 +1,47 @@
+{
+  "version": "1.9.2",
+  "installedBytes": 201428204,
+  "license": "MIT",
+  "engine": {
+    "path": "",
+    "url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.2/whisper-bin-x64.zip",
+    "sha256": "49dcc16de826f20bd53d44f947a1ae49dfa81f86cad67a64d80820cb192d674a",
+    "bytes": 8194445,
+    "author": "The ggml authors",
+    "sourceCode": "https://github.com/ggml-org/whisper.cpp/tree/306c88f4d1286aec1bf96e544632897886af5501"
+  },
+  "model": {
+    "path": "models",
+    "file": "ggml-small-q5_1.bin",
+    "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin",
+    "sha256": "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
+    "bytes": 190085487,
+    "author": "OpenAI, convertido por whisper.cpp",
+    "sourceCode": "https://github.com/openai/whisper"
+  },
+  "detector": {
+    "path": "models",
+    "file": "ggml-silero-v6.2.0.bin",
+    "url": "https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin",
+    "sha256": "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987",
+    "bytes": 885098,
+    "author": "Silero Team, convertido por ggml-org",
+    "sourceCode": "https://github.com/snakers4/silero-vad"
+  },
+  "font": {
+    "path": "fonts",
+    "file": "Montserrat-Bold.ttf",
+    "url": "https://raw.githubusercontent.com/JulietaUla/Montserrat/555facfb2a18c72c3c0380f0d9c0f060453a9058/fonts/ttf/Montserrat-Bold.ttf",
+    "sha256": "bc6e854971cea46b463be6f9eef4d9cd52f51cfc1fc0dd90c9d3e6483dc0ec61",
+    "bytes": 454864,
+    "author": "The Montserrat Project Authors",
+    "sourceCode": "https://github.com/JulietaUla/Montserrat"
+  },
+  "fontLicense": {
+    "path": "fonts",
+    "file": "Montserrat-OFL.txt",
+    "url": "https://raw.githubusercontent.com/JulietaUla/Montserrat/555facfb2a18c72c3c0380f0d9c0f060453a9058/OFL.txt",
+    "sha256": "8b7141c03fa4f8d44e6345d5d4931709290f0f67875e452e95ac1fd3a027802e",
+    "bytes": 4400
+  }
+}

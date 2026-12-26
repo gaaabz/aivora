@@ -1,0 +1,37 @@
+{
+  "name": "aivora",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aivora — harness de LLM local (Electron + Vite + React + TypeScript).",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "lint": "biome check . && node scripts/third-party-skills.mjs check",
+    "typecheck": "tsc -p packages/contracts/tsconfig.json && tsc -p apps/backend/tsconfig.json && tsc -p apps/desktop/tsconfig.json && tsc -p apps/web/tsconfig.json",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "check:acceptance": "node scripts/acceptance.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.2.0",
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "electron": "^38.0.0",
+    "electron-builder": "26.16.1",
+    "esbuild": "^0.25.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0",
+    "vitest": "^3.2.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

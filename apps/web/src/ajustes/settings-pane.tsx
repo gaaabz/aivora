@@ -1,0 +1,54 @@
+import type { JSX } from "react"
+
+import { RoutinesPane } from "@/routines/routines-pane"
+
+import { AppearancePane } from "./panes/appearance-pane"
+import { AppsPane, type AppsPaneProps } from "./panes/apps-pane"
+import { ArchivedPane } from "./panes/archived-pane"
+import { ClientsPane } from "./panes/clients-pane"
+import { GeneralPane } from "./panes/general-pane"
+import { KeysPane } from "./panes/keys-pane"
+import { MemoryPane } from "./panes/memory-pane"
+import { NotificationsSection } from "./panes/notifications-pane"
+import { ProvidersPane } from "./panes/providers-pane"
+import { SkillsPane } from "./panes/skills-pane"
+import { VaultPane } from "./panes/vault-pane"
+import { VideoPane } from "./panes/video-pane"
+import { VoicePane } from "./panes/voice-pane"
+import type { SettingsPaneId } from "./settings-nav"
+
+export function SettingsPane({
+  pane,
+  ...links
+}: { readonly pane: SettingsPaneId } & AppsPaneProps): JSX.Element {
+  switch (pane) {
+    case "general":
+      return <GeneralPane />
+    case "appearance":
+      return <AppearancePane />
+    case "providers":
+      return <ProvidersPane />
+    case "clients":
+      return <ClientsPane />
+    case "vault":
+      return <VaultPane />
+    case "memory":
+      return <MemoryPane />
+    case "skills":
+      return <SkillsPane />
+    case "video":
+      return <VideoPane />
+    case "notif":
+      return <NotificationsSection />
+    case "keys":
+      return <KeysPane />
+    case "apps":
+      return <AppsPane {...links} />
+    case "voice":
+      return <VoicePane onPaneChange={links.onPaneChange} />
+    case "routines":
+      return <RoutinesPane />
+    case "archived":
+      return <ArchivedPane />
+  }
+}

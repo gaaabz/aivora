@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/dist",
+      "!docs",
+      "!odd",
+      "!.atl",
+      "!apps/web/src/components/ui",
+      "!apps/web/src/components/ai-elements",
+      "!apps/web/src/vendor/t3code",
+      "!pnpm-lock.yaml",
+      "!LICENSE-t3code.md",
+      "!third_party",
+      "!**/*.css"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "enabled": true
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "asNeeded",
+      "trailingCommas": "all"
+    }
+  }
+}

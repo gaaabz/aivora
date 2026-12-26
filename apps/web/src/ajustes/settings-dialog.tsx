@@ -1,0 +1,138 @@
+import { Search, X } from "lucide-react"
+import type { JSX, ReactNode } from "react"
+import { useEffect, useState } from "react"
+
+import { useBrands } from "@/clients/brand/brand-store"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
+import { cn } from "@/lib/utils"
+
+import { type NetworkTarget, OpenNetwork } from "./open-network"
+import {
+  DEFAULT_SETTINGS_PANE,
+  filterSettingsNav,
+  type SettingsPaneId,
+  settingsPaneTitle,
+} from "./settings-nav"
+import { SettingsPane } from "./settings-pane"
+
+export interface SettingsBodyProps {
+  readonly pane: SettingsPaneId
+  readonly onPaneChange: (pane: SettingsPaneId) => void
+  readonly initialQuery?: string
+  readonly onOpenNetwork?: (target: NetworkTarget) => void
+}
+
+export function SettingsBody({
+  pane,
+  onPaneChange,
+  initialQuery = "",
+  onOpenNetwork,
+}: SettingsBodyProps): JSX.Element {
+  const [query, setQuery] = useState(initialQuery)
+  const groups = filterSettingsNav(query)
+
+  return (
+    <div className="flex h-full min-h-0 w-full">
+      <nav
+        aria-label="Ajustes"
+        className="flex w-60 flex-none flex-col gap-1 overflow-y-auto border-r border-white/6 bg-[#0C0C0E] px-3 py-3"
+      >
+        <InputGroup className="mb-2 h-9 rounded-lg border-white/6 bg-[#151517]">
+          <InputGroupAddon className="pl-3 text-(--ink-250)">
+            <Search strokeWidth={1.8} aria-hidden="true" className="size-4" />
+          </InputGroupAddon>
+          <InputGroupInput
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar ajustes"
+            aria-label="Buscar ajustes"
+            className="placeholder:text-(--ink-250)"
+          />
+        </InputGroup>
+        {groups.map((group) => (
+          <div key={group.label} className="mb-4 flex flex-col gap-1">
+            <div className="px-3 pt-2 pb-1 text-xs font-medium text-(--ink-250)">{group.label}</div>
+            {group.items.map((item) => {
+              const active = item.id === pane
+              return (
+                <Button
+                  key={item.id}
+                  type="button"
+                  variant="ghost"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => onPaneChange(item.id)}
+                  className={cn(
+                    "h-8 justify-start rounded-lg px-3 text-sm font-normal text-[#A1A1AA] hover:bg-[#18181B] hover:text-[#A1A1AA]",
+                    active && "bg-[#1A1A1D] text-[#EDEDEF] hover:text-[#EDEDEF]",
+                  )}
+                >
+                  {item.label}
+                </Button>
+              )
+            })}
+          </div>
+        ))}
+      </nav>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-14 flex-none items-center gap-2 border-b border-white/5 pr-4 pl-7">
+          <span className="text-(--ink-250)">Ajustes</span>
+          <span className="text-(--ink-250)">/</span>
+          <span className="font-medium">{settingsPaneTitle(pane)}</span>
+          <div className="flex-1" />
+          <DialogClose asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Cerrar"
+              className="size-8 rounded-[7px] text-(--ink-250) hover:bg-[#1C1C1F]"
+            >
+              <X strokeWidth={2} aria-hidden="true" className="size-4" />
+            </Button>
+          </DialogClose>
+        </div>
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto flex max-w-full flex-col gap-8 px-8 pt-6 pb-8">
+            <SettingsPane pane={pane} onPaneChange={onPaneChange} onOpenNetwork={onOpenNetwork} />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export const SettingsTrigger = DialogTrigger
+
+export function SettingsDialog({ children }: { readonly children: ReactNode }): JSX.Element {
+  const [pane, setPane] = useState<SettingsPaneId>(DEFAULT_SETTINGS_PANE)
+  const [open, setOpen] = useState(false)
+  const [network, setNetwork] = useState<NetworkTarget | null>(null)
+  const { open: brand } = useBrands()
+  useEffect(() => {
+    if (brand !== null) setOpen(false)
+  }, [brand])
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      {children}
+      {network === null ? null : <OpenNetwork target={network} onOpened={() => setNetwork(null)} />}
+      <DialogContent
+        showCloseButton={false}
+        className="flex h-[min(760px,88vh)] w-[min(1280px,94vw)] max-w-none gap-0 overflow-hidden rounded-2xl border-white/8 bg-[#0F0F11] p-0 shadow-[0_30px_80px_rgba(0,0,0,0.6)] sm:max-w-none"
+      >
+        <DialogTitle className="sr-only">Ajustes</DialogTitle>
+        <DialogDescription className="sr-only">{settingsPaneTitle(pane)}</DialogDescription>
+        <SettingsBody pane={pane} onPaneChange={setPane} onOpenNetwork={setNetwork} />
+      </DialogContent>
+    </Dialog>
+  )
+}

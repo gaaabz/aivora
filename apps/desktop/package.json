@@ -1,0 +1,10 @@
+{
+  "name": "@aivora/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aivora Electron main process and preload bridge.",
+  "dependencies": {
+    "@aivora/contracts": "workspace:*"
+  }
+}

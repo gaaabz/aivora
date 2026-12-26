@@ -1,0 +1,68 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { Arch, Platform, build as pack } from "electron-builder"
+import { build as viteBuild } from "vite"
+import { APP_ID, APP_NAME } from "../apps/desktop/src/installed-app.ts"
+import { licenseNotices } from "./lib/license-notices.mjs"
+import { buildRuntime, ROOT } from "./lib/stack.mjs"
+
+const VERSION = process.argv[2] ?? "0.0.0"
+const WORK = "dist/installer"
+const APP = `${WORK}/app`
+const LICENSES = `${WORK}/licenses`
+
+rmSync(join(ROOT, WORK), { recursive: true, force: true })
+mkdirSync(join(ROOT, LICENSES), { recursive: true })
+
+const sources = await buildRuntime({ log: console.log, outdir: APP, sourcemap: false })
+const collect = {
+  name: "aivora:sources",
+  generateBundle() {
+    sources.push(...this.getModuleIds())
+  },
+}
+await viteBuild({
+  configFile: join(ROOT, "apps/web/vite.config.ts"),
+  root: join(ROOT, "apps/web"),
+  logLevel: "warn",
+  build: { outDir: join(ROOT, APP, "web"), emptyOutDir: true, sourcemap: false },
+  plugins: [collect],
+  worker: { plugins: () => [collect] },
+})
+
+writeFileSync(join(ROOT, LICENSES, "THIRD-PARTY-NOTICES.md"), `${licenseNotices(sources)}\n`)
+writeFileSync(
+  join(ROOT, APP, "package.json"),
+  JSON.stringify({
+    name: "aivora",
+    productName: APP_NAME,
+    version: VERSION,
+    description: APP_NAME,
+    author: APP_NAME,
+    main: "main.cjs",
+  }),
+)
+
+await pack({
+  projectDir: ROOT,
+  targets: Platform.WINDOWS.createTarget("nsis", Arch.x64),
+  publish: "never",
+  config: {
+    appId: APP_ID,
+    productName: APP_NAME,
+    directories: { app: APP, output: `${WORK}/out` },
+    files: ["**/*", "!**/node_modules/**"],
+    extraFiles: [{ from: LICENSES, to: "licenses" }],
+    electronLanguages: ["es", "es-419", "en-US"],
+    npmRebuild: false,
+    publish: null,
+    win: { icon: join(ROOT, "apps/web/src/assets/aivora-isotype.png") },
+    nsis: {
+      artifactName: `Aivora-Setup-${VERSION}-x64.exe`,
+      oneClick: true,
+      perMachine: false,
+      deleteAppDataOnUninstall: false,
+      packElevateHelper: false,
+    },
+  },
+})

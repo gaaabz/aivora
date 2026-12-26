@@ -1,0 +1,527 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type {
+  BrowserOperation,
+  BrowserOutcome,
+  BrowserSnapshotNode,
+  Piece,
+  PieceContent,
+  Publication,
+} from "@aivora/contracts"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { createAuditLog } from "../src/audit-log.ts"
+import type { BrowserChannel } from "../src/browser-channel.ts"
+import { BrowserLease } from "../src/browsing/browser-lease.ts"
+import { ClientsStore } from "../src/clients/clients-store.ts"
+import { readRecord } from "../src/database.ts"
+import { LotesStore } from "../src/lotes/lotes-store.ts"
+import { confirmationProblem, normalized } from "../src/publications/page-reading.ts"
+import { PUBLICATIONS_FILE } from "../src/publications/publications-store.ts"
+import {
+  Publisher,
+  PublisherUnavailable,
+  type PublishRun,
+  type RunPublishAgent,
+} from "../src/publications/publisher.ts"
+import { startServer } from "../src/server.ts"
+import { removeData } from "./lib/database.ts"
+
+const NOW = Date.parse("2026-12-22T12:00:00Z")
+const LATER = Date.parse("2026-12-24T12:00:00Z")
+const SCHEDULE = { date: "2026-12-23", time: "10:05", timeZone: "America/Lima" }
+const VIDEO = {
+  id: "vid-1",
+  type: "video",
+  mime: "video/mp4",
+  width: 1080,
+  height: 1920,
+  durationMs: 15_000,
+} as const
+const CONTENT: PieceContent = {
+  network: "facebook",
+  format: "video",
+  text: "Pack regalo\n\nSolo esta semana",
+  hashtags: ["#lima"],
+  media: [VIDEO],
+}
+const CAPTION = "Pack regalo\n\nSolo esta semana\n\n#lima"
+const ACCOUNT = "Café Andino"
+const PUBLISHED = "Tu publicación está publicada"
+const PLANNED = "Tu publicación está programada"
+
+const CREATE = 1
+const TEXT = 2
+const FILES = 3
+const PUBLISH = 4
+const PLAN = 5
+const DATE = 6
+
+let dir: string
+let clientId: string
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "aivora-publications-"))
+  const [client] = new ClientsStore({ dir }).save({
+    name: "Sol",
+    initials: "S",
+    color: "#22C55E",
+    brandNotes: "",
+    facebookAccount: "cafe andino",
+  })
+  clientId = client?.id as string
+  mkdirSync(join(dir, "media", clientId), { recursive: true })
+  writeFileSync(join(dir, "media", clientId, "vid-1.mp4"), "")
+})
+
+afterEach(() => {
+  removeData(dir)
+})
+
+interface FakePage {
+  readonly channel: BrowserChannel
+  readonly calls: { readonly operation: BrowserOperation; readonly args: unknown }[]
+  account: string
+  text: string
+  extra: BrowserSnapshotNode[]
+  refuse: Partial<Record<BrowserOperation, "sign_in_open" | "timeout" | "files_not_available">>
+  confirmation: string | undefined
+}
+
+function fakePage(): FakePage {
+  const page: FakePage = {
+    calls: [],
+    account: ACCOUNT,
+    text: "",
+    extra: [],
+    refuse: {},
+    confirmation: PUBLISHED,
+    channel: {
+      deadlineMs: 10,
+      retainedCalls: 0,
+      close: () => undefined,
+      async call(operation, args): Promise<BrowserOutcome> {
+        page.calls.push({ operation, args })
+        const { ref, text } = args as { ref?: number; text?: string }
+        const code = page.refuse[operation]
+        if (operation === "click_ref" && (ref === PUBLISH || ref === PLAN)) {
+          if (page.confirmation !== undefined) {
+            page.extra.push(
+              { role: "alert", name: page.confirmation },
+              { role: "link", name: "Ver", ref: 9, url: "https://www.facebook.com/andino/posts/1" },
+            )
+          }
+        }
+        if (code !== undefined) return { ok: false, refusal: { code, operation, message: code } }
+        if (operation === "type_ref" && ref === TEXT) page.text = text ?? ""
+        const url = "https://business.facebook.com/latest"
+        if (operation !== "snapshot") return { ok: true, result: { operation, url } as never }
+        return {
+          ok: true,
+          result: {
+            operation,
+            url,
+            truncated: false,
+            nodes: [
+              { role: "button", name: "Crear publicación", ref: CREATE },
+              { role: "StaticText", name: `Publicar en ${page.account}` },
+              { role: "StaticText", name: page.account },
+              { role: "textbox", name: "Texto", ref: TEXT, value: page.text },
+              { role: "button", name: "Añadir foto o vídeo", ref: FILES },
+              { role: "button", name: "Publicar", ref: PUBLISH },
+              { role: "button", name: "Programar", ref: PLAN },
+              { role: "textbox", name: "Fecha", ref: DATE, value: "" },
+              { role: "button", name: "Promocionar", ref: 7 },
+              ...page.extra,
+            ],
+          },
+        }
+      },
+    },
+  }
+  return page
+}
+
+function scheduledPiece(lotes: LotesStore, content: PieceContent = CONTENT): Piece {
+  const [draft] = lotes.apply("person", { kind: "create", clientId, pieces: [content] }).pieces
+  const pieceId = draft?.id as string
+  lotes.apply("person", { kind: "approve", pieceId, revision: 1 })
+  const { pieces } = lotes.apply("person", {
+    kind: "schedule",
+    pieceId,
+    revision: 2,
+    schedule: SCHEDULE,
+  })
+  return pieces[0] as Piece
+}
+
+type Act = (name: string, input?: unknown) => Promise<{ ok: boolean; text: string }>
+
+function setup(
+  script: (act: Act, run: PublishRun) => Promise<unknown>,
+  { now = LATER, content = CONTENT }: { now?: number; content?: PieceContent } = {},
+) {
+  const clients = new ClientsStore({ dir })
+  const lotes = new LotesStore({ dir, clients, now: () => NOW })
+  const piece = scheduledPiece(lotes, content)
+  const page = fakePage()
+  const prompts: string[] = []
+  const broken: unknown[] = []
+  const run: RunPublishAgent = async (request) => {
+    prompts.push(request.prompt)
+    try {
+      await script((name, input = {}) => request.tools.call(request.id, name, input), request)
+    } catch (error) {
+      if (!(error instanceof PublisherUnavailable)) broken.push(error)
+      throw error
+    }
+  }
+  const lease = new BrowserLease()
+  const publisher = new Publisher({
+    dir,
+    clients,
+    lotes,
+    audit: createAuditLog(),
+    channel: page.channel,
+    lease,
+    run,
+    now: () => now,
+  })
+  const pieceNow = () => lotes.list().pieces.find(({ id }) => id === piece.id) as Piece
+  const start = (mode: Publication["mode"] = now === LATER ? "now" : "schedule") =>
+    publisher.start({ kind: "start", pieceId: piece.id, revision: piece.revision, mode })
+  const ended = async (): Promise<Publication> => {
+    await vi.waitFor(() => expect(publisher.list().at(-1)?.status).not.toBe("running"))
+    expect(broken).toEqual([])
+    return publisher.list().at(-1) as Publication
+  }
+  const finals = () =>
+    page.calls.filter(
+      ({ operation, args }) =>
+        operation === "click_ref" && [PUBLISH, PLAN].includes((args as { ref: number }).ref),
+    ).length
+  return { clients, lotes, piece, page, prompts, publisher, lease, pieceNow, start, ended, finals }
+}
+
+async function prepare(act: Act): Promise<void> {
+  await act("look")
+  await act("check_account", { name: ACCOUNT })
+  await act("attach_files", { ref: FILES })
+  await act("write_caption", { ref: TEXT })
+}
+
+describe("a publication", () => {
+  it("does not start while a chat uses the browser, and frees it at the end", async () => {
+    const job = setup(async () => undefined)
+    expect(job.lease.take("chat")).toBe(true)
+    expect(() => job.start()).toThrow(/agente del chat/)
+    expect(job.publisher.list()).toEqual([])
+    job.lease.release("chat")
+    job.start()
+    expect(job.lease.take("chat")).toBe(false)
+    await job.ended()
+    await vi.waitFor(() => expect(job.lease.take("chat")).toBe(true))
+  })
+
+  it("publishes exactly the approved content and stores Meta's answer", async () => {
+    const link = "https://www.facebook.com/andino/posts/1"
+    const job = setup(async (act) => {
+      await prepare(act)
+      expect(await act("click", { ref: PUBLISH, final: true })).toMatchObject({ ok: true })
+      await act("look")
+      expect(await act("report_result", { confirmation: PUBLISHED, link })).toMatchObject({
+        ok: true,
+      })
+    })
+    job.start()
+    const evidence = { text: PUBLISHED, link }
+    expect(await job.ended()).toMatchObject({
+      pieceId: job.piece.id,
+      revision: job.piece.revision,
+      account: "cafe andino",
+      status: "published",
+      evidence,
+    })
+    expect(job.pieceNow()).toMatchObject({ status: "published", evidence })
+    expect(job.page.text).toBe(CAPTION)
+    expect(job.page.calls.find(({ operation }) => operation === "attach_files")?.args).toEqual({
+      ref: FILES,
+      name: "Añadir foto o vídeo",
+      pieceId: job.piece.id,
+      revision: job.piece.revision,
+    })
+    expect(job.finals()).toBe(1)
+    const stored = JSON.stringify(readRecord(dir, PUBLICATIONS_FILE))
+    expect(stored).not.toContain("Solo esta semana")
+    expect(stored).toContain("Clic final")
+  })
+
+  it("schedules a future date with Meta's own option", async () => {
+    const job = setup(
+      async (act) => {
+        await prepare(act)
+        expect((await act("click", { ref: PUBLISH, final: true })).ok).toBe(false)
+        expect((await act("type_date", { ref: DATE, text: "Hola 1" })).ok).toBe(false)
+        expect((await act("type_date", { ref: DATE, text: "23/12/2026" })).ok).toBe(true)
+        await act("click", { ref: PLAN, final: true })
+        await act("look")
+        await act("report_result", { confirmation: PLANNED })
+      },
+      { now: NOW },
+    )
+    job.page.confirmation = PLANNED
+    job.start()
+    expect(await job.ended()).toMatchObject({ status: "scheduled_in_meta", mode: "schedule" })
+    expect(job.pieceNow()).toMatchObject({
+      status: "scheduled_in_meta",
+      evidence: { text: PLANNED },
+    })
+    expect(job.prompts[0]).toContain("2026-12-23 at 10:05, time zone America/Lima")
+    expect(job.prompts[0]).not.toContain("Pack regalo")
+    expect(job.prompts[0]).not.toContain("andino")
+  })
+
+  it("stops when the open account is not the one of the client", async () => {
+    const job = setup(async (act) => {
+      await act("look")
+      expect((await act("write_caption", { ref: TEXT })).ok).toBe(false)
+      expect((await act("attach_files", { ref: FILES })).ok).toBe(false)
+      expect((await act("check_account", { name: "Otra página" })).ok).toBe(false)
+      expect((await act("click", { ref: CREATE })).text).toContain("over")
+    })
+    job.page.account = "Otra página"
+    job.start()
+    const ended = await job.ended()
+    expect(ended.status).toBe("failed")
+    expect(ended.reason).toContain("Otra página")
+    expect(job.pieceNow()).toMatchObject({ status: "failed", failure: ended.reason })
+    expect(job.finals()).toBe(0)
+  })
+
+  it("does not believe an account the page does not show", async () => {
+    const job = setup(async (act) => {
+      await act("look")
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await act("check_account", { name: "cafe andino" })
+      }
+    })
+    job.page.account = "Café Andino Norte"
+    job.start()
+    expect((await job.ended()).status).toBe("failed")
+  })
+
+  it("does not press the final button without account, files and approved text", async () => {
+    const answers: boolean[] = []
+    const job = setup(async (act) => {
+      const press = async () => answers.push((await act("click", { ref: PUBLISH, final: true })).ok)
+      await act("look")
+      await press()
+      await act("check_account", { name: ACCOUNT })
+      await press()
+      await act("attach_files", { ref: FILES })
+      await press()
+      await act("write_caption", { ref: TEXT })
+      job.page.text = "Otro texto"
+      await press()
+    })
+    job.start()
+    expect((await job.ended()).status).toBe("failed")
+    expect(answers).toEqual([false, false, false, false])
+    expect(job.finals()).toBe(0)
+  })
+
+  it("does not write over the text of another draft nor pay for ads", async () => {
+    const job = setup(async (act) => {
+      await act("look")
+      await act("check_account", { name: ACCOUNT })
+      expect((await act("write_caption", { ref: TEXT })).ok).toBe(false)
+      expect((await act("click", { ref: 7 })).ok).toBe(false)
+    })
+    job.page.text = "Borrador ajeno"
+    job.start()
+    await job.ended()
+    expect(job.page.text).toBe("Borrador ajeno")
+  })
+
+  it("never repeats an unconfirmed final click and leaves the piece as doubtful", async () => {
+    const job = setup(async (act) => {
+      await prepare(act)
+      expect((await act("click", { ref: PUBLISH, final: true })).text).toContain("Do not repeat")
+      await act("look")
+      expect((await act("click", { ref: PUBLISH, final: true })).ok).toBe(false)
+      await act("open_page", { url: "https://business.facebook.com/" })
+      await act("look")
+      expect((await act("click", { ref: PUBLISH })).ok).toBe(false)
+      await act("stop_publication", { reason: "Meta no respondió." })
+    })
+    job.page.refuse = { click_ref: "timeout" }
+    job.page.confirmation = undefined
+    job.start()
+    const ended = await job.ended()
+    expect(ended.status).toBe("doubtful")
+    expect(ended.reason).toContain("Meta no respondió.")
+    expect(job.pieceNow()).toMatchObject({ status: "doubtful", failure: ended.reason })
+    expect(job.finals()).toBe(1)
+    expect(() => job.start()).toThrow("La pieza cambió")
+  })
+
+  it("asks for evidence that appeared after the final click", async () => {
+    const job = setup(async (act) => {
+      await prepare(act)
+      expect((await act("report_result", { confirmation: PUBLISHED })).ok).toBe(false)
+      await act("click", { ref: PUBLISH, final: true })
+      await act("look")
+      for (const confirmation of ["Publicación inventada", "Crear publicación", "Pack regalo"]) {
+        expect((await act("report_result", { confirmation })).ok).toBe(false)
+      }
+      const link = "https://www.facebook.com/otra"
+      expect((await act("report_result", { confirmation: PUBLISHED, link })).ok).toBe(false)
+    })
+    job.start()
+    expect((await job.ended()).status).toBe("doubtful")
+  })
+
+  it.each(["sign_in_open", "captcha"])("stops for the person on %s", async (kind) => {
+    const job = setup(async (act) => {
+      expect((await act("look")).ok).toBe(false)
+    })
+    if (kind === "captcha") {
+      job.page.extra = [{ role: "heading", name: "Completa la verificación de seguridad" }]
+    } else {
+      job.page.refuse = { snapshot: "sign_in_open" }
+    }
+    job.start()
+    const ended = await job.ended()
+    expect(ended.status).toBe("stopped")
+    expect(ended.reason).toContain("comprobación de seguridad")
+    expect(job.pieceNow()).toEqual(job.piece)
+  })
+
+  it("stops when the piece is edited after the start", async () => {
+    const job = setup(async (act) => {
+      await prepare(act)
+      job.lotes.apply("person", {
+        kind: "edit",
+        pieceId: job.piece.id,
+        revision: job.piece.revision,
+        content: { ...CONTENT, text: "Otro" },
+      })
+      expect((await act("click", { ref: PUBLISH, final: true })).ok).toBe(false)
+    })
+    job.start()
+    expect((await job.ended()).status).toBe("stopped")
+    expect(job.pieceNow().status).toBe("draft")
+    expect(job.finals()).toBe(0)
+  })
+
+  it("lets the person stop it and keeps the piece scheduled", async () => {
+    const job = setup(async (_act, { signal }) => {
+      await new Promise((resolve) => signal.addEventListener("abort", resolve))
+    })
+    job.start()
+    expect(() => job.start()).toThrow("Ya hay una publicación en marcha.")
+    job.publisher.stop(job.publisher.list()[0]?.id as string)
+    expect(await job.ended()).toMatchObject({
+      status: "stopped",
+      reason: "La persona detuvo la publicación.",
+    })
+    expect(job.pieceNow()).toEqual(job.piece)
+  })
+
+  it("treats a missing file as a failure and a missing agent as a stop", async () => {
+    const lost = setup(prepare)
+    lost.page.refuse = { attach_files: "files_not_available" }
+    lost.start()
+    expect((await lost.ended()).status).toBe("failed")
+    const absent = setup(async () => {
+      throw new PublisherUnavailable("Claude está desactivado.")
+    })
+    absent.start()
+    expect(await absent.ended()).toMatchObject({
+      status: "stopped",
+      reason: "Claude está desactivado.",
+    })
+  })
+
+  it("starts only an approved, scheduled and current piece", () => {
+    const job = setup(async () => undefined)
+    const { id: pieceId, revision } = job.piece
+    const start = (change: object) => () =>
+      job.publisher.start({ kind: "start", pieceId, revision, mode: "now", ...change })
+    expect(start({ pieceId: "x" })).toThrow("no existe")
+    expect(start({ revision: 1 })).toThrow("cambió")
+    expect(start({ mode: "schedule" })).toThrow("ya pasó")
+    job.lotes.apply("person", { kind: "edit", pieceId, revision, content: CONTENT })
+    expect(start({ revision: revision + 1 })).toThrow("aprobada y programada")
+    expect(job.publisher.list()).toEqual([])
+    expect(job.page.calls).toEqual([])
+  })
+
+  it("counts a restart in the middle as doubtful and does not try again", async () => {
+    const job = setup(async (_act, { signal }) => {
+      await new Promise((resolve) => signal.addEventListener("abort", resolve))
+    })
+    job.start()
+    await job.publisher.close()
+    expect(job.publisher.list()[0]?.status).toBe("running")
+    const run = vi.fn()
+    const lotes = new LotesStore({ dir, clients: job.clients })
+    const { channel } = fakePage()
+    const again = new Publisher({
+      dir,
+      clients: job.clients,
+      lotes,
+      audit: createAuditLog(),
+      channel,
+      run,
+    })
+    expect(again.list()[0]).toMatchObject({ status: "doubtful" })
+    expect(lotes.list().pieces[0]?.status).toBe("doubtful")
+    expect(run).not.toHaveBeenCalled()
+  })
+})
+
+describe("Meta's confirmation", () => {
+  it.each([
+    [PUBLISHED, "now", true],
+    ["Se publicó tu publicación", "now", true],
+    ["Your post was published", "now", true],
+    [PLANNED, "now", false],
+    ["No se pudo publicar", "now", false],
+    ["Publicando…", "now", false],
+    ["Published posts", "now", false],
+    [PLANNED, "schedule", true],
+    ["Publicaciones programadas", "schedule", false],
+    [PUBLISHED, "schedule", false],
+  ] as const)("reads %s for %s", (text, mode, valid) => {
+    expect(confirmationProblem(normalized(text), mode) === undefined).toBe(valid)
+  })
+})
+
+describe("the publications route", () => {
+  it("needs the bearer and answers refusals with a code", async () => {
+    const job = setup(async () => undefined)
+    const headers = { authorization: "Bearer launch", origin: "http://localhost:5173" }
+    const server = await startServer({
+      token: "launch",
+      allowedOrigins: [headers.origin],
+      publications: job.publisher,
+    })
+    const url = `http://127.0.0.1:${server.port}/publications`
+    const post = (body: unknown) =>
+      fetch(url, { method: "POST", headers, body: JSON.stringify(body) })
+    try {
+      expect((await fetch(url)).status).toBe(401)
+      expect(await (await fetch(url, { headers })).json()).toEqual({ publications: [] })
+      expect((await post({ kind: "retry" })).status).toBe(400)
+      expect((await post({ kind: "stop", id: "x" })).status).toBe(404)
+      const stale = { kind: "start", pieceId: job.piece.id, revision: 1, mode: "now" }
+      expect((await post(stale)).status).toBe(409)
+      expect((await post({ ...stale, revision: job.piece.revision })).status).toBe(200)
+      await job.ended()
+    } finally {
+      await server.close()
+    }
+  })
+})

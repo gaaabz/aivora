@@ -1,0 +1,11 @@
+{
+  "name": "@aivora/backend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aivora backend process: loopback HTTP, per-launch bearer, Origin allowlist.",
+  "dependencies": {
+    "@aivora/contracts": "workspace:*",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.321"
+  }
+}

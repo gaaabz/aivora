@@ -1,0 +1,4 @@
+export const DICTATION_PATH = "/dictation"
+export const DICTATION_RATE = 16_000
+export const DICTATION_SECONDS = 120
+export const MAX_DICTATION_BYTES = DICTATION_RATE * 2 * DICTATION_SECONDS

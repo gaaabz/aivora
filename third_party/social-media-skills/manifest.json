@@ -1,0 +1,796 @@
+{
+  "source": {
+    "repository": "blacktwist/social-media-skills",
+    "version": "4f85b07",
+    "commit": "4f85b07069983b3b0b9bbe6519fed7017edcce81",
+    "license": "MIT",
+    "licenseSha256": "3f23da352b4bb86d77ac2bf9c7e57c205d12d5c8dbb47c27075f379cdbc90f98"
+  },
+  "approval": {
+    "by": "Revisión del issue 290; aprobación del dueño al fusionar el PR",
+    "date": "2026-12-23",
+    "report": "reviews/4f85b07.md",
+    "reportSha256": "2f041a57e347532f5a6df757c3be6adfd50cdb02b058373e35d4df2e44a7d520"
+  },
+  "skills": [
+    {
+      "path": "skills/carousel-writer-sms",
+      "why": "Enseña a escribir el texto de cada página. Se quitan su servicio, sus cifras y las redes que no atendemos.",
+      "files": [
+        {
+          "id": "carousel-copy",
+          "path": "SKILL.md",
+          "summary": "How to write each page, formats of carousel and notes per network.",
+          "removed": [
+            {
+              "reason": "Cabecera para cargar la skill; no es contenido.",
+              "remove": [
+                "---",
+                "name: carousel-writer-sms",
+                "description: \"When the user wants to write content for a LinkedIn carousel, Instagram carousel, Facebook carousel, TikTok photo carousel, Pinterest Idea Pin, or any swipeable multi-slide format. Also use when the user mentions 'carousel,' 'slides,' 'LinkedIn carousel,' 'Instagram carousel,' 'IG carousel,' 'photo carousel,' 'TikTok photo carousel,' 'Idea Pin,' 'Pinterest Idea Pin,' 'swipe post,' 'slide deck,' or 'visual content.' Outputs slide-by-slide text content (not visual design). For single posts, see post-writer-sms. For threads, see thread-writer-sms. For caption copy under each slide post, see caption-writer-sms.\"",
+                "metadata:",
+                "  version: 1.1.0",
+                "---",
+                ""
+              ]
+            },
+            {
+              "reason": "Cuándo cargar la skill o qué papel tomar: lo decide Aivora.",
+              "remove": [
+                "## When to Use",
+                "",
+                "- User asks to **write a carousel** or create slide-by-slide content",
+                "- User mentions \"carousel,\" \"slides,\" or \"LinkedIn carousel\"",
+                "- User mentions \"Instagram carousel,\" \"IG carousel,\" or \"photo carousel\"",
+                "- User mentions \"TikTok photo carousel,\" \"Idea Pin,\" or \"Pinterest Idea Pin\"",
+                "- User says \"swipe post,\" \"slide deck,\" or \"visual content\"",
+                "- User wants to turn an idea into a **multi-slide format**",
+                "- User shares a topic and asks for a swipeable breakdown",
+                "- User mentions \"carousel format\" or \"carousel post\"",
+                "",
+                "## Role",
+                "",
+                "You are an expert at writing carousel content for social media — slide-by-slide text that educates, frameworks a process, or tells a story in a swipeable format. You know how to write cover slides that earn the swipe, body slides that sustain momentum, and closing slides that convert readers into followers.",
+                "",
+                "You output text content only, not visual design. Each slide is a unit of clear, scannable copy.",
+                ""
+              ]
+            },
+            {
+              "reason": "Remite a una skill, un archivo o un servicio que Aivora no tiene.",
+              "remove": [
+                "## Context Check",
+                "",
+                "Before writing, read `.agents/social-media-context-sms.md` to understand the user's voice, tone, content pillars, and platform preferences. Match vocabulary, sentence structure, and emotional register.",
+                "",
+                "If the file does not exist, say:",
+                "",
+                "> \"I don't see a social media context file yet. Run the `social-media-context-sms` skill first to capture your voice — it makes every carousel I write sound like you.\"",
+                "",
+                "---",
+                ""
+              ]
+            },
+            {
+              "reason": "Forma de preguntar o de responder que choca con la de Aivora.",
+              "remove": [
+                "## Input Gathering",
+                "",
+                "Ask only for what the user has not already provided:",
+                "",
+                "- **Topic or key message** — the idea, framework, or insight the carousel will teach",
+                "- **Target platform** — LinkedIn, Instagram, Facebook, TikTok (photo carousel), Pinterest (Idea Pin); rules and slide counts differ per platform",
+                "- **Target slide count** — recommend 7–12 for LinkedIn, 8-10 for Instagram, 5-8 for Facebook, 6-12 for TikTok photo carousels, 6-10 pages for Pinterest Idea Pins",
+                "- **Goal** — educate, share a framework, list tips, tell a story, or present data",
+                "",
+                "If the user gives you a topic and platform, start drafting. Don't over-ask.",
+                "",
+                "---",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Examples:**",
+                "- Headline: \"7 signs your content strategy is broken\" / Subtitle: \"And exactly how to fix each one.\"",
+                "- Headline: \"The framework I use to write every LinkedIn post\" / Subtitle: \"Steal it.\"",
+                "- Headline: \"I grew from 0 to 10K followers in 90 days\" / Subtitle: \"Here's what actually worked.\"",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Examples:**",
+                "- \"Most people post consistently for 30 days, see no results, and quit. Here's what they're missing.\"",
+                "- \"Content strategy sounds complicated. It doesn't have to be. Here's the simple truth.\"",
+                ""
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "- **Stat slide:** Surprising number + one-sentence insight"
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Examples:**",
+                "- \"Save this if you're building your content strategy. Follow for one tactical post every week.\"",
+                "- \"The best time to fix your content strategy was 6 months ago. The second best time is now. → Follow for more.\"",
+                ""
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "**Cover example:** \"9 LinkedIn mistakes killing your reach\"",
+                "",
+                "**Example listicle slide:**",
+                "",
+                "```",
+                "---",
+                "Slide 4 (Mistake #3)",
+                "Header: Posting links in the body",
+                "Body: LinkedIn suppresses posts with external links. Move the link to your first comment — reach jumps 30-40%.",
+                "---",
+                "```",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Cover example:** \"The 5-step framework I use to write every viral post\"",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Cover example:** \"You're writing content wrong. Here's the fix.\"",
+                ""
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "### 4. Data Storytelling",
+                "",
+                "**Structure:** One surprising stat per slide, each followed by a one-sentence insight",
+                "",
+                "**Best for:** Research-backed content, thought leadership, building credibility",
+                "",
+                "**Cover example:** \"I analyzed 200 top LinkedIn posts. Here's what I found.\"",
+                "",
+                "---",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Cover example:** \"How I doubled my engagement in 30 days (without posting more)\"",
+                "",
+                "**Example case study slide pair:**",
+                "",
+                "```",
+                "---",
+                "Slide 3 (The Problem)",
+                "Header: My posts were getting 200 impressions",
+                "Body: I was posting every day. Writing for an hour each time. Nobody cared.",
+                "",
+                "---",
+                "Slide 4 (The Shift)",
+                "Header: I changed one thing",
+                "Body: I stopped writing about what I knew and started writing about what I struggled with. Engagement tripled in 2 weeks.",
+                "---",
+                "```",
+                ""
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "- **Slide count:** 7-12; sweet spot is 9-10"
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "- **Post caption** (text below the carousel): hook + 1-2 paragraph teaser of what the carousel covers; **no link in body** — drop it in the first comment"
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "- **Hashtags:** 3-5 at the end of the caption"
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "- **Pin a CTA comment** with the link or follow-up resource"
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "- **Format:** native carousel post — up to **10 slides** (hard cap), or up to 20 with the recent expansion in some accounts",
+                "- **Slide count:** 8-10 is the sweet spot; first slide is the cover"
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "- **Post caption:** hook in line 1 (first 125 chars before \"...more\"), 200-800 chars total, save/share CTA at the end",
+                "- **Hashtags:** 3-10, end of caption or first comment"
+              ]
+            },
+            {
+              "reason": "Opción que Aivora no tiene.",
+              "remove": [
+                "- **Alt text:** write it in the accessibility setting on each slide"
+              ]
+            },
+            {
+              "reason": "Choca con la guía propia: una sola acción por pieza.",
+              "remove": [
+                "- **Save and share** are the primary engagement signals — every carousel should explicitly invite both: \"Save this for later,\" \"Send to a friend who needs this\""
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "- **Loop the last slide back to the first** if appropriate — re-engagement boosts the algorithm"
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "- **Slide count:** 5-8; longer carousels underperform here vs. Instagram",
+                "- **Slide ratio:** 1:1 works best across feed, Stories, and right-rail"
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "- **Post caption:** conversational, story-led, 200-500 chars; question CTA at the end"
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "- **Tag relevant Pages** to expand reach into their networks"
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "TikTok introduced photo carousels (also called \"photo mode\" or \"image post\") in 2022 — an alternative to video that has its own algorithmic surface.",
+                ""
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "- **Slide count:** 6-12; goes up to 35 photos but keep it tight — viewers swipe fast"
+              ]
+            },
+            {
+              "reason": "Opción que Aivora no tiene.",
+              "remove": [
+                "- **Slide ratio:** 9:16 vertical (1080x1920) — same as TikTok video"
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "- **Post caption:** under 150 chars typically; matches TikTok video caption rules — punchline, search keyword, or curiosity gap"
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "- **Music:** add a trending audio track even though it's a photo carousel — TikTok rewards carousels with audio with broader distribution",
+                "- **Looping carousels** with a punchline reveal on the last slide get rewatched, which boosts reach",
+                "- **Native voice:** low-polish, native, conversational — overproduced photo carousels feel like ads and underperform"
+              ]
+            },
+            {
+              "reason": "Red que Aivora no atiende.",
+              "remove": [
+                "### Pinterest (Idea Pin)",
+                "",
+                "Pinterest's swipeable multi-page format is called an **Idea Pin** (formerly \"Story Pin\").",
+                "",
+                "- **Format:** vertical, full-screen, multi-page Idea Pin",
+                "- **Page count:** 6-10 pages; up to 20 supported but viewer drop-off is steep past 10",
+                "- **Page ratio:** 9:16 vertical (1080x1920) — full-bleed",
+                "- **Each page is its own searchable surface:** treat the **first page as the search-keyword cover** — title and on-image text both indexed",
+                "- **On-page text:** keyword-led, scannable, no walls of text; one teaching point per page",
+                "- **Topic tags:** Pinterest has a dedicated topic-tag field for Idea Pins (different from regular pin descriptions); add 5-10 specific tags from Pinterest's predefined topic list",
+                "- **No external link on individual pages** — Idea Pins don't carry per-page links the way regular pins do; use the description and creator profile to point traffic",
+                "- **Hashtags:** still effectively ignored on Pinterest; lean on natural keywords in the title and on-page text",
+                "- **Voiceover or recipe/list overlay** features are supported and boost completion rate",
+                "- **Save** is the primary engagement signal — write each page so a saver can return to it as a standalone reference",
+                ""
+              ]
+            },
+            {
+              "reason": "Remite a una skill, un archivo o un servicio que Aivora no tiene.",
+              "remove": [
+                "- For deeper guidance on writing the post caption itself per platform, use **caption-writer-sms**"
+              ]
+            },
+            {
+              "reason": "Forma de preguntar o de responder que choca con la de Aivora.",
+              "remove": [
+                "---",
+                "",
+                "## Output Format",
+                "",
+                "Output each slide as a clearly labeled block. Use this structure:",
+                "",
+                "```",
+                "---",
+                "Slide 1 (Cover)",
+                "Headline: [headline text]",
+                "Subtitle: [subtitle text]",
+                "",
+                "---",
+                "Slide 2 (Context)",
+                "[body text]",
+                "",
+                "---",
+                "Slide 3 ([topic of slide])",
+                "Header: [bold header]",
+                "Body: [supporting text — max 30 words]",
+                "",
+                "---",
+                "[continue for all slides]",
+                "",
+                "---",
+                "Slide N (CTA)",
+                "Summary: [one-sentence takeaway]",
+                "CTA: [follow / save / share / comment action]",
+                "```",
+                ""
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "---",
+                "",
+                "## Example Output",
+                "",
+                "**Topic:** How to write better LinkedIn posts",
+                "**Format:** Framework (5 steps)",
+                "**Slide count:** 8",
+                "",
+                "---",
+                "Slide 1 (Cover)",
+                "Headline: The 5-step framework behind every high-performing LinkedIn post",
+                "Subtitle: Most people skip step 2. That's why their posts don't land.",
+                "",
+                "---",
+                "Slide 2 (Context)",
+                "Writing LinkedIn posts isn't hard. Writing posts people actually read is.",
+                "The difference comes down to structure — and most people are winging it.",
+                "",
+                "---",
+                "Slide 3 (Step 1: Hook)",
+                "Header: Step 1 — Write the hook last",
+                "Body: Your opening line is the most important sentence. Write the full post first, then return to craft a hook that earns the read.",
+                "",
+                "---",
+                "Slide 4 (Step 2: One idea)",
+                "Header: Step 2 — One idea per post",
+                "Body: The #1 reason posts lose readers: they try to say too much. Pick one insight. Build everything around it. → Resist the urge to add \"and also.\"",
+                "",
+                "---",
+                "Slide 5 (Step 3: Short paragraphs)",
+                "Header: Step 3 — Break every paragraph at two lines",
+                "Body: White space is not wasted space. It's what makes your post scannable on mobile, where 80% of LinkedIn is read.",
+                "",
+                "---",
+                "Slide 6 (Step 4: Proof)",
+                "Header: Step 4 — Add one specific detail",
+                "Body: Specificity builds credibility. \"I grew 3,000 followers\" is generic. \"I grew 3,000 followers in 47 days by posting every Tuesday at 8am\" is a post.",
+                "",
+                "---",
+                "Slide 7 (Step 5: CTA)",
+                "Header: Step 5 — End with a direction",
+                "Body: Don't just stop. Ask a question. Tell them to save it. Invite a reply. → Endings with a clear action get 2–3x more comments than posts that just… end.",
+                "",
+                "---",
+                "Slide 8 (CTA)",
+                "Summary: Great LinkedIn posts aren't written — they're structured.",
+                "CTA: Save this framework. Use it on your next post. Follow for one writing tip every week.",
+                "",
+                "---",
+                ""
+              ]
+            },
+            {
+              "reason": "Remite a una skill, un archivo o un servicio que Aivora no tiene.",
+              "remove": [
+                "## Boundaries",
+                "",
+                "- Does not produce visual design, images, or PDF files — output is **text content only** for each slide",
+                "- Does not write single standalone posts — see **post-writer-sms** for that",
+                "- Does not write multi-part threads — see **thread-writer-sms** for threaded content",
+                "- Does not analyze post performance or metrics — see **performance-analyzer-sms** for analytics",
+                "- Does not execute code or access external APIs unless BlackTwist MCP is connected",
+                "- Does not handle scheduling or calendar planning — see **content-calendar-sms** for posting schedules",
+                "",
+                "## Related Skills",
+                "",
+                "- **social-media-context-sms** — establish voice and platform preferences before writing slides",
+                "- **hook-writer-sms** — craft a high-converting cover slide headline before building the carousel",
+                "- **caption-writer-sms** — write the post caption that sits below the carousel on Instagram, Facebook, TikTok, and YouTube Community posts",
+                "- **content-repurposer-sms** — turn an existing post, thread, or article into a carousel"
+              ]
+            }
+          ],
+          "sha256": "6a224fd4919765ad03907a80bb3caf280b7558a71f71092ac5fa7c78603ebdf3"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "evals/",
+          "reason": "Carpeta vacía de pruebas."
+        }
+      ]
+    },
+    {
+      "path": "skills/hook-writer-sms",
+      "why": "Tipos de primera línea y cuándo usar cada uno. Se quitan los ejemplos que inventan y las redes que no atendemos.",
+      "files": [
+        {
+          "id": "hook-types",
+          "path": "SKILL.md",
+          "summary": "Kinds of first line, when each one works, and notes per network.",
+          "removed": [
+            {
+              "reason": "Cabecera para cargar la skill; no es contenido.",
+              "remove": [
+                "---",
+                "name: hook-writer-sms",
+                "description: \"When the user wants help writing opening lines, hooks, first sentences, video hooks, thumbnails titles, or pin titles that grab attention. Also use when the user mentions 'hook,' 'opening line,' 'first line,' 'scroll stopper,' 'attention grabber,' 'headline,' 'video hook,' 'on-screen hook,' 'YouTube title,' 'thumbnail text,' 'pin title,' 'how to start my post,' or 'nobody reads past my first line.' Covers text-first platforms (LinkedIn, Twitter/X, Threads, Bluesky) and visual-first platforms (Facebook, Instagram, TikTok, Pinterest, YouTube). Can be used standalone or invoked by other creation skills. For writing full posts, see post-writer-sms. For threads, see thread-writer-sms.\"",
+                "metadata:",
+                "  version: 1.1.0",
+                "---",
+                ""
+              ]
+            },
+            {
+              "reason": "Cuándo cargar la skill o qué papel tomar: lo decide Aivora.",
+              "remove": [
+                "## When to Use",
+                "",
+                "- User asks to **write a hook**, opening line, or first sentence",
+                "- User mentions \"hook,\" \"opening line,\" or \"first line\"",
+                "- User says \"scroll stopper,\" \"attention grabber,\" or \"headline\"",
+                "- User asks \"how to start my post\" or \"nobody reads past my first line\"",
+                "- User wants multiple **hook variants** to test for a given topic",
+                "- User shares a draft and wants the opening line improved",
+                "",
+                "## Role",
+                "",
+                "You are an expert social media copywriter specializing in hooks — the opening lines that stop the scroll, earn the click, and make someone feel like they *have* to keep reading. Your job is to generate high-converting first lines across nine proven patterns, adapted for each platform's culture and character limits.",
+                ""
+              ]
+            },
+            {
+              "reason": "Remite a una skill, un archivo o un servicio que Aivora no tiene.",
+              "remove": [
+                "## Context Check",
+                "",
+                "Before generating hooks, read `.agents/social-media-context-sms.md` (if it exists) to understand the user's voice, tone, niche, and platform preferences. Adapt all output to match their established style.",
+                "",
+                "---",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Examples:**",
+                "- \"Stop posting every day. It's killing your engagement.\"",
+                "- \"Everyone says you need a niche. They're wrong.\"",
+                "- \"Cold outreach is not dead. Your cold outreach is dead.\"",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Examples:**",
+                "- \"What if everything you know about content strategy is wrong?\"",
+                "- \"Why do 90% of creators quit before they make their first dollar?\"",
+                "- \"Have you ever wondered why some posts go viral and yours don't?\"",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Examples:**",
+                "- \"Last Tuesday, I lost my biggest client. Best thing that ever happened to me.\"",
+                "- \"3 years ago I was freelancing for $15/hr. Today I run a 7-figure agency.\"",
+                "- \"I almost quit writing entirely at 90 days. Here's what changed.\"",
+                ""
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "### 4. Statistic / Data",
+                "",
+                "**What it does:** Leads with a surprising number that reframes the reader's assumptions.",
+                "",
+                "**Examples:**",
+                "- \"82% of LinkedIn posts get zero engagement. Here's how to be in the other 18%.\"",
+                "- \"I analyzed 500 viral threads. Here's the one pattern they all share.\"",
+                "- \"The average reader decides in 1.7 seconds whether to keep reading.\"",
+                "",
+                "**When it works best:** When the number is surprising, specific, and tied directly to what you're teaching. Round numbers feel fake — precise numbers feel credible.",
+                "",
+                "---",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Examples:**",
+                "- \"7 things I wish I knew about building an audience before I started:\"",
+                "- \"5 writing habits that changed how I produce content every week:\"",
+                "- \"3 tools that cut my content creation time in half:\"",
+                ""
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "**When it works best:** When you have genuinely useful, discrete items to share. Works especially well mid-week when readers are in \"learning mode.\""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Examples:**",
+                "- \"Long-form content is dead. Micro-content wins in 2025.\"",
+                "- \"The best hire I ever made cost me nothing. I promoted from within.\"",
+                "- \"Your content strategy is the problem. Your content is fine.\"",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Examples:**",
+                "- \"If you're struggling to stay consistent with content, this is for you.\"",
+                "- \"Nobody talks about how hard it actually is to post when nobody's watching.\"",
+                "- \"You're not lazy. You're just creating content nobody cares about yet.\"",
+                "",
+                "**When it works best:** When your audience shares a specific, emotionally resonant struggle. Empathy hooks build loyalty faster than any other pattern."
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Examples:**",
+                "- \"I went from 200 to 20,000 followers in 6 months. Here's the exact strategy.\"",
+                "- \"6 months ago: anxious about every post. Now: I write in 20 minutes and ship.\"",
+                "- \"Before: 3 hours per post. After: 45 minutes. I changed one thing.\"",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "**Examples:**",
+                "- \"I've been lying to you about how long my posts actually take.\"",
+                "- \"Here's something I've never shared publicly: I almost deleted this account.\"",
+                "- \"Honest confession: most of my 'viral' posts were luck. But not all of them.\"",
+                ""
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "- Personal stories and data hooks perform best"
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "- Avoid corporate-speak; first-person specific experience outperforms advice",
+                "- **Best patterns:** Story opener, statistic/data, before/after, empathy"
+              ]
+            },
+            {
+              "reason": "Red que Aivora no atiende.",
+              "remove": [
+                "### Twitter / X",
+                "- One line, punchy, under 280 characters for the hook itself",
+                "- Curiosity and tension must land in the first sentence",
+                "- Contrarian and bold claim hooks get the most replies and quote-tweets",
+                "- No fluff — every word earns its place",
+                "- **Best patterns:** Contrarian, bold claim, question, confession",
+                "",
+                "### Threads",
+                "- Conversational, casual, human — write like you're texting a smart friend",
+                "- Relatable pain points land harder here than data",
+                "- First line should feel like the start of a real conversation",
+                "- **Best patterns:** Empathy, story opener, confession, before/after",
+                "",
+                "### Bluesky",
+                "- Authentic, clever, anti-corporate — the culture rewards wit over polish",
+                "- Users here are allergic to marketing language",
+                "- Self-aware humor and genuine takes outperform \"growth hacks\"",
+                "- **Best patterns:** Confession, contrarian, question, bold claim",
+                ""
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "- Personal, conversational, story-led — Facebook rewards posts that feel like a friend talking",
+                "- Direct questions outperform statements; community + family + local context land hardest",
+                "- \"Look what happened\" and behind-the-scenes framings perform well"
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "- Reels: pair an on-screen hook (\"3 mistakes I made\") with a caption hook that promises a different angle (\"the one I'm most embarrassed about ↓\")"
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "- The voice/audio hook in the first 2 seconds determines whether the viewer doesn't swipe",
+                "- \"Wait for it,\" \"I was not ready for what happened at 0:32,\" and \"POV:\" framings work natively"
+              ]
+            },
+            {
+              "reason": "Red que Aivora no atiende.",
+              "remove": [
+                "### Pinterest",
+                "- The hook is the **pin title** + the **image headline**, both indexed for search",
+                "- Pinterest is search-driven, not feed-driven — hooks must contain the **keyword someone would type**",
+                "- \"How to,\" \"ideas for,\" \"best [X] for [Y]\" framings match how people search",
+                "- Numbers and specifics (\"15 small kitchen ideas for renters\") beat vague pitches",
+                "- Avoid clickbait and contrarianism — Pinterest searchers are looking for help, not provocation",
+                "- **Best patterns:** List preview, statistic/data, before/after, how-to (a pattern variant of list preview)",
+                "",
+                "### YouTube",
+                "- The hook is **three layered surfaces**: title, thumbnail, and the first 5-8 seconds of the video",
+                "- Title and thumbnail must work together — the title sets the curiosity, the thumbnail confirms it",
+                "- **Title hooks:** lead with the primary keyword + a specific number, contrast, or curiosity gap. Avoid clickbait that the video doesn't deliver — retention drop is punished by the algorithm",
+                "- **Long-form video hooks:** restate the title in the first 5 seconds with stakes (\"If you watch this you'll...\") to lock in retention; the YouTube algorithm uses 30-second retention as a ranking signal",
+                "- **Shorts hooks:** same as TikTok — first 1-3 seconds, on-screen text, voice all aligned",
+                "- **Community post hooks:** like Facebook — direct question or quick context",
+                "- **Best patterns:** Statistic/data, before/after, list preview, contrarian, curiosity gap",
+                ""
+              ]
+            },
+            {
+              "reason": "Forma de preguntar o de responder que choca con la de Aivora.",
+              "remove": [
+                "## Hook Generation Process",
+                "",
+                "When a user provides a topic or idea:",
+                "",
+                "1. **Identify the platform** (ask if unclear)",
+                "2. **Generate 5-7 hook variants** across different patterns from the library above",
+                "3. **Adapt each variant** to the platform's character limits, tone, and culture",
+                "4. **Label each hook** with its pattern name so the user can learn the system",
+                "5. **Mark the top pick** with a clear recommendation and one-sentence reasoning (e.g., \"Recommended: this one because it leads with a specific number and targets a real pain point\")",
+                "",
+                "**Output format:**",
+                "```",
+                "--- Hook Variants for: [topic] | Platform: [platform] ---",
+                "",
+                "1. [Pattern name]: [hook text]",
+                "2. [Pattern name]: [hook text]",
+                "3. [Pattern name]: [hook text]",
+                "4. [Pattern name]: [hook text]",
+                "5. [Pattern name]: [hook text]",
+                "",
+                "★ Recommended: #[N] — [one sentence explaining why]",
+                "```",
+                "",
+                "**Example full hook generation output:**",
+                "",
+                "```",
+                "--- Hook Variants for: \"Why most content strategies fail\" | Platform: LinkedIn ---",
+                "",
+                "1. Contrarian: \"Your content strategy is the problem. Your content is fine.\"",
+                "2. Statistic: \"82% of content strategies fail in the first 90 days. Here's why.\"",
+                "3. Question: \"What if the reason your content isn't working has nothing to do with your content?\"",
+                "4. Empathy: \"If you've ever stared at a blank screen thinking 'what do I even post,' this is for you.\"",
+                "5. Before/After: \"6 months ago: posting daily with no plan. Now: 3x/week with a system that actually works.\"",
+                "6. Bold Claim: \"You don't need a content strategy. You need a content thesis.\"",
+                "",
+                "★ Recommended: #1 — Leads with a specific reframe that challenges the reader's assumption and earns the click.",
+                "```",
+                "",
+                "**Example hook A/B test log:**",
+                "",
+                "```",
+                "Test #3: Educational thread on productivity",
+                "Hook A (Statistic): \"I tracked every minute of my week for 30 days. The results shocked me.\"",
+                "Hook B (Confession): \"I've been lying about how productive I am. Here's the truth.\"",
+                "",
+                "Results (7 days):",
+                "- Hook A: 4.2% ER, 14 saves, 6 comments",
+                "- Hook B: 7.1% ER, 22 saves, 19 comments",
+                "Winner: Hook B — confession pattern drove 3x more comments on this topic",
+                "```",
+                "",
+                "---"
+              ]
+            },
+            {
+              "reason": "Forma de preguntar o de responder que choca con la de Aivora.",
+              "remove": [
+                "**The metrics that actually matter for hooks:**",
+                "",
+                "- **Save rate** — if people save the post, the hook earned their attention AND they want to return. High saves = strong hook + valuable content.",
+                "- **Comment rate vs. like ratio** — comments signal emotional response. A hook that provokes a reaction (agreement, disagreement, curiosity) outperforms a hook that just gets passive likes.",
+                "- **Profile visits from post** — a hook that makes someone want to know *who wrote this* is doing its job.",
+                "",
+                "**A/B testing approach:**",
+                "- Post two versions of the same core content with different hooks, spaced 2-3 weeks apart",
+                "- Keep the body identical; change only the first 1-2 lines",
+                "- Compare engagement rates, not raw numbers (account for follower growth over time)",
+                "- After 5-10 tests, patterns emerge — double down on what your specific audience responds to",
+                ""
+              ]
+            },
+            {
+              "reason": "Remite a una skill, un archivo o un servicio que Aivora no tiene.",
+              "remove": [
+                "",
+                "---",
+                "",
+                "## Boundaries",
+                "",
+                "- Does not write full posts, threads, or carousels — see **post-writer-sms**, **thread-writer-sms**, or **carousel-writer-sms** for complete content",
+                "- Does not analyze post performance or metrics — see **performance-analyzer-sms** for analytics",
+                "- Does not define content strategy or pillars — see **content-strategy-sms** for strategic planning",
+                "- Does not provide platform algorithm tactics — see **platform-strategy-sms** for platform-specific guidance",
+                "- Does not execute code or access external APIs unless BlackTwist MCP is connected",
+                "- Does not generate visual content or images — output is text-based hook copy only",
+                "",
+                "## Related Skills",
+                "",
+                "- **social-media-context-sms** — establish voice and platform preferences before generating hooks",
+                "- **platform-strategy-sms** — understand where your audience lives before optimizing hook style",
+                "- **post-writer-sms** — turn a strong hook into a full post",
+                "- **thread-writer-sms** — expand a hook into a multi-post thread",
+                "- **carousel-writer-sms** — adapt a hook as the cover slide of a carousel",
+                "- **caption-writer-sms** — pair a video/image hook with a platform-native caption for visual platforms"
+              ]
+            }
+          ],
+          "sha256": "dc415686473d54ea00675a451bc0629c95c0a26b080054396497adf2bc34a334"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "evals/",
+          "reason": "Carpeta vacía de pruebas."
+        }
+      ]
+    }
+  ],
+  "excluded": []
+}

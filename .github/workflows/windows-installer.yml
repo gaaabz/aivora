@@ -1,0 +1,122 @@
+name: Windows installer
+
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - .github/workflows/windows-installer.yml
+      - apps/backend/src/database.ts
+      - apps/backend/src/env.ts
+      - apps/desktop/src/backend.ts
+      - apps/desktop/src/installed-app.ts
+      - apps/desktop/src/main.ts
+      - apps/desktop/src/window-permissions.ts
+      - apps/web/index.html
+      - apps/web/src/assets/aivora-isotype.png
+      - apps/web/vite.config.ts
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - scripts/check-package.mjs
+      - scripts/lib/license-notices.mjs
+      - scripts/lib/stack.mjs
+      - scripts/package.mjs
+      - scripts/release-version.mjs
+      - scripts/smoke-installed.mjs
+      - scripts/test/installer.test.mjs
+
+permissions: {}
+
+concurrency:
+  group: windows-installer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and check the content
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version || '0.0.0' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - name: Read the version from the release tag
+        id: version
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: node scripts/release-version.mjs
+      - name: Install dependencies
+        run: |
+          npm install --global pnpm@11.20.0
+          pnpm install --frozen-lockfile
+      - name: Test the packaging scripts and pnpm dev
+        if: github.event_name == 'pull_request'
+        run: pnpm vitest run scripts/test/installer.test.mjs apps/desktop/test/window-permissions.test.ts apps/backend/test/env.test.ts apps/desktop/test/live-app.test.ts
+      - name: Build the installer
+        env:
+          VERSION: ${{ steps.version.outputs.version || '0.0.0' }}
+        run: node scripts/package.mjs $env:VERSION
+      - name: Check the package content
+        run: node scripts/check-package.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: installer
+          path: dist/installer/out/Aivora-Setup-*.exe
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: installed-test
+          path: scripts/smoke-installed.mjs
+          if-no-files-found: error
+          retention-days: 3
+
+  installed:
+    name: Install, open, reopen and uninstall
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          merge-multiple: true
+      - name: Test the installed app without the repository
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: node smoke-installed.mjs "Aivora-Setup-$env:VERSION-x64.exe" $env:VERSION
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: evidence
+          path: evidence
+          retention-days: 3
+
+  attach:
+    name: Attach the installer to the release
+    if: github.event_name == 'release'
+    needs: [build, installed]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: installer
+      - name: Upload it to the same release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" Aivora-Setup-*.exe --repo "$GITHUB_REPOSITORY" --clobber

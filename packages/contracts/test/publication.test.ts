@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  type Piece,
+  parsePublicationCommand,
+  parsePublications,
+  pieceCaption,
+  publicationMode,
+  publicationProblem,
+} from "../src/index.ts"
+
+const PIECE: Piece = {
+  id: "p",
+  loteId: "l",
+  clientId: "c",
+  revision: 3,
+  status: "scheduled",
+  network: "facebook",
+  format: "post",
+  text: "Hola",
+  hashtags: ["#lima", "#cafe"],
+  media: [],
+  schedule: { date: "2026-12-31", time: "09:30", timeZone: "America/Lima" },
+}
+const CLIENT = { facebookAccount: "Café Andino" }
+const RECORD = {
+  id: "x",
+  pieceId: "p",
+  clientId: "c",
+  revision: 3,
+  network: "facebook",
+  mode: "now",
+  account: "Café Andino",
+  status: "published",
+  startedAt: "2026-12-22T10:00:00.000Z",
+  endedAt: "2026-12-22T10:05:00.000Z",
+  steps: [{ at: "2026-12-22T10:00:01.000Z", text: "Abrió Meta" }],
+  evidence: { text: "Tu publicación está publicada", link: "https://www.facebook.com/x/posts/1" },
+}
+
+describe("what can be published", () => {
+  it("accepts an approved and scheduled piece of a client with its account", () => {
+    expect(publicationProblem(PIECE, CLIENT)).toBeUndefined()
+  })
+
+  it.each([
+    ["another network", { network: "linkedin" }],
+    ["a story", { format: "story" }],
+    ["a draft", { status: "draft" }],
+    ["a doubtful piece", { status: "doubtful" }],
+    ["Instagram without files", { network: "instagram" }],
+    ["a video without file", { format: "video" }],
+    ["an empty piece", { text: "", hashtags: [] }],
+    ["a text that is too long", { text: "x".repeat(4096) }],
+  ] as const)("refuses %s", (_name, change) => {
+    const client = { ...CLIENT, instagramAccount: "andino" }
+    expect(publicationProblem({ ...PIECE, ...change }, client)).toEqual(expect.any(String))
+  })
+
+  it("asks for the account of the network", () => {
+    expect(publicationProblem(PIECE, { instagramAccount: "andino" })).toContain("Facebook")
+  })
+
+  it("schedules a future date and publishes now a past one", () => {
+    expect(publicationMode(PIECE, Date.parse("2026-12-31T14:29:00Z"))).toBe("schedule")
+    expect(publicationMode(PIECE, Date.parse("2026-12-31T14:30:00Z"))).toBe("now")
+  })
+
+  it("joins the text and the hashtags", () => {
+    expect(pieceCaption(PIECE)).toBe("Hola\n\n#lima #cafe")
+    expect(pieceCaption({ text: "", hashtags: ["#lima"] })).toBe("#lima")
+  })
+})
+
+describe("publication messages", () => {
+  it("accepts a start and a stop, and nothing else", () => {
+    const start = { kind: "start", pieceId: "p", revision: 3, mode: "now" }
+    expect(parsePublicationCommand({ ...start, files: ["C:\\x"] })).toEqual({
+      ok: true,
+      value: start,
+    })
+    expect(parsePublicationCommand({ kind: "stop", id: "x" }).ok).toBe(true)
+    for (const input of [null, { ...start, mode: "later" }, { ...start, revision: 0 }, {}]) {
+      expect(parsePublicationCommand(input).ok).toBe(false)
+    }
+  })
+
+  it("keeps a record and refuses a damaged one", () => {
+    expect(parsePublications([RECORD])).toEqual({ ok: true, value: [RECORD] })
+    for (const change of [
+      { status: "lost" },
+      { steps: [{ at: "nunca", text: "x" }] },
+      { evidence: { text: "Publicada", link: "https://www.facebook.com.evil.example/x" } },
+    ]) {
+      expect(parsePublications([{ ...RECORD, ...change }]).ok).toBe(false)
+    }
+  })
+})

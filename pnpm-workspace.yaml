@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Electron and esbuild install platform binaries we spawn; pnpm 11 asks per package.
+allowBuilds:
+  electron: true
+  electron-winstaller: false
+  esbuild: true

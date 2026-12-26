@@ -1,0 +1,123 @@
+import type { BrowserViewBounds, Publication, PublicationStatus } from "@aivora/contracts"
+import { type JSX, useState } from "react"
+
+import { useContentBounds } from "@/chat/browser-panel"
+import { NETWORK_NAMES, NetworkTile } from "@/chat/network-tile"
+import { Button } from "@/components/ui/button"
+import { useBrowser } from "@/layout/browser-context"
+
+import { Evidence } from "./meta-publication"
+import { usePublications } from "./publications-context"
+
+const TITLES: Readonly<Record<PublicationStatus, string>> = {
+  running: "Publicando en Meta…",
+  published: "Publicada en Meta",
+  scheduled_in_meta: "Programada en Meta",
+  failed: "No se pudo publicar",
+  doubtful: "Compruébalo en Meta",
+  stopped: "Publicación detenida",
+}
+
+function stepTime(at: string): string {
+  return new Date(at).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })
+}
+
+export interface PublicationPanelViewProps {
+  readonly publication: Publication
+  readonly stopping: boolean
+  readonly error?: string | undefined
+  readonly onStop: () => void
+  readonly onClose: () => void
+  readonly onContentBounds?: (bounds: BrowserViewBounds | null) => void
+}
+
+export function PublicationPanelView({
+  publication,
+  stopping,
+  error,
+  onStop,
+  onClose,
+  onContentBounds,
+}: PublicationPanelViewProps): JSX.Element {
+  const contentRef = useContentBounds(onContentBounds)
+  const { status, network, account, steps, reason, evidence } = publication
+  const running = status === "running"
+  return (
+    <aside
+      aria-label="Publicación en Meta"
+      className="flex w-[560px] shrink-0 flex-col border-line-1 border-r bg-surface-sidebar"
+      data-slot-name="publication-panel"
+    >
+      <div className="flex shrink-0 items-center gap-3 border-line-subtle border-b px-4 py-3">
+        <NetworkTile network={network} size={24} glyph={14} radius={7} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span role="status" className="font-medium text-foreground text-sm">
+            {TITLES[status]}
+          </span>
+          <span className="truncate text-(--ink-250) text-xs">
+            {`${NETWORK_NAMES[network]} · ${account}`}
+          </span>
+        </div>
+        {running ? (
+          <Button variant="destructive" size="sm" disabled={stopping} onClick={onStop}>
+            {stopping ? "Deteniendo…" : "Detener"}
+          </Button>
+        ) : (
+          <Button variant="outline" size="sm" onClick={onClose}>
+            Cerrar
+          </Button>
+        )}
+      </div>
+      <div className="flex max-h-44 shrink-0 flex-col gap-2 overflow-y-auto border-line-subtle border-b px-4 py-3">
+        {reason === undefined ? null : <p className="m-0 text-foreground text-sm">{reason}</p>}
+        {evidence === undefined ? null : <Evidence evidence={evidence} />}
+        {error === undefined ? null : (
+          <p role="alert" className="m-0 text-danger text-sm">
+            {error}
+          </p>
+        )}
+        <ol
+          aria-label="Pasos"
+          className="m-0 flex list-none flex-col gap-1 p-0 text-(--ink-200) text-xs"
+        >
+          {steps.toReversed().map(({ at, text }) => (
+            <li key={`${at}:${text}`} className="flex gap-2">
+              <time dateTime={at} className="shrink-0 font-mono text-(--ink-250)">
+                {stepTime(at)}
+              </time>
+              <span className="min-w-0 break-words">{text}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div ref={contentRef} className="min-h-0 flex-1 bg-background" />
+    </aside>
+  )
+}
+
+export function PublicationPanel(): JSX.Element | null {
+  const { shown, change, dismiss } = usePublications()
+  const { reportBounds } = useBrowser()
+  const [stoppingId, setStoppingId] = useState<string>()
+  const [error, setError] = useState<string>()
+  if (shown === undefined) return null
+  const { id } = shown
+
+  const stop = async (): Promise<void> => {
+    setStoppingId(id)
+    const failure = await change({ kind: "stop", id })
+    setError(failure)
+    if (failure !== undefined) setStoppingId(undefined)
+  }
+
+  return (
+    <PublicationPanelView
+      publication={shown}
+      stopping={stoppingId === id}
+      error={error}
+      onStop={() => void stop()}
+      onClose={dismiss}
+      {...(reportBounds === undefined ? {} : { onContentBounds: reportBounds })}
+    />
+  )
+}

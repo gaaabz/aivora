@@ -1,0 +1,13 @@
+{
+  "version": "9.1",
+  "installedBytes": 233095011,
+  "license": "GPLv3",
+  "author": "FFmpeg, compilado por Gyan Doshi (gyan.dev)",
+  "sourceCode": "https://github.com/FFmpeg/FFmpeg/tree/74e4393595cf2b5857f0da925c4e0dd74ea306e5",
+  "archive": {
+    "path": "",
+    "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+    "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+    "bytes": 119467219
+  }
+}

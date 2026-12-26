@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-06T09:00:00Z",
+  "providers": {
+    "claudeAgent": {
+      "defaults": { "chat": "claude-opus-5-5" },
+      "profiles": {
+        "effort-fast": {
+          "capabilities": { "effort": true, "fastMode": true },
+          "adapter": { "claudeCode": { "fixedContextWindowTokens": 1000000 } }
+        },
+        "effort": {
+          "capabilities": { "effort": true },
+          "adapter": { "claudeCode": { "fixedContextWindowTokens": 1000000 } }
+        }
+      },
+      "models": [
+        {
+          "slug": "claude-fable-5-2",
+          "name": "Claude Fable 5.2",
+          "status": "current",
+          "profile": "effort-fast"
+        },
+        {
+          "slug": "claude-opus-5-5",
+          "name": "Claude Opus 5.5",
+          "status": "current",
+          "profile": "effort-fast"
+        },
+        {
+          "slug": "claude-sonnet-5-5",
+          "name": "Claude Sonnet 5.5",
+          "status": "current",
+          "profile": "effort"
+        },
+        {
+          "slug": "claude-haiku-5-5",
+          "name": "Claude Haiku 5.5",
+          "status": "current",
+          "profile": "effort"
+        }
+      ]
+    },
+    "codex": {
+      "defaults": { "chat": "gpt-6-luna" },
+      "profiles": {},
+      "models": [
+        {
+          "slug": "gpt-6.1-sol",
+          "name": "GPT-6.1 Sol",
+          "status": "current",
+          "adapter": { "codex": { "minVersion": "0.153.0" } }
+        },
+        {
+          "slug": "gpt-6-astra",
+          "name": "GPT-6 Astra",
+          "status": "current",
+          "adapter": { "codex": { "minVersion": "0.153.0" } }
+        },
+        {
+          "slug": "gpt-6-luna",
+          "name": "GPT-6 Luna",
+          "status": "current",
+          "adapter": { "codex": { "minVersion": "0.155.0" } }
+        }
+      ]
+    }
+  }
+}

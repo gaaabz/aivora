@@ -1,0 +1,73 @@
+{
+  "director": {
+    "agentId": "aivora.director.agency",
+    "capabilityId": "aivora.director.delegate",
+    "permissions": {},
+    "directive": {
+      "id": "aivora.skill.director-agency",
+      "version": "1.0.0",
+      "sha256": "86a3332059d54c537b1d02c32864b41dd7e62dc29a87c98e610969c78c0df76c"
+    }
+  },
+  "workers": [
+    {
+      "id": "aivora.worker.research",
+      "domain": "research",
+      "scope": ["research"],
+      "skills": [
+        {
+          "id": "aivora.skill.market-brief",
+          "version": "1.0.0",
+          "sha256": "28bcb6cb94bfe5e7fa3d2038bd5d02f3011d95b4641ab8d2f631e8031d125425"
+        }
+      ],
+      "tools": [
+        "aivora.tool.browser.navigate",
+        "aivora.tool.browser.read-text",
+        "aivora.tool.browser.click",
+        "aivora.tool.browser.type"
+      ],
+      "capabilities": {
+        "net.hosts": ["www.statista.com", "trends.google.com"],
+        "ui": true,
+        "agent.context": { "maxBytes": 32768 }
+      }
+    },
+    {
+      "id": "aivora.worker.writer",
+      "domain": "writing",
+      "scope": ["research", "copy"],
+      "skills": [
+        {
+          "id": "aivora.skill.press-kit",
+          "version": "1.0.0",
+          "sha256": "7cfed09598505dee1e379d459e1a4eb613480b41685a3cd95f7ce4fea16abea7"
+        }
+      ],
+      "tools": ["aivora.tool.artifact.write"],
+      "capabilities": {
+        "fs.read": ["research"],
+        "fs.write": ["copy"],
+        "agent.context": { "maxBytes": 32768 }
+      }
+    },
+    {
+      "id": "aivora.worker.reviewer",
+      "domain": "review",
+      "scope": ["research", "copy", "reviews"],
+      "skills": [
+        {
+          "id": "aivora.skill.review-checklist",
+          "version": "1.0.0",
+          "sha256": "795fe1e1d3707876a88ff1ff870f1ad2301fc1dc7a6df602de4d5ff875d502a3"
+        }
+      ],
+      "tools": [],
+      "capabilities": {
+        "fs.read": ["research", "copy"],
+        "fs.write": ["reviews"],
+        "agent.context": { "maxBytes": 32768 }
+      }
+    }
+  ]
+}

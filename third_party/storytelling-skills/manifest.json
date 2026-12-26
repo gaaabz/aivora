@@ -1,0 +1,322 @@
+{
+  "source": {
+    "repository": "yaxeen/storytelling-skills",
+    "version": "24ef3c1",
+    "commit": "24ef3c1e3d7fde66cc5f1c5953cd6c1d7afc0b4f",
+    "license": "MIT",
+    "licenseSha256": "642d687551c97106ee19d18d2e6403ddf8e03a95d99e946c8ecd7ced73fd582f"
+  },
+  "approval": {
+    "by": "Revisión del issue 290; aprobación del dueño al fusionar el PR",
+    "date": "2026-12-23",
+    "report": "reviews/24ef3c1.md",
+    "reportSha256": "53872ffba316a3ad04442689fc0114b16a4df2eb8870a124b7296e9428f3882b"
+  },
+  "skills": [
+    {
+      "path": "skills/storytelling-hooks",
+      "why": "Enseña a abrir con interés sin contarlo todo. Se quita lo de vídeo hablado y lo que inventa.",
+      "files": [
+        {
+          "id": "hooks",
+          "path": "SKILL.md",
+          "summary": "Six ways to make a first line interesting, with a checklist.",
+          "removed": [
+            {
+              "reason": "Cabecera para cargar la skill; no es contenido.",
+              "remove": [
+                "---",
+                "name: storytelling-hooks",
+                "description: Use when writing any short-form video script, hook, opening line, or scroll-stopping content (TikTok, Reels, Shorts) for any niche or business — when the first 2 seconds must grab attention. Also the shared psychology core (six storytelling levers) that the other storytelling-suite skills reference.",
+                "---",
+                ""
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "- **A hook has two jobs: stop the scroll AND filter for the right viewer.** A hook that grabs everyone attracts the wrong audience — they leave at second 3, retention tanks, and the algorithm buries the video. Qualifying words (\"freelancers\", \"if you run ads\") cost a little reach and buy retention plus the right follows."
+              ]
+            },
+            {
+              "reason": "Remite a una skill, un archivo o un servicio que Aivora no tiene.",
+              "remove": [
+                "- This is the **core skill** of the storytelling suite. Other skills (long-form-youtube, titles-and-thumbnails, carousel-narratives, email-hooks, wireframe-writer, wireframe-reviewer) recap these levers and link back here.",
+                ""
+              ]
+            },
+            {
+              "reason": "Cuándo cargar la skill o qué papel tomar: lo decide Aivora.",
+              "remove": [
+                "## When to Use",
+                "",
+                "- Writing a reel / Short / TikTok script or opening line.",
+                "- Any niche or business: education, SaaS, fitness, finance, faith, food, B2B, personal brand.",
+                "- The moment must stop the scroll before the brain decides to move on.",
+                "- When a draft feels flat and you need to diagnose which lever is missing."
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "- **Example:** \"Most people lose money on this app without ever noticing the one toggle that's draining it.\""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "- **Example:** \"She followed every rule in the productivity book. But the one thing that finally worked wasn't in it.\""
+              ]
+            },
+            {
+              "reason": "Voz y guion de vídeo; los vídeos tienen su propia guía.",
+              "remove": [
+                "## The Three Hook Layers (Short-Form Video)",
+                "",
+                "A Reel/Short/TikTok hook is not one line — it's three elements landing at 0:00, and most feeds autoplay **muted**:",
+                "",
+                "| Layer | What it is | Rule |",
+                "|-------|-----------|------|",
+                "| Visual first frame | What's on screen at 0:00 | Must intrigue with sound off — motion, an odd object, a mid-action moment |",
+                "| Spoken line | The first sentence | Where the levers live (this skill) |",
+                "| Text overlay | On-screen text | Complements the spoken line, never duplicates it — the other half of the gap |",
+                "",
+                "- Overlay + spoken line pair like a title + thumbnail: one names the gap, the other shows the stakes/emotion.",
+                "- Always deliver all three layers when writing a video hook, not just the spoken line.",
+                ""
+              ]
+            },
+            {
+              "reason": "Forma de preguntar o de responder que choca con la de Aivora.",
+              "remove": [
+                "## Generation Workflow",
+                "",
+                "When asked to write a hook or script:",
+                "",
+                "1. **Intake.** Confirm before writing: niche, *exact* audience (who should follow, not just who might watch), platform, goal (follows / saves / sales / views), and tone. If key facts are missing, ask up to 2 questions when the user can respond; otherwise state your assumptions explicitly at the top and proceed.",
+                "2. **Variants.** Read **patterns.md** (same folder) first — fill-in structures per lever, first-frame concepts, overlay pairings — then write 5+ hook options, each stacking 2–3 levers, levers labeled. Adapt the patterns to the niche; never reuse a worked example verbatim, even when it matches the topic.",
+                "3. **Select.** Score against the Pre-Publish Checklist; recommend one and say why (which gaps it opens, who it qualifies).",
+                "4. **Script.** Expand the winner using the lever order below, specifying all three hook layers for the opening.",
+                ""
+              ]
+            },
+            {
+              "reason": "Voz y guion de vídeo; los vídeos tienen su propia guía.",
+              "remove": [
+                "## Building a Full Hook or Script",
+                "",
+                "- Most short scripts are 3–6 lines (~20–45 seconds spoken; ~2.5 words/second is a workable pace check). Run the levers in order:",
+                "1. **Open (1 + 4, often + 2):** curiosity gap wrapped in a relatable feeling. The scroll-stopper. Must work in 2 seconds.",
+                "2. **Build tension (3):** introduce the obstacle or common mistake; raise stakes.",
+                "3. **Twist if possible (5):** break the expectation you set. Optional but powerful.",
+                "4. **Pay off (6 resolution):** resolve with the lesson or emotional point.",
+                "5. **Close with a bookend** (below).",
+                "",
+                "- **Worked example (stacked):**",
+                "  - \"Ever feel like you're working harder than everyone but falling behind? *(relatability + mirror)*",
+                "  - Most people blame their schedule — the real leak is one habit they repeat every morning. *(conflict + curiosity gap)*",
+                "  - Fix that one thing and the whole day finally clicks.\" *(resolution + mirror)*",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "- **One CTA, matched to the intake goal:** follows → \"I post [X] for [audience] every week\"; saves → \"save this for your next [moment]\"; comments → ask one specific question. Fold the CTA into the bookend line rather than tacking it on after."
+              ]
+            },
+            {
+              "reason": "Voz y guion de vídeo; los vídeos tienen su propia guía.",
+              "remove": [
+                "- Overlays aren't only for 0:00 — flash the key phrase of each beat (twist, payoff) as on-screen text to serve muted viewers throughout."
+              ]
+            },
+            {
+              "reason": "Voz y guion de vídeo; los vídeos tienen su propia guía.",
+              "remove": [
+                "| Only the spoken line written | Specify visual first frame + text overlay too |",
+                "| Overlay repeats the spoken line | Overlay carries the other half of the gap |"
+              ]
+            },
+            {
+              "reason": "Voz y guion de vídeo; los vídeos tienen su propia guía.",
+              "remove": [
+                "- [ ] Are all three hook layers specified (first frame, spoken line, overlay)?"
+              ]
+            },
+            {
+              "reason": "Remite a una skill, un archivo o un servicio que Aivora no tiene.",
+              "remove": [
+                "",
+                "## Related Skills (Storytelling Suite)",
+                "",
+                "- **long-form-youtube** — the levers across 8–20 min videos.",
+                "- **titles-and-thumbnails** — the levers in the click.",
+                "- **carousel-narratives** — the levers slide-by-slide.",
+                "- **email-hooks** — the levers in subject lines and inboxes.",
+                "- **wireframe-writer** / **wireframe-reviewer** — the levers in web page structure."
+              ]
+            }
+          ],
+          "sha256": "5a2fae7641373f485a92e69638846aeb1c567dd83f14af9f17a5deb45829a264"
+        },
+        {
+          "id": "hook-lines",
+          "path": "patterns.md",
+          "summary": "Fill-in first lines by type, first pictures and closings.",
+          "removed": [
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "- \"Most [audience] lose [resource] to [thing] without ever noticing the one [detail] causing it.\" — *\"Most freelancers lose thousands to scope creep without ever noticing the one contract line causing it.\"*"
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "- \"I did [action] every day for [timeframe]. What happened on day [N] changed how I [activity].\" — *\"I cold-emailed one stranger every day for 90 days. What happened on day 41 changed how I sell.\"*",
+                "- \"Nobody talks about what happens after [milestone].\" — *\"Nobody talks about what happens after you hit 10k followers.\"*"
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "### Pattern + surprise",
+                "- \"Everyone says [common advice]. [Contradiction].\" — *\"Everyone says post every day. My channel grew when I stopped.\"*",
+                "- \"[Impressive result] — and it had nothing to do with [expected cause].\" — *\"We doubled signups in a month — and it had nothing to do with the product.\"*",
+                "- \"I followed [authority/system] perfectly. It failed. Then I broke one rule.\" — *\"I followed the couch-to-5k plan perfectly. It failed. Then I broke one rule.\"*"
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "- **The receipt/proof shot:** a real number visible — bank screen, analytics graph, scale, invoice."
+              ]
+            },
+            {
+              "reason": "Voz y guion de vídeo; los vídeos tienen su propia guía.",
+              "remove": [
+                "## Text-Overlay Patterns (the other half of the spoken line)",
+                "",
+                "- Spoken line names the pain → overlay hints the answer's territory: *\"the invoice ≠ your money\"*",
+                "- Spoken line makes the claim → overlay carries the number: *\"day 41\"*, *\"$3,000 → $0\"*",
+                "- Spoken line asks the question → overlay names the audience: *\"freelance designers\"*",
+                "- Never a caption of the spoken words.",
+                ""
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "- \"If you [audience-defining behavior], stop scrolling.\" — *\"If you run a Shopify store under $10k/month, stop scrolling.\"*"
+              ]
+            },
+            {
+              "reason": "Ejemplo que inventa una experiencia, un resultado o una promesa.",
+              "remove": [
+                "- Follows: \"I post [specific thing] for [audience] every [cadence] — follow so [next pain moment] doesn't catch you.\""
+              ]
+            }
+          ],
+          "sha256": "c62489b929e7382cccdf464b62e7889b55a4e6a064b1d926a519005e18f4c86f"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "path": "skills/carousel-narratives",
+      "why": "Enseña a repartir una historia entre páginas.",
+      "files": [
+        {
+          "id": "carousel-story",
+          "path": "SKILL.md",
+          "summary": "What each page of a carousel does, from hook to action.",
+          "removed": [
+            {
+              "reason": "Cabecera para cargar la skill; no es contenido.",
+              "remove": [
+                "---",
+                "name: carousel-narratives",
+                "description: Use when writing a multi-slide carousel post for Instagram, LinkedIn, or similar — for any niche or business — including repurposing scripts/blogs into slides or diagnosing low saves and swipe-through.",
+                "---",
+                ""
+              ]
+            },
+            {
+              "reason": "Cuándo cargar la skill o qué papel tomar: lo decide Aivora.",
+              "remove": [
+                "## When to Use",
+                "",
+                "- Writing an Instagram or LinkedIn carousel (5–10 slides).",
+                "- Repurposing a video script, blog, or tip list into a swipeable post.",
+                "- Diagnosing a carousel with high reach but low saves/swipe-through.",
+                "- Any niche: education, business, design, finance, fitness, faith, personal brand.",
+                ""
+              ]
+            },
+            {
+              "reason": "Forma de preguntar o de responder que choca con la de Aivora.",
+              "remove": [
+                "1. **Intake.** Confirm: exact audience, goal metric (saves / shares / comments / follows), platform(s), voice, and rough slide count. Ask if missing when the user can respond; otherwise state assumptions up front."
+              ]
+            },
+            {
+              "reason": "Forma de preguntar o de responder que choca con la de Aivora.",
+              "remove": [
+                "3. **Write.** Deliver slide-by-slide: **slide text + visual direction** (layout intent, emphasis, swipe cue — not fonts/hex codes) for each slide, then the caption. Read **patterns.md** (same folder) for slide-1 hooks, transition loops, CTA lines, and caption openers — adapt, don't copy."
+              ]
+            },
+            {
+              "reason": "Forma de preguntar o de responder que choca con la de Aivora.",
+              "remove": [
+                "5. **Check** against the checklist and say so."
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "| Text density | ~2-second skim per slide | Tolerates ~20–30% more text; add one supporting example |"
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "| Best CTA | Save (reference value) | Comment — comments drive LinkedIn reach more than saves |"
+              ]
+            },
+            {
+              "reason": "Cifra sin fuente.",
+              "remove": [
+                "- Keep each slide skimmable in ~2 seconds; the deck readable in ~15."
+              ]
+            },
+            {
+              "reason": "Afirma cómo reparte o premia la red, sin fuente.",
+              "remove": [
+                "| CTA chosen by habit (\"follow!\") | Match CTA to goal *and* platform (save on IG, comment on LinkedIn) |"
+              ]
+            },
+            {
+              "reason": "Remite a una skill, un archivo o un servicio que Aivora no tiene.",
+              "remove": [
+                "",
+                "## Related",
+                "",
+                "- **storytelling-hooks** — the six levers (read for depth).",
+                "- **email-hooks** — the same loop logic for inboxes."
+              ]
+            }
+          ],
+          "sha256": "4d97b02e9e70928af375b05ca0bd2cbd2a30312d70c402fd17d896cc74ab3421"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "patterns.md",
+          "reason": "Sin los ejemplos que inventan cifras, experiencias o promesas queda poco, y ya está en los otros documentos."
+        }
+      ]
+    }
+  ],
+  "excluded": []
+}

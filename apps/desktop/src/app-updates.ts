@@ -40,7 +40,14 @@ function reasonOf(error: unknown): string {
   }
   if (/net::ERR_/.test(detail)) return "No hay conexión con el servidor de actualizaciones."
   if (detail === "cancelled" || detail === "timeout") return "El servidor dejó de responder."
-  return (detail.split("\n")[0] ?? "").slice(0, 200)
+  return `La actualización no se pudo completar: ${(detail.split("\n")[0] ?? "").slice(0, 200)}`
+}
+
+function nothingPublished(error: unknown): boolean {
+  return (
+    (error as { readonly code?: unknown }).code === FILES_NOT_READY ||
+    String(error).includes("No published versions on GitHub")
+  )
 }
 
 function within<T>(ms: number, work: Promise<T>): Promise<T> {
@@ -117,8 +124,11 @@ export function createAppUpdates(options: AppUpdatesOptions): AppUpdates {
     } catch (error) {
       log(`update check failed: ${String(error)}`)
       if (offered) return
-      const notReady = (error as { readonly code?: unknown }).code === FILES_NOT_READY
-      set(notReady ? { status: "up-to-date" } : { status: "error", message: reasonOf(error) })
+      set(
+        nothingPublished(error)
+          ? { status: "up-to-date" }
+          : { status: "error", message: reasonOf(error) },
+      )
     }
   }
 

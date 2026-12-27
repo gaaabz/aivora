@@ -89,6 +89,8 @@ describe("the updates of the app", () => {
       Object.assign(new Error("404"), { code: "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND" }),
     )
     expect((await updates.run("check")).status).toBe("up-to-date")
+    fake.checkForUpdates.mockRejectedValueOnce(new Error("No published versions on GitHub"))
+    expect((await updates.run("check")).status).toBe("up-to-date")
     fake.checkForUpdates.mockRejectedValueOnce(new Error("net::ERR_INTERNET_DISCONNECTED"))
     expect(await updates.run("check")).toMatchObject({
       status: "error",

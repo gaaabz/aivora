@@ -91,7 +91,7 @@ async function click(window, element) {
 const label = (window) => window.run(`${PILL}?.getAttribute("aria-label") ?? ""`)
 const state = (window) => window.run("window.aivora.appUpdate()")
 const button = (text) =>
-  `[...document.querySelectorAll('[role="alertdialog"] button')].find((one) => one.textContent === "${text}")`
+  `[...document.querySelectorAll('[role$="dialog"] button')].find((one) => one.textContent === "${text}")`
 
 async function openVersion(window) {
   await click(window, `document.querySelector('button[aria-label="Ajustes"]')`)
@@ -168,6 +168,7 @@ async function firstOpening() {
   )
   expect((await cookies(window, clientId, true)) === COOKIE.value, "hay una sesión de navegador")
 
+  await click(window, button("Ahora no"))
   await openVersion(window)
   await click(window, `${ROW}.querySelector("[data-slot=button]")`)
   await until(

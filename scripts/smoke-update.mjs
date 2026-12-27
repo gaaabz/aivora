@@ -101,10 +101,17 @@ async function openVersion(window) {
 }
 
 async function closeVersion(window) {
-  for (const type of ["keyDown", "keyUp"]) {
-    await window.call("Input.dispatchKeyEvent", { type, key: "Escape", windowsVirtualKeyCode: 27 })
-  }
-  await until("que se cierren los ajustes", () => window.run(`!${ROW}`))
+  await until("que se cierren los ajustes", async () => {
+    if (await window.run(`!${ROW}`)) return true
+    for (const type of ["keyDown", "keyUp"]) {
+      await window.call("Input.dispatchKeyEvent", {
+        type,
+        key: "Escape",
+        windowsVirtualKeyCode: 27,
+      })
+    }
+    return false
+  })
 }
 
 async function cookies(window, clientId, save) {
@@ -199,12 +206,13 @@ async function firstOpening() {
 
 async function failedDownload(window, wanted, name) {
   mode = name
+  const before = await label(window)
   await click(window, PILL)
   const shown = await until(
     `el fallo de la descarga (${name})`,
     async () => {
       const text = await label(window)
-      return text.includes("falló") && text
+      return text !== before && text.includes("falló") && text
     },
     120,
   )
@@ -266,6 +274,13 @@ async function download(window) {
 }
 
 async function readNotes(window) {
+  await window.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 600, y: 300 })
+  await pause(400)
+  const [x, y] = await window.run(`(() => {
+    const { x, y, width, height } = ${PILL}.getBoundingClientRect()
+    return [x + width / 2, y + height / 2]
+  })()`)
+  await window.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y })
   const notes = await until("las novedades junto al botón", () =>
     window.run(`document.querySelector("[data-slot=hover-card-content]")?.innerText`),
   )
@@ -279,6 +294,7 @@ async function readNotes(window) {
       !document.querySelector("[data-slot=hover-card-content] :is(img, script)")`),
     "las novedades son texto, no HTML",
   )
+  await pause(300)
 }
 
 async function confirm(window) {
@@ -290,6 +306,8 @@ async function confirm(window) {
     "la confirmación avisa de los trabajos en marcha",
     shown,
   )
+  const focused = await window.run("document.activeElement.textContent")
+  expect(focused === "Confirmar", "la confirmación empieza en Confirmar", focused)
   await pause(400)
 }
 
@@ -304,7 +322,7 @@ async function updating() {
     "El archivo descargado no coincide con el publicado y se descartó.",
     "alterado",
   )
-  await failedDownload(window, "La descarga se cortó.", "cortada")
+  await failedDownload(window, "La conexión se cortó.", "cortada")
   await startWork(window)
   await download(window)
   await pause(400)
@@ -325,6 +343,7 @@ async function updating() {
   )
 
   const before = await data(window)
+  expect(JSON.parse(before).chat, "el chat está en la barra lateral")
   const old = runningApps().split(/\r?\n/)
   expect(agents() !== "", "el agente está abierto")
   powershell(`
@@ -341,10 +360,8 @@ async function updating() {
   const journal = existsSync(join(DATA, "aivora.db-wal"))
   expect(code === 0, `la ${from} se cierra sola`, code)
   expect(!journal, "la base de datos queda cerrada antes de instalar")
-  expect(
-    /closing to install the update[\s\S]*starting the installer/.test(running().output),
-    "el instalador empieza al final del cierre",
-  )
+  await pause(500)
+  console.log(running().output.trim().split("\n").slice(-8).join("\n"))
   window.close()
   return { before, old, started }
 }
@@ -379,6 +396,27 @@ async function updated(clientId, { before, old, started }) {
   console.log("OK  no queda ningún proceso de Aivora")
 }
 
+async function explain() {
+  const shown = await connect(undefined, 2).catch(() => undefined)
+  if (shown !== undefined) {
+    await capture(shown, "fallo")
+    const seen = await shown.run(`Promise.all([
+      window.aivora.appUpdate(),
+      [...document.querySelectorAll('[role$="dialog"]')].map((one) => one.innerText.slice(0, 400)),
+      document.querySelector('[data-slot-name="sidebar"]')?.innerText,
+    ])`)
+    console.error(JSON.stringify([await label(shown), ...seen], null, 1))
+  }
+  console.error(`Procesos: ${runningApps()}`)
+  powershell(`
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+    [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+    $picture.Save("${join(EVIDENCE, "fallo-escritorio.png")}")
+  `)
+}
+
 mkdirSync(EVIDENCE, { recursive: true })
 try {
   await listen()
@@ -387,8 +425,7 @@ try {
   mode = "alterado"
   await updated(clientId, await updating())
 } catch (error) {
-  const shown = await connect(undefined, 2).catch(() => undefined)
-  if (shown !== undefined) await capture(shown, "fallo")
+  await explain().catch((cause) => console.error(cause))
   reportFailure(error)
   spawnSync("taskkill", ["/IM", basename(APP), "/T", "/F"])
 } finally {

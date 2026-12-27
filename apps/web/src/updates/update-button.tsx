@@ -1,5 +1,5 @@
 import type { AppUpdateState } from "@aivora/contracts"
-import type { ComponentProps, JSX } from "react"
+import { type ComponentProps, type JSX, useState } from "react"
 
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
@@ -45,13 +45,19 @@ function IconButton({
 
 export function UpdateButton(): JSX.Element | null {
   const update = useAppUpdate()
-  const { state, action, press } = update
+  const { state, action, confirming, press } = update
+  const [notesOpen, setNotesOpen] = useState(false)
   if (state === null || !showsUpdateButton(state)) return null
   const button = <IconButton state={state} disabled={action === null} onClick={press} />
   return (
     <div className="ms-auto shrink-0" data-slot-name="update-button">
       {offersUpdate(state) && state.notes.items.length > 0 ? (
-        <HoverCard openDelay={300} closeDelay={150}>
+        <HoverCard
+          open={notesOpen && !confirming}
+          onOpenChange={setNotesOpen}
+          openDelay={300}
+          closeDelay={150}
+        >
           <HoverCardTrigger
             asChild
             onFocus={(event) => {
@@ -64,6 +70,12 @@ export function UpdateButton(): JSX.Element | null {
             side="top"
             aria-label="Notas de la actualización"
             className="w-fit px-2 py-1 text-xs"
+            onPointerDownOutside={(event) => {
+              const pressed = event.target
+              if (pressed instanceof Element && pressed.closest("[data-slot=hover-card-trigger]")) {
+                event.preventDefault()
+              }
+            }}
           >
             <UpdateNotes state={state} />
           </HoverCardContent>

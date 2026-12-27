@@ -122,6 +122,8 @@ describe("the updates of the app", () => {
       version: "1.1.0",
       message: "El archivo descargado no coincide con el publicado y se descartó.",
     })
+    fake.downloadUpdate.mockRejectedValueOnce(new Error("net::ERR_CONTENT_LENGTH_MISMATCH"))
+    expect((await updates.run("download")).message).toBe("La conexión se cortó.")
     fake.downloadUpdate.mockImplementationOnce(async () => {
       fake.emit("download-progress", { percent: 42.5 })
       return [INSTALLER]

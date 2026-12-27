@@ -35,8 +35,8 @@ function reasonOf(error: unknown): string {
   if (/checksum mismatch/.test(detail)) {
     return "El archivo descargado no coincide con el publicado y se descartó."
   }
-  if (/ERR_CONTENT_LENGTH_MISMATCH|ERR_INCOMPLETE|aborted by the server/.test(detail)) {
-    return "La descarga se cortó."
+  if (/ERR_CONTENT_LENGTH_MISMATCH|ERR_CONNECTION_(RESET|CLOSED|ABORTED)|aborted/.test(detail)) {
+    return "La conexión se cortó."
   }
   if (/net::ERR_/.test(detail)) return "No hay conexión con el servidor de actualizaciones."
   if (detail === "cancelled" || detail === "timeout") return "El servidor dejó de responder."

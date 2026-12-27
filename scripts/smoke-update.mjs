@@ -345,7 +345,8 @@ async function updating() {
   const before = await data(window)
   expect(JSON.parse(before).chat, "el chat está en la barra lateral")
   const old = runningApps().split(/\r?\n/)
-  expect(agents() !== "", "el agente está abierto")
+  const working = agents()
+  expect(working.length > 0, "el agente está abierto")
   powershell(`
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut("${SHORTCUTS[1]}")
     $link.Arguments = "--remote-debugging-port=${PORT} --remote-allow-origins=*"
@@ -363,13 +364,15 @@ async function updating() {
   await pause(500)
   console.log(running().output.trim().split("\n").slice(-8).join("\n"))
   window.close()
-  return { before, old, started }
+  return { before, old, working, started }
 }
 
 const agents = () =>
   powershell(`(Get-Process -Name "${basename(AGENT, ".exe")}" -ErrorAction SilentlyContinue).Id`)
+    .split(/\s+/)
+    .filter(Boolean)
 
-async function updated(clientId, { before, old, started }) {
+async function updated(clientId, { before, old, working, started }) {
   const window = await connect(undefined, 120)
   await until("la interfaz", () =>
     window.run("document.querySelector('#root')?.innerText.includes('Pregunta')"),
@@ -380,14 +383,16 @@ async function updated(clientId, { before, old, started }) {
   expect(product.startsWith(to), `el programa instalado es ${to}`, product)
   const now = runningApps().split(/\r?\n/)
   expect(!now.some((one) => old.includes(one)), `no queda ningún proceso de la ${from}`, now)
-  expect(agents() === "", "no queda el agente que trabajaba")
+  const left = agents()
+  expect(!left.some((one) => working.includes(one)), "no queda el agente que trabajaba", left)
   const after = await data(window)
   expect(after === before, "clientes, claves, archivos y chats siguen igual", { before, after })
   expect(!(await works(window)), "el trabajo interrumpido no se queda a medias")
   expect((await cookies(window, clientId, false)) === COOKIE.value, "sigue la sesión de navegador")
   await openVersion(window)
   await click(window, `${ROW}.querySelector("[data-size=sm]")`)
-  await until("Al día", async () => (await state(window)).status === "up-to-date")
+  await until("Al día", () => window.run(`${ROW}.innerText.includes("Al día")`))
+  expect((await state(window)).status === "up-to-date", `la ${to} está al día`)
   await capture(window, "reabierta-en-la-nueva")
   expect(window.problems.length === 0, "la ventana no da errores", window.problems)
   window.close()

@@ -170,7 +170,7 @@ async function firstOpening() {
 
   await click(window, button("Ahora no"))
   await openVersion(window)
-  await click(window, `${ROW}.querySelector("[data-slot=button]")`)
+  await click(window, `${ROW}.querySelector("[data-size=sm]")`)
   await until(
     "la respuesta de la búsqueda",
     async () => (await state(window)).status === "up-to-date",
@@ -185,7 +185,7 @@ async function firstOpening() {
 
   server.close()
   server.closeAllConnections()
-  await click(window, `${ROW}.querySelector("[data-slot=button]")`)
+  await click(window, `${ROW}.querySelector("[data-size=sm]")`)
   const reason = await until("el motivo del fallo", () =>
     window.run(`${ROW}.querySelector("[role=alert]")?.textContent`),
   )
@@ -369,7 +369,7 @@ async function updated(clientId, { before, old, started }) {
   expect(!(await works(window)), "el trabajo interrumpido no se queda a medias")
   expect((await cookies(window, clientId, false)) === COOKIE.value, "sigue la sesión de navegador")
   await openVersion(window)
-  await click(window, `${ROW}.querySelector("[data-slot=button]")`)
+  await click(window, `${ROW}.querySelector("[data-size=sm]")`)
   await until("Al día", async () => (await state(window)).status === "up-to-date")
   await capture(window, "reabierta-en-la-nueva")
   expect(window.problems.length === 0, "la ventana no da errores", window.problems)

@@ -75,16 +75,21 @@ export function statusTone(status: ProviderStatus | undefined, enabled: boolean)
 
 const MINUTE_MS = 60_000
 
-export function verifiedAgo(checkedAt: string | undefined, now: number): string | undefined {
-  if (checkedAt === undefined) return undefined
-  const checked = Date.parse(checkedAt)
-  if (Number.isNaN(checked)) return undefined
-  const minutes = Math.floor(Math.max(0, now - checked) / MINUTE_MS)
-  if (minutes < 1) return "Verificado hace menos de 1 min"
-  if (minutes < 60) return `Verificado hace ${minutes} min`
+export function timeAgo(at: string | undefined, now: number): string | undefined {
+  if (at === undefined) return undefined
+  const then = Date.parse(at)
+  if (Number.isNaN(then)) return undefined
+  const minutes = Math.floor(Math.max(0, now - then) / MINUTE_MS)
+  if (minutes < 1) return "hace menos de 1 min"
+  if (minutes < 60) return `hace ${minutes} min`
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `Verificado hace ${hours} h`
-  return `Verificado hace ${Math.floor(hours / 24)} d`
+  if (hours < 24) return `hace ${hours} h`
+  return `hace ${Math.floor(hours / 24)} d`
+}
+
+export function verifiedAgo(checkedAt: string | undefined, now: number): string | undefined {
+  const ago = timeAgo(checkedAt, now)
+  return ago === undefined ? undefined : `Verificado ${ago}`
 }
 
 export interface ModelRow {

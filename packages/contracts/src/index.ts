@@ -131,6 +131,14 @@ export type {
   TurnResult,
 } from "./agent-session.ts"
 export type {
+  AppUpdateAction,
+  AppUpdateBridge,
+  AppUpdateNotes,
+  AppUpdateState,
+  AppUpdateStatus,
+} from "./app-update.ts"
+export { APP_UPDATE_ACTIONS, isAppUpdateAction, RELEASES_URL } from "./app-update.ts"
+export type {
   AuditCapabilityConsentRecord,
   AuditCapabilityTransitionRecord,
   AuditCompletionRecord,

@@ -92,3 +92,6 @@ export const MEMORY_OBSIDIAN_CHANNEL = "aivora:memory-obsidian"
 
 export const VIDEO_STATUS_CHANNEL = "aivora:video-status"
 export const VIDEO_SUITE_CHANNEL = "aivora:video-suite"
+
+export const APP_UPDATE_CHANNEL = "aivora:app-update"
+export const APP_UPDATE_STATE_CHANNEL = "aivora:app-update-state"

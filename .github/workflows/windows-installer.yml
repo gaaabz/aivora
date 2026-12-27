@@ -8,22 +8,29 @@ on:
       - .github/workflows/windows-installer.yml
       - apps/backend/src/database.ts
       - apps/backend/src/env.ts
+      - apps/desktop/src/app-updates.ts
       - apps/desktop/src/backend.ts
       - apps/desktop/src/installed-app.ts
       - apps/desktop/src/main.ts
+      - apps/desktop/src/release-notes.ts
       - apps/desktop/src/window-permissions.ts
       - apps/web/index.html
       - apps/web/src/assets/aivora-isotype.png
+      - apps/web/src/updates/**
       - apps/web/vite.config.ts
       - package.json
+      - packages/contracts/src/app-update.ts
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - scripts/check-package.mjs
+      - scripts/lib/installed-app.mjs
       - scripts/lib/license-notices.mjs
+      - scripts/lib/release-source.mjs
       - scripts/lib/stack.mjs
       - scripts/package.mjs
       - scripts/release-version.mjs
       - scripts/smoke-installed.mjs
+      - scripts/smoke-update.mjs
       - scripts/test/installer.test.mjs
 
 permissions: {}
@@ -61,7 +68,12 @@ jobs:
           pnpm install --frozen-lockfile
       - name: Test the packaging scripts and pnpm dev
         if: github.event_name == 'pull_request'
-        run: pnpm vitest run scripts/test/installer.test.mjs apps/desktop/test/window-permissions.test.ts apps/backend/test/env.test.ts apps/desktop/test/live-app.test.ts
+        run: >-
+          pnpm vitest run scripts/test/installer.test.mjs apps/desktop/test/window-permissions.test.ts
+          apps/backend/test/env.test.ts apps/desktop/test/live-app.test.ts apps/desktop/test/app-updates.test.ts
+          apps/desktop/test/release-notes.test.ts apps/desktop/test/bridge.test.ts apps/web/test/app-update.test.ts
+          apps/web/test/sidebar-footer.test.ts apps/web/test/settings-general-appearance.test.ts
+          apps/web/test/providers-pane.test.ts
       - name: Build the installer
         env:
           VERSION: ${{ steps.version.outputs.version || '0.0.0' }}
@@ -71,14 +83,19 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: installer
-          path: dist/installer/out/Aivora-Setup-*.exe
+          path: |
+            dist/installer/out/Aivora-Setup-*.exe
+            dist/installer/out/Aivora-Setup-*.exe.blockmap
+            dist/installer/out/latest.yml
           compression-level: 0
           if-no-files-found: error
           retention-days: 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: installed-test
-          path: scripts/smoke-installed.mjs
+          path: |
+            scripts/smoke-installed.mjs
+            scripts/lib/installed-app.mjs
           if-no-files-found: error
           retention-days: 3
 
@@ -91,6 +108,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
+          pattern: install*
           merge-multiple: true
       - name: Test the installed app without the repository
         env:
@@ -103,10 +121,44 @@ jobs:
           path: evidence
           retention-days: 3
 
+  update:
+    name: Update the installed app with its button
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      FEED_PORT: 47831
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: |
+          npm install --global pnpm@11.20.0
+          pnpm install --frozen-lockfile
+      - name: Build two test packages that look for updates in this computer
+        shell: bash
+        run: |
+          node scripts/package.mjs 0.0.1 "http://127.0.0.1:$FEED_PORT/" &
+          node scripts/package.mjs 0.0.2 "http://127.0.0.1:$FEED_PORT/"
+          wait $!
+      - name: Update 0.0.1 to 0.0.2
+        run: node scripts/smoke-update.mjs 0.0.1 0.0.2 $env:FEED_PORT
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: update-evidence
+          path: evidence
+          retention-days: 3
+
   attach:
     name: Attach the installer to the release
     if: github.event_name == 'release'
-    needs: [build, installed]
+    needs: [build, installed, update]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -115,8 +167,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: installer
-      - name: Upload it to the same release
+      - name: Upload it to the same release, and last the file that announces it
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$RELEASE_TAG" Aivora-Setup-*.exe --repo "$GITHUB_REPOSITORY" --clobber
+        run: |
+          gh release upload "$RELEASE_TAG" Aivora-Setup-*.exe Aivora-Setup-*.exe.blockmap --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$RELEASE_TAG" latest.yml --repo "$GITHUB_REPOSITORY" --clobber

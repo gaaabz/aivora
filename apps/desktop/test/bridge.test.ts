@@ -41,7 +41,9 @@ describe("the bridge preload exposes on window.aivora", () => {
     const bridge = createBridge(async () => undefined)
 
     expect(Object.keys(bridge).sort()).toEqual([
+      "appUpdate",
       "browser",
+      "changeAppUpdate",
       "changeLote",
       "changeMemory",
       "changeProviderSetup",
@@ -59,6 +61,7 @@ describe("the bridge preload exposes on window.aivora", () => {
       "listVault",
       "memoryEntries",
       "memoryStatus",
+      "onAppUpdate",
       "providerSetup",
       "readMedia",
       "refreshProviders",

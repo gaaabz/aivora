@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { basename, join, resolve } from "node:path"
@@ -372,33 +372,60 @@ const agents = () =>
     .split(/\s+/)
     .filter(Boolean)
 
-async function updated(clientId, { before, old, working, started }) {
-  const window = await connect(undefined, 120)
-  await until("la interfaz", () =>
-    window.run("document.querySelector('#root')?.innerText.includes('Pregunta')"),
+function photograph(name) {
+  powershell(`
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+    [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+    $picture.Save("${join(EVIDENCE, `${name}.png`)}")
+  `)
+}
+
+async function reopened({ old, working, started }) {
+  const id = await until(
+    "que Aivora vuelva a abrirse sola",
+    () =>
+      powershell(`(Get-Process -Name "${basename(APP, ".exe")}" -ErrorAction SilentlyContinue |
+        Where-Object { $_.MainWindowHandle -ne 0 }).Id`),
+    120,
   )
   console.log(`OK  Aivora vuelve a abrirse sola (${Date.now() - started} ms después de confirmar)`)
-  expect((await state(window)).currentVersion === to, `la ventana dice ${to}`)
+  console.log(powershell(`(Get-CimInstance Win32_Process -Filter "ProcessId = ${id}").CommandLine`))
   const product = powershell(`(Get-Item -LiteralPath "${APP}").VersionInfo.ProductVersion`)
   expect(product.startsWith(to), `el programa instalado es ${to}`, product)
   const now = runningApps().split(/\r?\n/)
   expect(!now.some((one) => old.includes(one)), `no queda ningún proceso de la ${from}`, now)
   const left = agents()
   expect(!left.some((one) => working.includes(one)), "no queda el agente que trabajaba", left)
+  await pause(3000)
+  photograph("reabierta-sola")
+
+  spawnSync("taskkill", ["/PID", id])
+  await until("que se cierre", () => runningApps() === "" && agents().length === 0, 20)
+  console.log("OK  la reabierta se cierra con la orden normal de Windows")
+  rmSync(AGENT, { recursive: true, maxRetries: 10, retryDelay: 200 })
+}
+
+async function updated(clientId, before) {
+  const window = await open()
+  await until("la interfaz", () =>
+    window.run("document.querySelector('#root')?.innerText.includes('Pregunta')"),
+  )
+  expect((await state(window)).currentVersion === to, `la ventana dice ${to}`)
   const after = await data(window)
   expect(after === before, "clientes, claves, archivos y chats siguen igual", { before, after })
   expect(!(await works(window)), "el trabajo interrumpido no se queda a medias")
   expect((await cookies(window, clientId, false)) === COOKIE.value, "sigue la sesión de navegador")
+  const { ok, refusal } = await window.run("window.aivora.listProviders()")
+  expect(ok, "los proveedores responden cuando no está el agente que no contesta", refusal)
   await openVersion(window)
   await click(window, `${ROW}.querySelector("[data-size=sm]")`)
   await until("Al día", () => window.run(`${ROW}.innerText.includes("Al día")`))
   expect((await state(window)).status === "up-to-date", `la ${to} está al día`)
   await capture(window, "reabierta-en-la-nueva")
   expect(window.problems.length === 0, "la ventana no da errores", window.problems)
-  window.close()
-  spawnSync("taskkill", ["/IM", basename(APP)])
-  await until("que no quede ningún proceso", () => runningApps() === "", 20)
-  console.log("OK  no queda ningún proceso de Aivora")
+  await close(window)
 }
 
 async function explain() {
@@ -413,13 +440,7 @@ async function explain() {
     console.error(JSON.stringify([await label(shown), ...seen], null, 1))
   }
   console.error(`Procesos: ${runningApps()}`)
-  powershell(`
-    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-    $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
-    $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
-    [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
-    $picture.Save("${join(EVIDENCE, "fallo-escritorio.png")}")
-  `)
+  photograph("fallo-escritorio")
 }
 
 mkdirSync(EVIDENCE, { recursive: true })
@@ -428,7 +449,9 @@ try {
   install(packageOf(from), from)
   const clientId = await firstOpening()
   mode = "alterado"
-  await updated(clientId, await updating())
+  const { before, ...rest } = await updating()
+  await reopened(rest)
+  await updated(clientId, before)
 } catch (error) {
   await explain().catch((cause) => console.error(cause))
   reportFailure(error)

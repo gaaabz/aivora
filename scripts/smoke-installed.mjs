@@ -9,12 +9,12 @@ import {
   close,
   contents,
   DATA,
+  debugging,
   EVIDENCE,
   expect,
   install,
   ORIGIN,
   open,
-  PORT,
   pause,
   powershell,
   reportFailure,
@@ -175,7 +175,7 @@ async function firstOpening() {
 
   const second = spawnSync(APP, [], { timeout: 20_000 })
   expect(second.status === 0, "una segunda copia se cierra sola", second.status)
-  const pages = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()
+  const pages = await (await fetch(`http://127.0.0.1:${debugging.port}/json/list`)).json()
   expect(pages.filter(({ type }) => type === "page").length === 1, "solo hay una ventana")
 
   await close(window)

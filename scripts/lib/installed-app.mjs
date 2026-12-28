@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { basename, join, relative, resolve } from "node:path"
 
 const { APPDATA, LOCALAPPDATA, SystemRoot, USERPROFILE } = process.env
-export const PORT = 9333
+export const debugging = { port: 9333 }
 export const ORIGIN = "aivora://app"
 const INSTALLED = join(LOCALAPPDATA, "Programs", "aivora")
 export const APP = join(INSTALLED, "Aivora.exe")
@@ -16,7 +16,10 @@ export const SHORTCUTS = [
   join(USERPROFILE, "Desktop", "Aivora.lnk"),
   join(APPDATA, "Microsoft", "Windows", "Start Menu", "Programs", "Aivora.lnk"),
 ]
-const DEBUGGING = [`--remote-debugging-port=${PORT}`, "--remote-allow-origins=*"]
+export const debuggingArgs = () => [
+  `--remote-debugging-port=${debugging.port}`,
+  "--remote-allow-origins=*",
+]
 let app
 
 export const pause = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -58,9 +61,9 @@ export function contents(folder) {
     .join("\n")
 }
 
-export function runningApps() {
+export function runningApps(which = `$_.ExecutablePath -like "*\\Aivora\\*"`) {
   return powershell(
-    `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "*\\Aivora\\*" } | ForEach-Object { "$($_.ProcessId) $($_.ExecutablePath)" }`,
+    `Get-CimInstance Win32_Process | Where-Object { ${which} } | ForEach-Object { "$($_.ProcessId) $($_.CreationDate.ToString('o')) $($_.ExecutablePath)" }`,
   )
 }
 
@@ -71,7 +74,7 @@ export async function connect(
   const page = await until(
     "la ventana de la app",
     async () => {
-      const pages = await fetch(`http://127.0.0.1:${PORT}/json/list`).then(
+      const pages = await fetch(`http://127.0.0.1:${debugging.port}/json/list`).then(
         (answer) => answer.json(),
         () => [],
       )
@@ -129,7 +132,7 @@ export async function open({ args = [], env = {} } = {}) {
   const inherited = Object.entries(process.env).filter(
     ([name]) => !["PATH", "PSMODULEPATH"].includes(name.toUpperCase()),
   )
-  const child = spawn(APP, [...DEBUGGING, ...args], {
+  const child = spawn(APP, [...debuggingArgs(), ...args], {
     cwd: tmpdir(),
     env: {
       ...Object.fromEntries(inherited),

@@ -9,11 +9,12 @@ import {
   close,
   connect,
   DATA,
+  debugging,
+  debuggingArgs,
   EVIDENCE,
   expect,
   install,
   open,
-  PORT,
   pause,
   powershell,
   reportFailure,
@@ -344,12 +345,15 @@ async function updating() {
 
   const before = await data(window)
   expect(JSON.parse(before).chat, "el chat está en la barra lateral")
-  const old = runningApps().split(/\r?\n/)
+  const old = lines(runningApps())
   const working = agents()
+  console.log([`Antes de actualizar, puerto ${debugging.port}:`, ...old, ...working].join("\n"))
   expect(working.length > 0, "el agente está abierto")
+  const oldPort = debugging.port
+  debugging.port += 1
   powershell(`
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut("${SHORTCUTS[1]}")
-    $link.Arguments = "--remote-debugging-port=${PORT} --remote-allow-origins=*"
+    $link.Arguments = "${debuggingArgs().join(" ")}"
     $link.Save()
   `)
   const { child } = running()
@@ -364,13 +368,21 @@ async function updating() {
   await pause(500)
   console.log(running().output.trim().split("\n").slice(-8).join("\n"))
   window.close()
-  return { before, old, working, started }
+  return { before, old, oldPort, working, started }
 }
 
-const agents = () =>
-  powershell(`(Get-Process -Name "${basename(AGENT, ".exe")}" -ErrorAction SilentlyContinue).Id`)
-    .split(/\s+/)
-    .filter(Boolean)
+const lines = (text) => text.split(/\r?\n/).filter(Boolean)
+const agents = () => lines(runningApps(`$_.Name -eq "${basename(AGENT)}"`))
+
+function holders(port) {
+  return lines(
+    powershell(`
+      Get-NetTCPConnection -LocalPort ${port} -ErrorAction SilentlyContinue | ForEach-Object {
+        $owner = Get-CimInstance Win32_Process -Filter "ProcessId = $($_.OwningProcess)"
+        "$($_.State) hacia $($_.RemotePort), de $($_.OwningProcess) $($owner.Name) $($owner.CreationDate)"
+      }`),
+  )
+}
 
 function photograph(name) {
   powershell(`
@@ -382,33 +394,49 @@ function photograph(name) {
   `)
 }
 
-async function reopened({ old, working, started }) {
+async function reopened({ old, oldPort, working, started }) {
+  let seen = ""
+  const look = () => {
+    const now = [
+      ...holders(oldPort).map((one) => `puerto ${oldPort}: ${one}`),
+      ...lines(
+        runningApps(`$_.ExecutablePath -like "*aivora*" -or $_.Name -eq "${basename(AGENT)}"`),
+      ),
+    ].join("\n")
+    if (now !== seen) console.log(`A los ${Date.now() - started} ms:\n${now}`)
+    seen = now
+  }
   const id = await until(
     "que Aivora vuelva a abrirse sola",
-    () =>
-      powershell(`(Get-Process -Name "${basename(APP, ".exe")}" -ErrorAction SilentlyContinue |
-        Where-Object { $_.MainWindowHandle -ne 0 }).Id`),
+    () => {
+      look()
+      return powershell(`(Get-Process -Name "${basename(APP, ".exe")}" -ErrorAction SilentlyContinue |
+        Where-Object { $_.MainWindowHandle -ne 0 }).Id`)
+    },
     120,
   )
   console.log(`OK  Aivora vuelve a abrirse sola (${Date.now() - started} ms después de confirmar)`)
   console.log(powershell(`(Get-CimInstance Win32_Process -Filter "ProcessId = ${id}").CommandLine`))
+  await until(
+    `que nadie conserve el puerto de la ${from}`,
+    () => {
+      look()
+      return !holders(oldPort).some((one) => one.startsWith("Listen"))
+    },
+    20,
+  )
   const product = powershell(`(Get-Item -LiteralPath "${APP}").VersionInfo.ProductVersion`)
   expect(product.startsWith(to), `el programa instalado es ${to}`, product)
-  const now = runningApps().split(/\r?\n/)
+  const now = lines(runningApps())
   expect(!now.some((one) => old.includes(one)), `no queda ningún proceso de la ${from}`, now)
   const left = agents()
   expect(!left.some((one) => working.includes(one)), "no queda el agente que trabajaba", left)
-  await pause(3000)
   photograph("reabierta-sola")
-
-  spawnSync("taskkill", ["/PID", id])
-  await until("que se cierre", () => runningApps() === "" && agents().length === 0, 20)
-  console.log("OK  la reabierta se cierra con la orden normal de Windows")
-  rmSync(AGENT, { recursive: true, maxRetries: 10, retryDelay: 200 })
+  return id
 }
 
-async function updated(clientId, before) {
-  const window = await open()
+async function updated(clientId, id, before) {
+  const window = await connect()
   await until("la interfaz", () =>
     window.run("document.querySelector('#root')?.innerText.includes('Pregunta')"),
   )
@@ -417,14 +445,30 @@ async function updated(clientId, before) {
   expect(after === before, "clientes, claves, archivos y chats siguen igual", { before, after })
   expect(!(await works(window)), "el trabajo interrumpido no se queda a medias")
   expect((await cookies(window, clientId, false)) === COOKIE.value, "sigue la sesión de navegador")
-  const { ok, refusal } = await window.run("window.aivora.listProviders()")
-  expect(ok, "los proveedores responden cuando no está el agente que no contesta", refusal)
   await openVersion(window)
   await click(window, `${ROW}.querySelector("[data-size=sm]")`)
   await until("Al día", () => window.run(`${ROW}.innerText.includes("Al día")`))
   expect((await state(window)).status === "up-to-date", `la ${to} está al día`)
   await capture(window, "reabierta-en-la-nueva")
   expect(window.problems.length === 0, "la ventana no da errores", window.problems)
+  window.close()
+  spawnSync("taskkill", ["/PID", id])
+  await until(
+    "que no quede ningún proceso",
+    () => runningApps() === "" && agents().length === 0,
+    20,
+  )
+  console.log("OK  no queda ningún proceso de Aivora")
+}
+
+async function withoutTheAgent() {
+  rmSync(AGENT, { recursive: true, maxRetries: 10, retryDelay: 200 })
+  debugging.port += 1
+  const window = await open()
+  const { ok, refusal } = await window.run("window.aivora.listProviders()")
+  expect(ok, "los proveedores responden cuando no está el agente que no contesta", refusal)
+  await pause(1000)
+  await capture(window, "segunda-apertura-de-la-nueva")
   await close(window)
 }
 
@@ -450,8 +494,8 @@ try {
   const clientId = await firstOpening()
   mode = "alterado"
   const { before, ...rest } = await updating()
-  await reopened(rest)
-  await updated(clientId, before)
+  await updated(clientId, await reopened(rest), before)
+  await withoutTheAgent()
 } catch (error) {
   await explain().catch((cause) => console.error(cause))
   reportFailure(error)

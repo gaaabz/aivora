@@ -16,6 +16,8 @@ import {
   shell,
   type WebContents,
 } from "electron"
+import { NsisUpdater } from "electron-updater"
+import { type AppUpdates, createAppUpdates } from "./app-updates.ts"
 import { type BackendHandle, createQuitGuard, routeMainFailure, startBackend } from "./backend.ts"
 import { type BackendSupervisor, createBackendSupervisor } from "./backend-supervisor.ts"
 import { createBrowserAccess } from "./browser-access.ts"
@@ -32,6 +34,8 @@ import { createBrowserProfiles } from "./browser-profiles.ts"
 import { type BrowserService, createBrowserService } from "./browser-service.ts"
 import { type BrowserSurface, createBrowserSurface } from "./browser-surface.ts"
 import {
+  APP_UPDATE_CHANNEL,
+  APP_UPDATE_STATE_CHANNEL,
   BACKEND_CONFIG_CHANNEL,
   BROWSER_ACCESS_ANSWER_CHANNEL,
   BROWSER_ACCESS_CHANNEL,
@@ -90,6 +94,7 @@ import {
   interfaceFile,
   originOf,
   withoutDevelopmentVariables,
+  withoutRedirectingSwitches,
 } from "./installed-app.ts"
 import { createLotesClient } from "./lotes.ts"
 import { readMedia } from "./media.ts"
@@ -114,6 +119,7 @@ import { guardWindowPermissions } from "./window-permissions.ts"
 
 if (app.isPackaged) {
   withoutDevelopmentVariables(process.env)
+  withoutRedirectingSwitches(app.commandLine)
   app.setName(APP_NAME)
   app.setPath("userData", join(app.getPath("appData"), APP_NAME))
   protocol.registerSchemesAsPrivileged([
@@ -140,6 +146,7 @@ let backend: BackendSupervisor | undefined
 let browser: BrowserHost | undefined
 let browserService: BrowserService | undefined
 let browserSurface: BrowserSurface | undefined
+let updates: AppUpdates | undefined
 const quitGuard = createQuitGuard()
 
 function log(message: string): void {
@@ -311,6 +318,15 @@ function serveInterface(): void {
       ? new Response(null, { status: 404 })
       : net.fetch(pathToFileURL(file).href)
   })
+}
+
+function createUpdater(): NsisUpdater {
+  const updater = new NsisUpdater()
+  updater.autoDownload = false
+  updater.autoInstallOnAppQuit = false
+  updater.disableWebInstaller = true
+  updater.logger = { info: log, warn: log, error: log }
+  return updater
 }
 
 function openExternalLink(raw: string): void {
@@ -669,6 +685,19 @@ async function start(): Promise<void> {
   const window = createWindow(rendererUrl)
   mainWindow = window
 
+  const appUpdates = createAppUpdates({
+    currentVersion: app.isPackaged ? app.getVersion() : "0.0.0",
+    updater: app.isPackaged ? createUpdater() : undefined,
+    onState: (state) => {
+      if (!window.isDestroyed()) window.webContents.send(APP_UPDATE_STATE_CHANNEL, state)
+    },
+    quit: () => app.quit(),
+    relaunch: () => app.relaunch(),
+    onLog: log,
+  })
+  updates = appUpdates
+  ipcMain.handle(APP_UPDATE_CHANNEL, (_event, action?: unknown) => appUpdates.run(action))
+
   // The embedded browser: a surface of this window, opened on demand (S5 a).
   browser = createBrowserHost({
     window,
@@ -807,6 +836,8 @@ app.on("before-quit", (event) => {
   // really gone. Without this, a backend that ignores the order would outlive the window.
   if (quitGuard.intercept(backend, () => app.quit())) event.preventDefault()
 })
+
+app.on("quit", () => updates?.installOnQuit())
 
 app.on("second-instance", () => {
   if (mainWindow?.isDestroyed()) app.relaunch()

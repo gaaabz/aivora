@@ -94,7 +94,9 @@ describe("the window's one way to follow a session", () => {
     const bridge = createBridge(async () => undefined)
 
     expect(Object.keys(bridge).sort()).toEqual([
+      "appUpdate",
       "browser",
+      "changeAppUpdate",
       "changeLote",
       "changeMemory",
       "changeProviderSetup",
@@ -112,6 +114,7 @@ describe("the window's one way to follow a session", () => {
       "listVault",
       "memoryEntries",
       "memoryStatus",
+      "onAppUpdate",
       "providerSetup",
       "readMedia",
       "refreshProviders",

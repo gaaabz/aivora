@@ -35,7 +35,7 @@ export function SettingsRow({
   first,
   children,
 }: {
-  readonly title: string
+  readonly title: ReactNode
   readonly desc: string
   readonly first: boolean
   readonly children: ReactNode

@@ -26,6 +26,19 @@ export function interfaceFile(root: string, requested: string): string | undefin
   }
 }
 
+const REDIRECTING_SWITCHES = [
+  "host-resolver-rules",
+  "host-rules",
+  "ignore-certificate-errors",
+  "ignore-certificate-errors-spki-list",
+]
+
+export function withoutRedirectingSwitches(commandLine: {
+  removeSwitch(name: string): void
+}): void {
+  for (const name of REDIRECTING_SWITCHES) commandLine.removeSwitch(name)
+}
+
 export function withoutDevelopmentVariables(env: Record<string, string | undefined>): void {
   for (const name of Object.keys(env)) {
     if (name.toUpperCase().startsWith("AIVORA_")) delete env[name]

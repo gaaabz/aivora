@@ -1,5 +1,6 @@
 import type { JSX } from "react"
 
+import { VersionSection } from "../../updates/version-section"
 import { type ClientOrder, preferences, usePreferences } from "../preferences"
 import { NotificationsSection } from "./notifications-pane"
 import {
@@ -88,6 +89,7 @@ export function GeneralPane(): JSX.Element {
           />
         </SettingsCard>
       </SettingsSection>
+      <VersionSection />
     </>
   )
 }

@@ -54,7 +54,7 @@ export interface BackendHandle {
 }
 
 const DEFAULT_STARTUP_TIMEOUT_MS = 15_000
-const KILL_GRACE_MS = 5_000
+const KILL_GRACE_MS = 10_000
 
 function isReadyMessage(message: unknown): message is Extract<BackendMessage, { type: "ready" }> {
   if (typeof message !== "object" || message === null) return false

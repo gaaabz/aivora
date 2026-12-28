@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Aivora Electron main process and preload bridge.",
   "dependencies": {
-    "@aivora/contracts": "workspace:*"
+    "@aivora/contracts": "workspace:*",
+    "electron-updater": "6.8.9"
   }
 }

@@ -4,9 +4,12 @@ import { homedir } from "node:os"
 import { join, relative } from "node:path"
 import { pathToFileURL } from "node:url"
 import { APP_NAME } from "../apps/desktop/src/installed-app.ts"
+import { RELEASES_URL } from "../packages/contracts/src/app-update.ts"
+import { OFFICIAL_SOURCE } from "./lib/release-source.mjs"
 
 const ROOT = join(import.meta.dirname, "..")
 const APP_BINARY = "Aivora.exe"
+const UPDATE_SOURCE = "resources/app-update.yml"
 const TOOL_EMAILS = ["noreply@github.com", "t3code@users.noreply.github.com"]
 
 const NAMES = [
@@ -43,6 +46,9 @@ const CONTENTS = [
 
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 const asBytes = (text, encoding) => escaped(Buffer.from(text, encoding).toString("latin1"))
+
+const officialAddress = new RegExp(`${escaped(RELEASES_URL)}(?![\\w.-])`, "g")
+const sortedLines = (text) => text.trim().split("\n").sort().join("\n")
 
 function matcher(terms) {
   const spelled = terms.flatMap((term) => [asBytes(term, "utf8"), asBytes(term, "utf16le")])
@@ -92,15 +98,23 @@ export function inspectPackage(folder, { owner, machine, runtime }) {
       ),
     ],
   ]
-  const findings = []
+  const source = join(folder, UPDATE_SOURCE)
+  const official =
+    existsSync(source) && sortedLines(readFileSync(source, "utf8")) === sortedLines(OFFICIAL_SOURCE)
+  const findings = official
+    ? []
+    : [{ name: UPDATE_SOURCE, reason: "origen de las actualizaciones distinto del oficial" }]
   let files = 0
   for (const { name, data } of packaged(folder)) {
     files += 1
-    const source = join(runtime, name === APP_BINARY ? "electron.exe" : name)
-    const original = existsSync(source) ? readFileSync(source) : undefined
+    if (official && name === UPDATE_SOURCE) continue
+    const electron = join(runtime, name === APP_BINARY ? "electron.exe" : name)
+    const original = existsSync(electron) ? readFileSync(electron) : undefined
     if (original?.equals(data)) continue
     for (const [reason, pattern] of NAMES) if (pattern.test(name)) findings.push({ name, reason })
-    const text = data.toString("latin1")
+    const text = data
+      .toString("latin1")
+      .replace(officialAddress, (address) => " ".repeat(address.length))
     for (const [reason, pattern] of rules) {
       for (const { 0: match, index } of text.matchAll(pattern)) {
         if (original?.toString("latin1", index, index + match.length) === match) continue

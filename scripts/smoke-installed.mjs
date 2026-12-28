@@ -1,70 +1,36 @@
-import { execFileSync, spawn, spawnSync } from "node:child_process"
-import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { createServer } from "node:net"
 import { tmpdir } from "node:os"
-import { basename, join, relative, resolve } from "node:path"
+import { dirname, join } from "node:path"
+import {
+  APP,
+  capture,
+  close,
+  contents,
+  DATA,
+  debugging,
+  EVIDENCE,
+  expect,
+  install,
+  ORIGIN,
+  open,
+  pause,
+  powershell,
+  reportFailure,
+  SHORTCUTS,
+  UNINSTALLER,
+  until,
+} from "./lib/installed-app.mjs"
 
 const [installer, version] = process.argv.slice(2).map((arg) => arg.trim())
-const { APPDATA, LOCALAPPDATA, SystemRoot, USERPROFILE } = process.env
-const PORT = 9333
-const ORIGIN = "aivora://app"
-const INSTALLED = join(LOCALAPPDATA, "Programs", "aivora")
-const APP = join(INSTALLED, "Aivora.exe")
-const UNINSTALLER = join(INSTALLED, "Uninstall Aivora.exe")
-const DATA = join(APPDATA, "Aivora")
+const { APPDATA, GITHUB_REPOSITORY } = process.env
 const FOREIGN = join(APPDATA, "Electron")
-const EVIDENCE = resolve("evidence")
-const SHORTCUTS = [
-  join(USERPROFILE, "Desktop", "Aivora.lnk"),
-  join(APPDATA, "Microsoft", "Windows", "Start Menu", "Programs", "Aivora.lnk"),
-]
 const CLIENT = "Panadería de ejemplo"
 const FOREIGN_CLIENT = "Cliente ajeno de ejemplo"
-let app
-
-const pause = (ms) => new Promise((done) => setTimeout(done, ms))
-
-function expect(condition, what, seen) {
-  if (!condition) throw new Error(`${what}${seen === undefined ? "" : `: ${JSON.stringify(seen)}`}`)
-  console.log(`OK  ${what}`)
-}
-
-async function until(what, check, seconds = 60) {
-  const deadline = Date.now() + seconds * 1000
-  while (Date.now() < deadline) {
-    const value = await check()
-    if (value) return value
-    await pause(200)
-  }
-  throw new Error(`Se acabó el tiempo esperando: ${what}`)
-}
-
-function powershell(script) {
-  const command = `$ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"; ${script}`
-  const encoded = Buffer.from(command, "utf16le").toString("base64")
-  const env = Object.entries(process.env).filter(([name]) => name.toUpperCase() !== "PSMODULEPATH")
-  return execFileSync("powershell.exe", ["-NoProfile", "-EncodedCommand", encoded], {
-    encoding: "utf8",
-    env: Object.fromEntries(env),
-  }).trim()
-}
-
-function contents(folder) {
-  return readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name))
-    .map((path) => {
-      const hash = createHash("sha256").update(readFileSync(path)).digest("hex")
-      return `${relative(folder, path)} ${hash}`
-    })
-    .sort()
-    .join("\n")
-}
-
-function runningApps() {
-  return powershell(
-    `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "*\\Aivora\\*" } | ForEach-Object { "$($_.ProcessId) $($_.ExecutablePath)" }`,
-  )
+const OPENING = {
+  args: ["--use-fake-device-for-media-stream"],
+  env: { AIVORA_RENDERER_URL: "http://127.0.0.1:9/", AIVORA_DATA_DIR: FOREIGN },
 }
 
 function plantForeignData() {
@@ -95,114 +61,62 @@ function readersOfForeignData() {
   `)
 }
 
-async function connect() {
-  const page = await until("la ventana de la app", async () => {
-    if (app.child.exitCode !== null) throw new Error("La app se cerró al abrirla")
-    const pages = await fetch(`http://127.0.0.1:${PORT}/json/list`).then(
-      (answer) => answer.json(),
-      () => [],
-    )
-    return pages.find(({ type, url }) => type === "page" && url.startsWith(ORIGIN))
-  })
-  const socket = new WebSocket(page.webSocketDebuggerUrl)
-  await new Promise((done, failed) => {
-    socket.addEventListener("open", done, { once: true })
-    socket.addEventListener("error", () => failed(new Error("No se pudo hablar con la ventana")), {
-      once: true,
-    })
-  })
-  const waiting = new Map()
-  const problems = []
-  let count = 0
-  socket.addEventListener("message", ({ data }) => {
-    const { id, result, error, method, params } = JSON.parse(data)
-    if (id !== undefined) {
-      const { done, failed } = waiting.get(id)
-      waiting.delete(id)
-      if (error === undefined) done(result)
-      else failed(new Error(error.message))
-    } else if (method === "Runtime.exceptionThrown") {
-      problems.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text)
-    } else if (method === "Log.entryAdded" && params.entry.level === "error") {
-      problems.push(`${params.entry.text} ${params.entry.url ?? ""}`)
-    }
-  })
-  const call = (method, params = {}) =>
-    new Promise((done, failed) => {
-      count += 1
-      waiting.set(count, { done, failed })
-      socket.send(JSON.stringify({ id: count, method, params }))
-    })
-  const run = async (expression) => {
-    const { result, exceptionDetails } = await call("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-      userGesture: true,
-    })
-    if (exceptionDetails !== undefined) {
-      throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text)
-    }
-    return result.value
-  }
-  await call("Runtime.enable")
-  await call("Log.enable")
-  return { call, run, problems, close: () => socket.close() }
-}
-
-async function open() {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => name.toUpperCase() !== "PATH"),
+async function officialAddress() {
+  const source = readFileSync(join(dirname(APP), "resources", "app-update.yml"), "utf8")
+  const [owner, repo] = GITHUB_REPOSITORY.split("/")
+  expect(
+    source.trim().split("\n").sort().join() ===
+      `owner: ${owner},provider: github,repo: ${repo},updaterCacheDirName: aivora-updater`,
+    "el paquete instalado solo conoce la dirección oficial",
+    source,
   )
-  const child = spawn(
-    APP,
-    [
-      `--remote-debugging-port=${PORT}`,
-      "--remote-allow-origins=*",
-      "--use-fake-device-for-media-stream",
+
+  let visits = 0
+  const trap = createServer((socket) => {
+    visits += 1
+    socket.destroy()
+  })
+  await new Promise((done) => trap.listen(0, "127.0.0.1", done))
+  const host = `127.0.0.1:${trap.address().port}`
+  const elsewhere = `http://${host}/`
+  const config = `provider: generic\nurl: ${elsewhere}\nupdaterCacheDirName: aivora-updater\n`
+  const planted = ["app-update.yml", "dev-app-update.yml"].map((name) => join(DATA, name))
+  for (const path of planted) writeFileSync(path, config)
+  const requests = join(tmpdir(), "red.json")
+  const window = await open({
+    args: [
+      `--update-url=${elsewhere}`,
+      `--feed-url=${elsewhere}`,
+      `--host-resolver-rules=MAP * ${host}`,
+      `--host-rules=MAP * ${host}`,
+      "--ignore-certificate-errors",
+      `--log-net-log=${requests}`,
     ],
-    {
-      cwd: tmpdir(),
-      env: {
-        ...env,
-        PATH: `${SystemRoot}\\System32;${SystemRoot}`,
-        AIVORA_RENDERER_URL: "http://127.0.0.1:9/",
-        AIVORA_DATA_DIR: FOREIGN,
-      },
-      stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      AIVORA_UPDATE_URL: elsewhere,
+      ELECTRON_UPDATER_URL: elsewhere,
+      UPDATE_URL: elsewhere,
+      GITHUB_SERVER_URL: elsewhere,
+      GH_HOST: host,
+      GH_TOKEN: "inventado",
+      GITHUB_TOKEN: "inventado",
     },
+  })
+  const { status, message } = await window.run(`window.aivora.changeAppUpdate("check")`)
+  console.log(`    la búsqueda termina en ${status}: ${message}`)
+  await close(window)
+  trap.close()
+  for (const path of planted) rmSync(path)
+  const asked = readFileSync(requests, "utf8")
+  expect(
+    asked.includes(`"url":"https://github.com/${GITHUB_REPOSITORY}/releases.atom"`),
+    "la aplicación pregunta en la dirección oficial",
   )
-  app = { child, output: "" }
-  for (const stream of [child.stdout, child.stderr]) {
-    stream.setEncoding("utf8")
-    stream.on("data", (chunk) => {
-      app.output += chunk
-    })
-  }
-  const window = await connect()
-  await until("la interfaz", () => window.run("document.querySelector('#root')?.innerText !== ''"))
-  await window.call("Page.reload")
-  await until("la interfaz recargada", () =>
-    window
-      .run("document.readyState === 'complete' && document.querySelector('#root').innerText !== ''")
-      .catch(() => false),
-  )
-  return window
-}
-
-async function close(window) {
-  window.close()
-  const started = Date.now()
-  const gone = new Promise((done) => app.child.once("exit", done))
-  spawnSync("taskkill", ["/PID", String(app.child.pid)])
-  const code = await Promise.race([gone, pause(20_000).then(() => "sigue abierta")])
-  expect(code === 0, "la app se cierra sola con la orden normal de Windows", code)
-  await until("que no quede ningún proceso", () => runningApps() === "", 15)
-  console.log(`OK  no queda ningún proceso de Aivora (${Date.now() - started} ms)`)
+  expect(visits === 0, "ni variables, ni argumentos, ni archivos cambian esa dirección", visits)
 }
 
 async function firstOpening() {
-  const window = await open()
+  const window = await open(OPENING)
   const health = await window.run(`window.aivora.getBackendConfig().then(({ baseUrl, token }) =>
     fetch(baseUrl + "/healthz", { headers: { authorization: "Bearer " + token } })
   ).then(async (answer) => [answer.status, await answer.text()])`)
@@ -261,14 +175,14 @@ async function firstOpening() {
 
   const second = spawnSync(APP, [], { timeout: 20_000 })
   expect(second.status === 0, "una segunda copia se cierra sola", second.status)
-  const pages = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()
+  const pages = await (await fetch(`http://127.0.0.1:${debugging.port}/json/list`)).json()
   expect(pages.filter(({ type }) => type === "page").length === 1, "solo hay una ventana")
 
   await close(window)
 }
 
 async function reopening(name) {
-  const window = await open()
+  const window = await open(OPENING)
   const { clients } = await window.run("window.aivora.listClients()")
   expect(clients.length === 1 && clients[0].name === CLIENT, `${name}: el cliente sigue ahí`)
   const { vault } = await window.run("window.aivora.listVault()")
@@ -284,27 +198,6 @@ async function reopening(name) {
   expect(window.problems.length === 0, `${name}: la ventana no da errores`, window.problems)
   await capture(window, name)
   await close(window)
-}
-
-async function capture(window, name) {
-  const { data } = await window.call("Page.captureScreenshot")
-  writeFileSync(join(EVIDENCE, `${name}.png`), Buffer.from(data, "base64"))
-}
-
-function install() {
-  const manifest = readFileSync(installer).toString("latin1")
-  expect(
-    manifest.includes('level="asInvoker"') &&
-      !/requireAdministrator|highestAvailable/.test(manifest),
-    "el instalador no pide administrador",
-  )
-  expect(spawnSync(installer, ["/S"]).status === 0, "se instala en silencio")
-  for (const path of [APP, UNINSTALLER, ...SHORTCUTS]) {
-    expect(existsSync(path), `existe ${basename(path)}`)
-  }
-  const product = powershell(`(Get-Item -LiteralPath "${APP}").VersionInfo.ProductVersion`)
-  expect(product.startsWith(version), `la versión instalada es ${version}`, product)
-  expect(!existsSync(DATA), "instalar no crea datos")
 }
 
 function runsAsNode() {
@@ -334,9 +227,10 @@ mkdirSync(EVIDENCE, { recursive: true })
 try {
   plantForeignData()
   const foreign = contents(FOREIGN)
-  install()
+  install(installer, version)
   await firstOpening()
   await reopening("segunda-apertura")
+  await officialAddress()
   runsAsNode()
 
   readFileSync(join(FOREIGN, "clients.json"))
@@ -348,10 +242,5 @@ try {
 
   await uninstall()
 } catch (error) {
-  console.error(`FALLO  ${error.message}`)
-  if (app !== undefined) {
-    console.error(app.output.slice(-6000))
-    spawnSync("taskkill", ["/PID", String(app.child.pid), "/T", "/F"])
-  }
-  process.exitCode = 1
+  reportFailure(error)
 }

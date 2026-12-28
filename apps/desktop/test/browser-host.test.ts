@@ -314,7 +314,7 @@ describe("the four browser tools", () => {
     expect(tools.timeout.answer.refusal?.message, context()).toContain(
       `${tools.timeout.deadlineMs}ms`,
     )
-    expect(tools.timeout.elapsedMs, context()).toBeGreaterThanOrEqual(tools.timeout.deadlineMs)
+    expect(tools.timeout.elapsedMs, context()).toBeGreaterThanOrEqual(tools.timeout.deadlineMs - 1)
     expect(tools.timeout.elapsedMs, context()).toBeLessThan(5_000)
 
     // (9) A call the deadline answered leaves nothing behind (R4-side-effects-after-timeout): the

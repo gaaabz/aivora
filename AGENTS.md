@@ -68,6 +68,7 @@ And earlier: "cada issue debe ir con su rama".
 
 Every mistake that cost a retry is recorded here once, as a short rule, so it is not repeated. Agents read
 this section before starting an issue; the TL appends new entries in the PR that fixes the mistake.
+Issue numbers here belong to the repository used before this one was public.
 
 - Windows checkouts use CRLF (`core.autocrlf=true`); `.gitattributes` pins LF. Never disable the biome
   formatter to get lint green.
@@ -76,12 +77,10 @@ this section before starting an issue; the TL appends new entries in the PR that
   (`registry.ai-sdk.dev`) already import `@/lib/utils`.
 - Writers cannot run `rm`/destructive deletes (guard hook); the TL deletes with `git rm` and the writer
   continues.
-- On Windows, tests in apps/backend (agent-adapter, director, parent-death, process-liveness,
-  session-control, shutdown, skill-registry), apps/desktop (browser-host, terminate) and scripts
-  (agent-resolution, liveness) fail on `main` too (POSIX signals, PATH, process table). They are not
-  regressions; verify against `main` before blaming a change.
+- The complete suite passes on Linux and Windows, so a failing test is a regression until proven otherwise. On
+  Ubuntu 24.04 the Electron tests need `xvfb-run` and `kernel.apparmor_restrict_unprivileged_userns=0`.
 - The Claude Design MCP is not reachable from this harness; the owner exports the design to
-  `docs/aivora-design`.
+  `docs/aivora-design`, which is local material and is never uploaded.
 - Every task must carry a `## Allowed edit surfaces` list of repository paths, one per line, or the
   writer launch is rejected.
 - Issue work never runs as a subagent of the TL session; it runs in its own thread + worktree (owner
@@ -93,21 +92,19 @@ this section before starting an issue; the TL appends new entries in the PR that
 - Issue threads stop every process they started and leave the worktree when they finish.
 - Provider logos must not load from a CDN at runtime (Electron may be offline); bundle assets under
   `apps/web/src/assets` (#22).
-- The repo has no CI checks, so "checks pass" means the TL runs `pnpm lint`, `pnpm typecheck` and the tests of
-  the touched app in the PR's worktree before merging (and compares failures against `dev`); an empty check rollup
-  is not a pass.
+- `.github/workflows/checks.yml` runs lint, types and every test on Linux and Windows in each PR, so "checks pass"
+  means its last job, `All checks`, is green; an empty check rollup is not a pass.
 - A thread cancelled between commit and push leaves its work uncommitted in the worktree; the TL resumes the
-  same thread (rebasing onto main) instead of launching a new one.
+  same thread (rebasing onto `dev`) instead of launching a new one.
 - Read the issue before creating its worktree: issues that need the owner (e.g. #32, the official Gemini
   logo behind a Google login) are not dispatched.
 - A PR that waits for owner review blocks its merge, not the dispatch: independent issues keep being
   dispatched in parallel; only issues that share files with an open PR wait for it.
 - Issue threads cannot force-push (the guard blocks `git push --force-with-lease`); to bring a PR up to date
   with `dev`, the thread merges `origin/dev` into its branch and pushes normally, never rebases a pushed branch.
-- The TL validates every PR combined with the current `dev` before merging (a detached temporary worktree
-  `../aivora-worktrees/_tl-verify` from `origin/dev` with the PR branch merged in, then lint, typecheck and app
-  tests), because parallel lote issues share `lote-panel.tsx`; `git reset --hard` in the main checkout is blocked
-  by the guard, so the scratch worktree is the only route.
+- The checks of a PR run on its merge with `dev` as it was at the last push. If `dev` moved after that, the thread
+  merges `origin/dev` into its branch and pushes, so that they run on the current combination before the TL merges:
+  parallel lote issues share `lote-panel.tsx`.
 - UI that T3 Code already has is replicated from its source, with its structure and measures; never approximate it by eye (#283).
 
 ## Reference repositories
@@ -138,10 +135,7 @@ secrets, `.env` files, keys or credential files.
 
 ## Repository conventions
 
-- `odd/BUILD.md` — one branch per milestone, `--no-ff` merge, a milestone finished only with observed
-  criteria + green check + assessed range.
-- `odd/tasks/*.md` — specs S#, tasks T#, log L#, English prose, verbatim quotes kept in their original
-  language.
+- `odd/` and `docs/aivora-design` — local working material, listed in `.gitignore` and never uploaded.
 - `apps/web/src/components/` — vendored copies: excluded from biome, never edited. `apps/web/src/chat/` —
   authored code.
 - `apps/backend`, `apps/desktop`, `packages/contracts` — the rest of the layout.

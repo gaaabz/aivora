@@ -1,12 +1,11 @@
 import type { Client, Routine, RoutineCommand } from "@aivora/contracts"
 import type { JSX } from "react"
 import { useState } from "react"
-
-import { SettingsSwitch } from "@/ajustes/panes/settings-section"
 import { runtimeModeInfo } from "@/chat/runtime-modes"
 import { Button } from "@/components/ui/button"
 import { DialogClose } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
+import { SettingsSwitch } from "@/settings/panes/settings-section"
 
 import { outcomeText, scheduleText } from "./routines-model"
 

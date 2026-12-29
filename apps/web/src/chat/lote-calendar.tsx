@@ -1,11 +1,11 @@
 import { CalendarDaysIcon } from "lucide-react"
 import type { JSX } from "react"
 
-import { dateKey } from "@/calendario/today"
-import { WEEKDAY_HEADERS } from "@/calendario/views/view-model"
+import { dateKey } from "@/calendar/today"
+import { WEEKDAY_HEADERS } from "@/calendar/views/view-model"
 import { Button } from "@/components/ui/button"
-import { pieceTitle } from "@/graficas/library-model"
 import { cn } from "@/lib/utils"
+import { pieceTitle } from "@/library/library-model"
 
 import { LoteBlockHeader } from "./lote-block-header"
 import { calendarDays, calendarTitle, type DatedPiece, networkCounts } from "./lote-calendar-model"

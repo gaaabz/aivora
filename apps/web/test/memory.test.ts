@@ -2,8 +2,6 @@ import type { MemoryLesson, MemoryStatus } from "@aivora/contracts"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-
-import { MemoryPaneView } from "../src/ajustes/panes/memory-pane"
 import {
   afterChange,
   askEntries,
@@ -12,6 +10,7 @@ import {
 } from "../src/memory/client-memory"
 import { askMemory, NO_MEMORY_BRIDGE_MESSAGE, readMemoryBridge } from "../src/memory/memory-status"
 import { asksForMemory, MemoryWelcomeView } from "../src/memory/memory-welcome"
+import { MemoryPaneView } from "../src/settings/panes/memory-pane"
 
 const ABSENT: MemoryStatus = { state: "absent", checking: false, downloadBytes: 8_944_714 }
 const READY: MemoryStatus = { ...ABSENT, state: "ready", version: "3.8.0" }

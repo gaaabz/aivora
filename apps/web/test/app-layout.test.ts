@@ -30,7 +30,7 @@ describe("AppLayout", () => {
     expect(html).toContain('data-slot-name="chat-column"')
     expect(html).not.toContain("Ver flujo de ejemplo")
     expect(html).not.toContain("Ver flujo completo")
-    expect(html).not.toContain('data-screen-label="Ejemplos de flujo"')
+    expect(html).not.toContain('data-screen-label="Flow examples"')
   })
 
   it("always renders the titlebar, rail and main slots", () => {
@@ -45,24 +45,21 @@ describe("AppLayout", () => {
 
   it("renders the sidebar in every view except the calendar", () => {
     for (const view of VIEWS) {
-      expect(render(view.id).includes('data-slot-name="sidebar"')).toBe(view.id !== "contenido")
+      expect(render(view.id).includes('data-slot-name="sidebar"')).toBe(view.id !== "content")
     }
   })
 
-  it("mounts the library in graficas and the task list in tareas", () => {
-    for (const [id, slot] of [
-      ["graficas", "library"],
-      ["tareas", "tasks"],
-    ] as const) {
+  it("mounts the library and the task list in their views", () => {
+    for (const id of ["library", "tasks"] as const) {
       const html = render(id)
       expect(html).toContain(`data-view="${id}"`)
-      expect(html).toContain(`data-slot-name="${slot}"`)
+      expect(html).toContain(`data-slot-name="${id}"`)
       expect(html).not.toContain('data-slot-name="placeholder"')
       expect(html).not.toContain('data-slot-name="chat-column"')
     }
   })
 
   it("lists the four views in rail order with chat first", () => {
-    expect(VIEWS.map((view) => view.id)).toEqual(["chat", "contenido", "graficas", "tareas"])
+    expect(VIEWS.map((view) => view.id)).toEqual(["chat", "content", "library", "tasks"])
   })
 })

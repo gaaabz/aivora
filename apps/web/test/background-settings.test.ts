@@ -2,7 +2,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { BackgroundRows, readBackgroundBridge } from "../src/ajustes/panes/background-section"
+import { BackgroundRows, readBackgroundBridge } from "../src/settings/panes/background-section"
 
 function render(trayAvailable: boolean, failed = false): string {
   return renderToStaticMarkup(

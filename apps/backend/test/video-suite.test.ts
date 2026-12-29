@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   createVideoSuite,
   type SuitePins,
+  systemOf,
   VIDEO_SUITE,
   type VideoSuiteOptions,
 } from "../src/videos/video-suite.ts"
@@ -28,20 +29,44 @@ const ARTIFACT = {
 const CREDIT = { author: "Autor", sourceCode: "https://source.example.test" }
 const PINS: SuitePins = {
   version: "1.0.0",
-  installedBytes: 10,
+  builds: {
+    "win32-x64": { version: "1.0.0", installedBytes: 10, packages: [] },
+    "darwin-arm64": { version: "1.0.0-mac", installedBytes: 11, packages: [] },
+  },
   ffmpeg: {
-    version: "9",
-    installedBytes: 7,
-    license: "GPLv3",
-    author: "Autor",
-    sourceCode: "https://source.example.test",
-    archive: { ...ARTIFACT, path: "" },
+    ffmpegVersion: "9",
+    builds: {
+      "win32-x64": {
+        ...CREDIT,
+        version: "9",
+        installedBytes: 7,
+        license: "GPLv3",
+        source: "ffmpeg.example.test",
+        archives: [{ ...ARTIFACT, path: "" }],
+      },
+      "darwin-arm64": {
+        ...CREDIT,
+        version: "9-mac",
+        installedBytes: 6,
+        license: "GPLv3",
+        source: "ffmpeg.example.test",
+        archives: [
+          { ...ARTIFACT, path: "bin" },
+          { ...ARTIFACT, path: "bin" },
+        ],
+      },
+    },
   },
   browser: {
-    version: "2",
-    installedBytes: 5,
     chromeVersion: "2",
-    chrome: { ...ARTIFACT, path: "browser" },
+    builds: {
+      "win32-x64": { version: "2", installedBytes: 5, chrome: { ...ARTIFACT, path: "browser" } },
+      "darwin-arm64": {
+        version: "2-mac",
+        installedBytes: 4,
+        chrome: { ...ARTIFACT, path: "browser" },
+      },
+    },
     fonts: [
       {
         ...ARTIFACT,
@@ -56,9 +81,10 @@ const PINS: SuitePins = {
   },
   speech: {
     version: "3",
-    installedBytes: 3,
     license: "MIT",
-    engine: { ...ARTIFACT, ...CREDIT, path: "" },
+    builds: {
+      "win32-x64": { installedBytes: 3, engine: { ...ARTIFACT, ...CREDIT, path: "" } },
+    },
     model: { ...ARTIFACT, ...CREDIT, path: "models", file: "model.bin" },
     detector: { ...ARTIFACT, ...CREDIT, path: "models", file: "detector.bin" },
     font: { ...ARTIFACT, ...CREDIT, path: "fonts", file: "Bold.ttf" },
@@ -82,7 +108,7 @@ function suite(options: Partial<VideoSuiteOptions> = {}) {
     dir,
     pins: PINS,
     env: { PATH: "" },
-    supported: true,
+    system: "win32-x64",
     fetch: async () => new Response(BODY),
     extract: async (_archive, into) => writeFileSync(join(into, "file"), "x"),
     ...options,
@@ -96,18 +122,20 @@ async function settled(target: ReturnType<typeof suite>) {
 
 describe("the pinned video tools", () => {
   it("pins every download by exact address, size and sha256", () => {
-    const { chrome, fonts, licenses } = VIDEO_SUITE.browser
-    const { engine, model, detector, font, fontLicense } = VIDEO_SUITE.speech
+    const { builds, fonts, licenses } = VIDEO_SUITE.browser
+    const { model, detector, font, fontLicense } = VIDEO_SUITE.speech
     for (const { url, sha256, bytes, path } of [
-      chrome,
+      ...Object.values(builds).flatMap((build) => build?.chrome ?? []),
       ...fonts,
       ...licenses,
-      VIDEO_SUITE.ffmpeg.archive,
-      ...[engine, model, detector, font, fontLicense],
+      ...Object.values(VIDEO_SUITE.ffmpeg.builds).flatMap((build) => build?.archives ?? []),
+      ...Object.values(VIDEO_SUITE.speech.builds).flatMap((build) => build?.engine ?? []),
+      ...[model, detector, font, fontLicense],
+      ...Object.values(VIDEO_SUITE.builds).flatMap((build) => build?.packages ?? []),
       ...VIDEO_SUITE.packages,
     ]) {
       expect(url).toMatch(
-        /^https:\/\/(registry\.npmjs\.org|storage\.googleapis\.com|github\.com\/GyanD\/codexffmpeg\/releases\/download\/9\.1|raw\.githubusercontent\.com\/(google\/fonts|JulietaUla\/Montserrat)\/[0-9a-f]{40}|github\.com\/ggml-org\/whisper\.cpp\/releases\/download\/v1\.9\.2|huggingface\.co\/(ggerganov\/whisper\.cpp|ggml-org\/whisper-vad)\/resolve\/[0-9a-f]{40})\//,
+        /^https:\/\/(registry\.npmjs\.org|storage\.googleapis\.com|github\.com\/GyanD\/codexffmpeg\/releases\/download\/9\.1|ffmpeg\.martin-riedl\.de\/download\/macos\/(arm64|amd64)\/\d+_9\.1|raw\.githubusercontent\.com\/(google\/fonts|JulietaUla\/Montserrat)\/[0-9a-f]{40}|github\.com\/ggml-org\/whisper\.cpp\/releases\/download\/v1\.9\.2|huggingface\.co\/(ggerganov\/whisper\.cpp|ggml-org\/whisper-vad)\/resolve\/[0-9a-f]{40})\//,
       )
       expect(sha256).toMatch(/^[0-9a-f]{64}$/)
       expect(bytes).toBeGreaterThan(0)
@@ -117,6 +145,43 @@ describe("the pinned video tools", () => {
       expect(licenses.map(({ file }) => file)).toContain(`${family.replaceAll(" ", "")}-OFL.txt`)
     }
     expect(VIDEO_SUITE.packages.map(({ path }) => path)).toContain("node_modules/hyperframes")
+  })
+
+  it("keeps on Windows the folders and files of whoever already has the tools", () => {
+    const { builds, browser, ffmpeg, speech, packages } = VIDEO_SUITE
+    expect([
+      builds["win32-x64"]?.version,
+      browser.builds["win32-x64"]?.version,
+      ffmpeg.builds["win32-x64"]?.version,
+      speech.version,
+      packages.length + (builds["win32-x64"]?.packages.length ?? 0),
+    ]).toEqual(["0.10.63", "158.0.8127.107-1", "9.1", "1.9.2", 80])
+  })
+
+  it("gives each Mac its own programs, and none to a macOS that cannot open them", () => {
+    for (const [arch, name] of [
+      ["arm64", "arm64"],
+      ["x64", "amd64"],
+    ] as const) {
+      const system = systemOf("darwin", arch, "22.0.0") ?? ""
+      const browser = VIDEO_SUITE.browser.builds[system]
+      const engine = VIDEO_SUITE.builds[system]
+      const ffmpeg = VIDEO_SUITE.ffmpeg.builds[system]
+      expect(browser?.chrome.url).toContain(`/mac-${arch}/`)
+      expect(engine?.packages.map(({ path }) => path)).toEqual(
+        ["@esbuild/darwin", "@img/sharp-darwin", "@img/sharp-libvips-darwin"].map(
+          (path) => `node_modules/${path}-${arch}`,
+        ),
+      )
+      expect(ffmpeg?.archives.map(({ url }) => url.split("/").at(-1))).toEqual([
+        "ffmpeg.zip",
+        "ffprobe.zip",
+      ])
+      for (const { url } of ffmpeg?.archives ?? []) expect(url).toContain(`/macos/${name}/`)
+      for (const build of [browser, engine, ffmpeg]) expect(build?.version).toContain(arch)
+    }
+    expect(systemOf("darwin", "x64", "21.6.0")).toBeUndefined()
+    expect(systemOf("win32", "x64", "10.0.26100")).toBe("win32-x64")
   })
 })
 
@@ -284,8 +349,43 @@ describe("the video suite", () => {
       ffmpeg: join(bin, "ffmpeg.exe"),
       ffprobe: join(bin, "ffprobe.exe"),
     })
-    const other = suite({ supported: false })
+    const other = suite({ system: "linux-x64" })
     expect(other.install("video")).toBe(false)
     expect(() => other.tools()).toThrow(expect.objectContaining({ code: "video_unsupported" }))
+  })
+
+  it("offers on a Mac everything but the subtitles, in the folders of its processor", async () => {
+    const fetched = vi.fn(async () => new Response(BODY))
+    const mac = suite({ system: "darwin-arm64", fetch: fetched })
+    expect(mac.status()).toMatchObject({
+      supported: true,
+      installedBytes: 21,
+      browser: { supported: true, installedBytes: 4 },
+      ffmpeg: {
+        supported: true,
+        installedBytes: 6,
+        downloads: [{ name: "FFmpeg y FFprobe 9", bytes: 14, legal: { license: "GPLv3" } }],
+      },
+      speech: { supported: false, install: { state: "absent" }, downloads: [] },
+    })
+    expect(mac.install("speech")).toBe(false)
+    expect(fetched).not.toHaveBeenCalled()
+    expect(mac.speechTools).toThrow(
+      expect.objectContaining({
+        code: "video_unsupported",
+        message: expect.stringContaining("subtítulos en Windows de 64 bits."),
+      }),
+    )
+    expect(mac.install("browser")).toBe(true)
+    await vi.waitFor(() => expect(mac.status().browser.install).toEqual({ state: "installed" }))
+    expect(fetched).toHaveBeenCalledTimes(3)
+    expect(mac.designTools().browser).toBe(
+      join(dir, "suites", "browser", "2-mac", "browser", "chrome-headless-shell"),
+    )
+    expect(mac.install("video")).toBe(true)
+    expect(await settled(mac)).toEqual({ state: "installed" })
+    expect(fetched).toHaveBeenCalledTimes(6)
+    expect(readdirSync(join(dir, "suites", "video"))).toEqual(["1.0.0-mac"])
+    expect(mac.tools().ffprobe).toBe(join(dir, "suites", "ffmpeg", "9-mac", "bin", "ffprobe"))
   })
 })

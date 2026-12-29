@@ -2,7 +2,7 @@ import { isTaskDone, type Task, type TaskStatus, taskStatus } from "@aivora/cont
 import { Plus } from "lucide-react"
 import { type JSX, useEffect, useRef, useState } from "react"
 
-import { dateKey, useToday } from "@/calendario/today"
+import { dateKey, useToday } from "@/calendar/today"
 import { useLiveChat } from "@/chat/live-chat"
 import { browserStorage } from "@/chat/model-picker"
 import { focusComposer, NEW_THREAD_KEY, useNewChat } from "@/chat/new-chat-context"

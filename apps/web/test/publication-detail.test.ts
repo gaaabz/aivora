@@ -6,7 +6,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import type { CalendarEvent } from "../src/calendario/calendar-model"
+import type { CalendarEvent } from "../src/calendar/calendar-model"
 import {
   detailEscapeListener,
   detailSheetHandlers,
@@ -15,9 +15,9 @@ import {
   PublicationDetail,
   PublicationDetailBody,
   type PublicationDetailBodyProps,
-} from "../src/calendario/publication-detail"
-import { approveLabel, detailChars, detailWhen } from "../src/calendario/publication-detail-model"
-import { ScheduleEditor, type ScheduleEditorProps } from "../src/calendario/schedule-editor"
+} from "../src/calendar/publication-detail"
+import { approveLabel, detailChars, detailWhen } from "../src/calendar/publication-detail-model"
+import { ScheduleEditor, type ScheduleEditorProps } from "../src/calendar/schedule-editor"
 import { Sheet } from "../src/components/ui/sheet"
 import { at, eventOf, renderCalendar } from "./lotes-fixture"
 
@@ -200,7 +200,7 @@ describe("publication detail sheet", () => {
     expect(keydown("Escape", "body")).toBe(true)
     expect(closed).toBe(2)
     const view = readFileSync(
-      fileURLToPath(new URL("../src/calendario/calendar-view.tsx", import.meta.url)),
+      fileURLToPath(new URL("../src/calendar/calendar-view.tsx", import.meta.url)),
       "utf8",
     )
     expect(view).toContain('document.addEventListener("keydown", onKeyDown, true)')
@@ -253,7 +253,7 @@ describe("publication detail sheet", () => {
       "schedule-editor.tsx",
     ]) {
       const source = readFileSync(
-        fileURLToPath(new URL(`../src/calendario/${file}`, import.meta.url)),
+        fileURLToPath(new URL(`../src/calendar/${file}`, import.meta.url)),
         "utf8",
       )
       expect(source).not.toMatch(/https?:\/\//)

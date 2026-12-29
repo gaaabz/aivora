@@ -1,12 +1,11 @@
 import type { JSX } from "react"
 import { useEffect, useMemo, useState } from "react"
-
-import { usePreferences } from "@/ajustes/preferences"
 import { ALL_CLIENTS } from "@/clients/client-choice"
 import { useClients } from "@/clients/clients-context"
 import { Button } from "@/components/ui/button"
 import { useActiveConversation } from "@/layout/conversation-context"
 import { useActiveView } from "@/layout/view-context"
+import { usePreferences } from "@/settings/preferences"
 import { useConversationActions } from "@/sidebar/conversation-actions"
 import { ConversationList } from "@/sidebar/conversation-list"
 import { DeleteConversationDialog, type DeleteTarget } from "@/sidebar/delete-conversation-dialog"

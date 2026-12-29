@@ -1,18 +1,79 @@
 {
   "version": "0.10.63",
-  "installedBytes": 129990133,
+  "builds": {
+    "win32-x64": {
+      "version": "0.10.63",
+      "installedBytes": 129990133,
+      "packages": [
+        {
+          "path": "node_modules/@esbuild/win32-x64",
+          "url": "https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.28.2.tgz",
+          "sha256": "7286c3611b6f1f4c4d9ec90adcbc478407ff0d28ead96567f361d53e67613e19",
+          "bytes": 4829680
+        },
+        {
+          "path": "node_modules/@img/sharp-win32-x64",
+          "url": "https://registry.npmjs.org/@img/sharp-win32-x64/-/sharp-win32-x64-0.35.6.tgz",
+          "sha256": "06ef6ca2a5f796e0ee177765089e65c26eb5cbbe244e1843620c82846ce7bb37",
+          "bytes": 8673686
+        }
+      ]
+    },
+    "darwin-arm64": {
+      "version": "0.10.63-mac-arm64",
+      "installedBytes": 114651731,
+      "packages": [
+        {
+          "path": "node_modules/@esbuild/darwin-arm64",
+          "url": "https://registry.npmjs.org/@esbuild/darwin-arm64/-/darwin-arm64-0.28.2.tgz",
+          "sha256": "1980cde09749094452b20d36ff267585ccb3f72749c7bc97291cd9996ccf5a2a",
+          "bytes": 4434422
+        },
+        {
+          "path": "node_modules/@img/sharp-darwin-arm64",
+          "url": "https://registry.npmjs.org/@img/sharp-darwin-arm64/-/sharp-darwin-arm64-0.35.6.tgz",
+          "sha256": "eced7e4ac797fbd5010a5f79f65db13baf4e0dc82815df63a2a17051667463aa",
+          "bytes": 111359
+        },
+        {
+          "path": "node_modules/@img/sharp-libvips-darwin-arm64",
+          "url": "https://registry.npmjs.org/@img/sharp-libvips-darwin-arm64/-/sharp-libvips-darwin-arm64-1.3.5.tgz",
+          "sha256": "621dcd7e48eabaa250f822f6cba9aabc77fc1349c448e1c2e46837c9049f4e70",
+          "bytes": 8411396
+        }
+      ]
+    },
+    "darwin-x64": {
+      "version": "0.10.63-mac-x64",
+      "installedBytes": 117836800,
+      "packages": [
+        {
+          "path": "node_modules/@esbuild/darwin-x64",
+          "url": "https://registry.npmjs.org/@esbuild/darwin-x64/-/darwin-x64-0.28.2.tgz",
+          "sha256": "abb6a7a895aaf2cc0df36fecc3bf0042479ffec51a643a056d54e9109f27db55",
+          "bytes": 4802970
+        },
+        {
+          "path": "node_modules/@img/sharp-darwin-x64",
+          "url": "https://registry.npmjs.org/@img/sharp-darwin-x64/-/sharp-darwin-x64-0.35.6.tgz",
+          "sha256": "ade99fc9cd018cb229d2fbaf39b75ea8b3031ccea4a3cc69cdf45cdaad003c5e",
+          "bytes": 116003
+        },
+        {
+          "path": "node_modules/@img/sharp-libvips-darwin-x64",
+          "url": "https://registry.npmjs.org/@img/sharp-libvips-darwin-x64/-/sharp-libvips-darwin-x64-1.3.5.tgz",
+          "sha256": "7738f7ad3b97c4ff5bbb9ccc272e71717ba7b55c224fdd30fedfbf5a3ede20d4",
+          "bytes": 9016707
+        }
+      ]
+    }
+  },
   "packages": [
     {
       "path": "node_modules/@emnapi/runtime",
       "url": "https://registry.npmjs.org/@emnapi/runtime/-/runtime-1.11.3.tgz",
       "sha256": "e6eb8913a08b551436d65f9a5cfbdcc8006f58e6798226d24e695c25679b5e49",
       "bytes": 68501
-    },
-    {
-      "path": "node_modules/@esbuild/win32-x64",
-      "url": "https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.28.2.tgz",
-      "sha256": "7286c3611b6f1f4c4d9ec90adcbc478407ff0d28ead96567f361d53e67613e19",
-      "bytes": 4829680
     },
     {
       "path": "node_modules/@hono/node-server",
@@ -31,12 +92,6 @@
       "url": "https://registry.npmjs.org/@img/sharp-wasm32/-/sharp-wasm32-0.35.6.tgz",
       "sha256": "011130ad2328435c4bedb619466518ea5429150b5ae20eed9db8d5a40d65d5d9",
       "bytes": 3512237
-    },
-    {
-      "path": "node_modules/@img/sharp-win32-x64",
-      "url": "https://registry.npmjs.org/@img/sharp-win32-x64/-/sharp-win32-x64-0.35.6.tgz",
-      "sha256": "06ef6ca2a5f796e0ee177765089e65c26eb5cbbe244e1843620c82846ce7bb37",
-      "bytes": 8673686
     },
     {
       "path": "node_modules/@puppeteer/browsers",

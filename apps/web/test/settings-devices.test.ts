@@ -3,9 +3,9 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { DevicesPaneView } from "../src/ajustes/panes/devices-pane"
-import { PairingForm } from "../src/ajustes/panes/pairing-dialog"
-import { askRemote, readRemoteBridge, shownCode } from "../src/ajustes/use-remote"
+import { DevicesPaneView } from "../src/settings/panes/devices-pane"
+import { PairingForm } from "../src/settings/panes/pairing-dialog"
+import { askRemote, readRemoteBridge, shownCode } from "../src/settings/use-remote"
 
 const ADDRESS = "https://pc.example.ts.net:8444"
 const CLIENT = { id: "c1", name: "Casa Lima", initials: "CL", color: "#112233", brandNotes: "" }

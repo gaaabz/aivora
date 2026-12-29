@@ -175,7 +175,7 @@ async function main(): Promise<void> {
   const suite = createVideoSuite(sessionDir)
   const converter = createMediaConverter({
     tools: suite.ffmpegTools,
-    supported: suite.status().supported,
+    supported: suite.status().ffmpeg.supported,
   })
   const fit = createImageFitter(createIpcBrowserPort())
   library = new LibraryStore({

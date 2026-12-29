@@ -3,9 +3,8 @@ import { META_ORIGINS, TIKTOK_ORIGINS } from "@aivora/contracts"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-
-import { installText, NETWORKS, NetworkRows } from "../src/ajustes/panes/apps-pane"
 import { Dialog } from "../src/components/ui/dialog"
+import { installText, NETWORKS, NetworkRows } from "../src/settings/panes/apps-pane"
 
 function rows(profile: BrowserProfileStatus | undefined, publishing = false): string {
   return renderToStaticMarkup(
@@ -44,7 +43,7 @@ describe("integrations", () => {
   })
 
   it("tells the real state of a tool", () => {
-    const part = { downloads: [], installedBytes: 0 }
+    const part = { supported: true, downloads: [], installedBytes: 0 }
     expect(installText({ ...part, install: { state: "absent" } })).toBe("Sin instalar")
     expect(installText({ ...part, install: { state: "installing", percent: 40 } })).toBe(
       "Instalando, 40 %",

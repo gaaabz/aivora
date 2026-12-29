@@ -1,7 +1,7 @@
 import type { Piece, PieceContent, PieceSchedule } from "@aivora/contracts"
 import { LOTE_LIMITS } from "@aivora/contracts"
 
-import { localTimeZone } from "@/calendario/today"
+import { localTimeZone } from "@/calendar/today"
 
 import type { ChangeLote } from "./lotes-store"
 import { pieceContent, scheduleProblem } from "./piece-actions"

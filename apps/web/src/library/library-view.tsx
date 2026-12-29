@@ -1,7 +1,7 @@
 import { MusicIcon, VideoIcon, XIcon } from "lucide-react"
 import { type DragEvent, type JSX, useEffect, useMemo, useRef, useState } from "react"
 
-import { LotesNotice } from "@/calendario/unscheduled-pieces"
+import { LotesNotice } from "@/calendar/unscheduled-pieces"
 import { useLiveChat } from "@/chat/live-chat"
 import { useNewChat } from "@/chat/new-chat-context"
 import { ActiveClientFilter } from "@/clients/active-client-filter"

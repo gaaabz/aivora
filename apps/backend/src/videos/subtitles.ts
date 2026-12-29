@@ -45,10 +45,13 @@ export interface Letter {
 
 export type IncludedLetter = Pick<Letter, "family" | "file">
 
-export const WINDOWS_LETTER: IncludedLetter = {
-  family: "Segoe UI",
-  file: join(process.env.SystemRoot ?? "C:\\Windows", "Fonts", "segoeuib.ttf"),
-}
+export const SYSTEM_LETTER: IncludedLetter =
+  process.platform === "darwin"
+    ? { family: "Arial", file: "/System/Library/Fonts/Supplemental/Arial Bold.ttf" }
+    : {
+        family: "Segoe UI",
+        file: join(process.env.SystemRoot ?? "C:\\Windows", "Fonts", "segoeuib.ttf"),
+      }
 
 export interface Ruler {
   draws(char: string): boolean

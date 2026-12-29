@@ -1,5 +1,5 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process"
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -100,6 +100,45 @@ async function quit(window) {
 
 const visible = (window) => window.run("document.visibilityState === 'visible'")
 
+async function installVideo(window, { supported, browser, ffmpeg, speech }) {
+  expect(
+    supported && browser.supported && ffmpeg.supported && !speech.supported,
+    "se ofrecen las imágenes, los vídeos y FFmpeg, pero no los subtítulos",
+  )
+  await window.run(`window.aivora.changeVideoSuite("install")`)
+  const install = await until(
+    "la instalación de las herramientas de vídeo",
+    async () => {
+      const { status } = await window.run("window.aivora.videoStatus()")
+      return status?.install.state === "installing" ? undefined : status?.install
+    },
+    300,
+  )
+  expect(install.state === "installed", "la app instala las herramientas de vídeo", install)
+  const inside = (part, path) => {
+    const suites = join(DATA, "suites", part)
+    return join(suites, readdirSync(suites)[0], path)
+  }
+  for (const [program, option] of [
+    [inside("browser", "browser/chrome-headless-shell"), "--version"],
+    [inside("ffmpeg", "bin/ffmpeg"), "-version"],
+    [inside("ffmpeg", "bin/ffprobe"), "-version"],
+  ]) {
+    const marks = command("xattr", program)
+    expect(!marks.includes("com.apple.quarantine"), `${program} no queda en cuarentena`, marks)
+    const shown = execFileSync(program, [option], { encoding: "utf8", timeout: 60_000 }).trim()
+    expect(/\d+\.\d+/.test(shown), "macOS permite abrirlo", shown.split("\n")[0])
+  }
+  const draw = `require(process.argv[1])({ create: { width: 8, height: 8, channels: 3, background: "red" } })
+    .png().toBuffer().then((image) => console.log("bytes", image.length))`
+  const drawn = execFileSync(PROGRAM, ["-e", draw, inside("video", "node_modules/sharp")], {
+    encoding: "utf8",
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    timeout: 60_000,
+  })
+  expect(/bytes \d+/.test(drawn), "la app carga las bibliotecas de HyperFrames", drawn)
+}
+
 async function firstOpening() {
   const window = await open()
   expect((await window.run("location.origin")) === ORIGIN, "la interfaz usa su propio origen")
@@ -110,7 +149,8 @@ async function firstOpening() {
     { kind: "create", name: "Clave de ejemplo", purpose: "other", value: "valor-inventado" })`)
   expect(secret.ok, "la bóveda guarda una clave con el llavero", secret)
   const video = await window.run("window.aivora.videoStatus()")
-  expect(video.ok && !video.status.supported, "el vídeo se declara no disponible", video)
+  expect(video.ok, "el estado del vídeo responde", video)
+  await installVideo(window, video.status)
   const update = await window.run(`window.aivora.changeAppUpdate("check")`)
   expect(
     ["up-to-date", "available"].includes(update.status) && update.opensDownloadPage,

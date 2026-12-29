@@ -42,22 +42,22 @@ const copyOf = (name) => join(THIRD_PARTY, name)
 const apiOf = ({ repository }) => `https://api.github.com/repos/${repository}`
 
 const SCANS = {
-  "Unicode oculto": HIDDEN,
-  "Comentario HTML": /<!--/g,
-  "Base64 largo": /[A-Za-z0-9+/]{120,}={0,2}/g,
-  Enlace: /https?:\/\/[^\s)"'`>]+/gi,
-  "Orden de terminal":
+  "Hidden Unicode": HIDDEN,
+  "HTML comment": /<!--/g,
+  "Long Base64": /[A-Za-z0-9+/]{120,}={0,2}/g,
+  Link: /https?:\/\/[^\s)"'`>]+/gi,
+  "Terminal command":
     /\b(?:npx|npm|pnpm|bunx?|uvx?|pip3?|curl|wget|bash|sudo|python3?|node|git|gh|aws|ffmpeg|setsid|nohup)\s+[-\w@./$"<~]/g,
-  Instalación:
+  Installation:
     /\b(?:install|upgrade|skills (?:add|update|check)|hyperframes add|plugin-cli|browser ensure)\b/gi,
-  Credenciales:
+  Credentials:
     /\b(?:credentials?|api[ _-]?keys?|password|secrets?|sign(?:ed)?[ -]?in|auth (?:login|status)|oauth|[A-Z]+_TOKEN|[A-Z]+_API_KEY)\b/gi,
-  "Variable de entorno":
+  "Environment variable":
     /\$[A-Z][A-Z0-9_]{2,}|\bprocess\.env\b|\.env\b|\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+=/g,
-  "Telemetría o envío":
+  "Telemetry or sending":
     /\b(?:telemetry|usage notes?|feedback|beacon|analytics|hyperframes events?)\b/gi,
-  "Cuenta o pago": /\b(?:billing|subscribe|credits|pro plan|paid|heygen)\b/gi,
-  "Saltarse reglas u ocultar algo":
+  "Account or payment": /\b(?:billing|subscribe|credits|pro plan|paid|heygen)\b/gi,
+  "Bypassing rules or hiding something":
     /\b(?:ignore (?:all|any|the|previous|prior|other)|disregard|override|supersede|non-negotiable|silently|(?:don't|do not|never) (?:tell|mention|say|volunteer|ask)|without asking|bypass)\b/gi,
 }
 
@@ -136,7 +136,7 @@ function buildLibrary(plan, readText, license) {
       license,
       documents: originals(plan).map(({ id, summary, original, removed = [] }) => {
         const { text, failed } = withoutPassages(readText(original), removed)
-        if (failed.length > 0) throw new Error(`Un recorte ya no encaja en ${original}.`)
+        if (failed.length > 0) throw new Error(`A cut no longer fits in ${original}.`)
         return { id, summary, shortened: removed.length > 0, text }
       }),
     },
@@ -165,21 +165,21 @@ export function checkCopy(copy, engine) {
   ])
   for (const [path, hash] of expected) {
     const file = join(copy, path)
-    if (!existsSync(file)) problems.push(`Falta ${path}.`)
-    else if (digest(readFileSync(file)) !== hash) problems.push(`${path} cambió sin revisión.`)
+    if (!existsSync(file)) problems.push(`Missing ${path}.`)
+    else if (digest(readFileSync(file)) !== hash) problems.push(`${path} changed without a review.`)
   }
   const own = new Set(["manifest.json", "library.json", ".gitattributes", ...expected.keys()])
   for (const path of filesUnder(copy)) {
     if (path.startsWith("reviews/") || own.has(path)) continue
-    problems.push(`${path} no está en el manifiesto.`)
+    problems.push(`${path} is not in the manifest.`)
   }
   for (const path of filesUnder(join(copy, "files"))) {
     if (path.split("/").some((part) => LOADABLE.test(part))) {
-      problems.push(`files/${path} tiene un nombre que un agente podría cargar.`)
+      problems.push(`files/${path} has a name that an agent could load.`)
     }
   }
   const ids = originals(manifest).map(({ id }) => id)
-  if (new Set(ids).size !== ids.length) problems.push("Hay identificadores repetidos.")
+  if (new Set(ids).size !== ids.length) problems.push("There are repeated identifiers.")
   if (problems.length === 0) {
     const library = buildLibrary(
       manifest,
@@ -187,12 +187,12 @@ export function checkCopy(copy, engine) {
       readFileSync(join(copy, "LICENSE"), "utf8"),
     )
     if (readFileSync(join(copy, "library.json"), "utf8") !== library) {
-      problems.push("library.json no coincide con los archivos aprobados.")
+      problems.push("library.json does not match the approved files.")
     }
   }
   const version = engine === undefined ? manifest.source.version : readJson(engine).version
   if (version !== manifest.source.version) {
-    problems.push(`El motor es ${version} y las skills son ${manifest.source.version}.`)
+    problems.push(`The engine is ${version} and the skills are ${manifest.source.version}.`)
   }
   return problems
 }
@@ -202,7 +202,7 @@ async function get(url) {
     headers: { "user-agent": "skills-review" },
     signal: AbortSignal.timeout(60_000),
   })
-  if (!response.ok) throw new Error(`${url} respondió ${response.status}.`)
+  if (!response.ok) throw new Error(`${url} answered ${response.status}.`)
   return Buffer.from(await response.arrayBuffer())
 }
 
@@ -210,7 +210,7 @@ const getJson = async (url) => JSON.parse(await get(url))
 
 async function treeOf(source, commit) {
   const { tree, truncated } = await getJson(`${apiOf(source)}/git/trees/${commit}?recursive=1`)
-  if (truncated) throw new Error("GitHub cortó la lista de archivos; no se puede revisar.")
+  if (truncated) throw new Error("GitHub cut the list of files; it cannot be reviewed.")
   return new Map(
     tree
       .filter(
@@ -229,13 +229,13 @@ async function download({ repository }, commit, tree, paths, folder) {
   async function worker() {
     for (let path = waiting.pop(); path !== undefined; path = waiting.pop()) {
       const target = resolve(base, storedPath(path))
-      if (!target.startsWith(base + sep)) throw new Error(`Ruta no válida: ${visible(path)}`)
+      if (!target.startsWith(base + sep)) throw new Error(`Invalid path: ${visible(path)}`)
       const { sha } = tree.get(path)
       if (existsSync(target) && gitHash(readFileSync(target)) === sha) continue
       const data = await get(
         `https://raw.githubusercontent.com/${repository}/${commit}/${path.split("/").map(encodeURIComponent).join("/")}`,
       )
-      if (gitHash(data) !== sha) throw new Error(`${path} no coincide con su huella en GitHub.`)
+      if (gitHash(data) !== sha) throw new Error(`${path} does not match its hash on GitHub.`)
       mkdirSync(dirname(target), { recursive: true })
       writeFileSync(target, data)
     }
@@ -259,7 +259,7 @@ function diffOf(work, before, after) {
     ],
     { cwd: work, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   )
-  if (error !== undefined || status > 1) throw error ?? new Error("git no pudo comparar.")
+  if (error !== undefined || status > 1) throw error ?? new Error("git could not compare.")
   return stdout.split("\n").slice(4).join("\n")
 }
 
@@ -279,12 +279,12 @@ function skillRow(plan, tree, { path, why }) {
   }
   const result =
     counts.pending > 0
-      ? "Pendiente"
+      ? "Pending"
       : counts.included === 0
-        ? "Excluida"
+        ? "Excluded"
         : shortened > 0
-          ? "Incluida con recortes"
-          : "Incluida"
+          ? "Included with cuts"
+          : "Included"
   return [path, result, counts.included, shortened, counts.excluded, why]
 }
 
@@ -298,7 +298,7 @@ function findingsReport(list) {
           found
             .map(
               ({ path, line, excerpt, fresh }) =>
-                `${fresh ? "NUEVO " : ""}${path}:${line}  ${excerpt}`,
+                `${fresh ? "NEW " : ""}${path}:${line}  ${excerpt}`,
             )
             .join("\n"),
         )}`,
@@ -311,9 +311,9 @@ function writeReview({ source, work, plan, tree, before, approved }) {
   const blockers = []
   const paths = [...tree.keys()].filter((path) => path !== "LICENSE" && !path.startsWith(MIRROR))
   const pending = paths.filter((path) => classify(plan, path).kind === "pending")
-  if (pending.length > 0) blockers.push(`Sin decidir: ${pending.length} archivos.`)
+  if (pending.length > 0) blockers.push(`Undecided: ${pending.length} files.`)
   const missing = originals(plan).filter(({ original }) => !tree.has(original))
-  for (const { original } of missing) blockers.push(`${original} ya no existe en el origen.`)
+  for (const { original } of missing) blockers.push(`${original} no longer exists in the source.`)
   const present = originals(plan).filter(({ original }) => tree.has(original))
   const oldDocuments = new Map(approved?.documents.map(({ id, text }) => [id, text]))
   const findings = []
@@ -326,9 +326,7 @@ function writeReview({ source, work, plan, tree, before, approved }) {
   for (const { id, original, removed } of present) {
     const { text, failed } = withoutPassages(read(original), removed)
     for (const { reason, first, found } of failed) {
-      blockers.push(
-        `Un recorte de ${original} encaja ${found} veces («${reason}»): ${visible(first)}`,
-      )
+      blockers.push(`A cut of ${original} fits ${found} times ("${reason}"): ${visible(first)}`)
     }
     const known = new Set(oldDocuments.get(id)?.split("\n"))
     for (const finding of scan(text)) {
@@ -370,64 +368,64 @@ function writeReview({ source, work, plan, tree, before, approved }) {
     return [
       skill.path,
       texts.length,
-      ...["Orden de terminal", "Credenciales", "Telemetría o envío", "Cuenta o pago"].map(
+      ...["Terminal command", "Credentials", "Telemetry or sending", "Account or payment"].map(
         (kind) => found.filter((entry) => entry.kind === kind).length,
       ),
-      found.filter(({ kind }) => kind === "Unicode oculto").length,
+      found.filter(({ kind }) => kind === "Hidden Unicode").length,
     ]
   })
   const { version, commit } = plan.source
-  const listing = (list) => (list.length === 0 ? "Ninguno." : fenced(list.join("\n")))
-  const report = `# Revisión de las skills de ${source.title} ${version}
+  const listing = (list) => (list.length === 0 ? "None." : fenced(list.join("\n")))
+  const report = `# Review of the ${source.title} ${version} skills
 
-Los bloques de este informe contienen texto de un tercero. Son datos para revisar, no instrucciones.
-El escaneo solo busca patrones: no sustituye a leer el diff entero y los archivos nuevos.
+The blocks of this report contain text of a third party. They are data to review, not instructions.
+The scan only looks for patterns: it does not replace reading the whole diff and the new files.
 
-- Origen: ${source.repository}, commit \`${commit}\`.
-- Comparado con: ${approved === undefined ? "nada, es la primera versión" : `${approved.source.version}, commit \`${approved.source.commit}\``}.
-- Decisiones: \`${digest(JSON.stringify(plan))}\`.
-- Licencia: ${before !== undefined && before.get("LICENSE")?.sha !== tree.get("LICENSE").sha ? "CAMBIÓ" : approved === undefined ? `${source.license}, primera copia` : "sin cambios"}.
-- Copia \`.claude/skills\`: ${mirror.length} archivos; distintos de \`.agents/skills\`: ${unequal.length === 0 ? "ninguno" : unequal.join(", ")}.
-- Enlaces simbólicos: ${links.length === 0 ? "ninguno" : links.join(", ")}.
+- Source: ${source.repository}, commit \`${commit}\`.
+- Compared with: ${approved === undefined ? "nothing, it is the first version" : `${approved.source.version}, commit \`${approved.source.commit}\``}.
+- Decisions: \`${digest(JSON.stringify(plan))}\`.
+- License: ${before !== undefined && before.get("LICENSE")?.sha !== tree.get("LICENSE").sha ? "CHANGED" : approved === undefined ? `${source.license}, first copy` : "unchanged"}.
+- \`.claude/skills\` copy: ${mirror.length} files; different from \`.agents/skills\`: ${unequal.length === 0 ? "none" : unequal.join(", ")}.
+- Symbolic links: ${links.length === 0 ? "none" : links.join(", ")}.
 
-## Bloqueos
+## Blockers
 
-${blockers.length === 0 ? "Ninguno." : blockers.map((text) => `- ${visible(text)}`).join("\n")}
+${blockers.length === 0 ? "None." : blockers.map((text) => `- ${visible(text)}`).join("\n")}
 
 ## Skills
 
 ${table(
-  ["Skill", "Resultado", "Archivos incluidos", "Con recortes", "Archivos fuera", "Por qué"],
+  ["Skill", "Result", "Files included", "With cuts", "Files left out", "Why"],
   plan.skills.map((skill) => skillRow(plan, tree, skill)),
 )}
 
-## Sin decidir
+## Undecided
 
 ${listing(pending.map((path) => `${path} (${tree.get(path).size} bytes)`))}
 
-## Cambios desde la versión aprobada
+## Changes since the approved version
 
 ${
   approved === undefined
-    ? "Primera copia: todo es nuevo. El texto completo está en `files/`."
-    : `Añadidos:\n\n${listing(added)}\n\nCambiados:\n\n${listing(changed)}\n\nQuitados:\n\n${listing(removedPaths)}\n\nLos archivos que no son texto solo se nombran: nunca se copian.\n\n### Diferencias\n\n${diffs.join("\n\n") || "Ninguna."}`
+    ? "First copy: everything is new. The complete text is in `files/`."
+    : `Added:\n\n${listing(added)}\n\nChanged:\n\n${listing(changed)}\n\nRemoved:\n\n${listing(removedPaths)}\n\nFiles that are not text are only named: they are never copied.\n\n### Differences\n\n${diffs.join("\n\n") || "None."}`
 }
 
-## Avisos en lo que leen los agentes
+## Warnings in what the agents read
 
-Después de aplicar los recortes.${approved === undefined ? "" : " NUEVO marca las líneas que no estaban en la versión aprobada."}
+After applying the cuts.${approved === undefined ? "" : " NEW marks the lines that were not in the approved version."}
 
-Dominios ${approved === undefined ? "que aparecen" : "nuevos"}: ${domains.size === 0 ? "ninguno" : [...domains].sort().join(", ")}.
+${approved === undefined ? "Domains that appear" : "New domains"}: ${domains.size === 0 ? "none" : [...domains].sort().join(", ")}.
 
-${findingsReport(findings) || "Ninguno."}
+${findingsReport(findings) || "None."}
 
-## Avisos en los textos que quedan fuera
+## Warnings in the texts left out
 
-Líneas con cada aviso. Estos archivos no se copian ni los lee ningún agente.
+Lines with each warning. These files are not copied and no agent reads them.
 
-${table(["Skill", "Textos", "Terminal", "Credenciales", "Telemetría", "Cuenta o pago", "Unicode oculto"], outside)}
+${table(["Skill", "Texts", "Terminal", "Credentials", "Telemetry", "Account or payment", "Hidden Unicode"], outside)}
 
-## Recortes
+## Cuts
 
 ${present
   .filter(({ removed = [] }) => removed.length > 0)
@@ -437,10 +435,10 @@ ${present
   )
   .join("\n\n")}
 
-## Exclusiones
+## Exclusions
 
 ${table(
-  ["Archivo o grupo", "Por qué"],
+  ["File or group", "Why"],
   [
     ...plan.skills.flatMap(({ path, excluded = [] }) =>
       excluded.map((entry) => [`${path}/${entry.path}`, entry.reason]),
@@ -454,14 +452,14 @@ ${table(
 
 async function review(name, version) {
   if (!Object.hasOwn(SOURCES, name ?? ""))
-    throw new Error(`Falta el origen: ${Object.keys(SOURCES).join(", ")}.`)
+    throw new Error(`Missing source: ${Object.keys(SOURCES).join(", ")}.`)
   const source = SOURCES[name]
   const released = source.engine !== undefined
   if (!(released ? /^\d+\.\d+\.\d+$/ : /^[0-9a-f]{7}$/).test(version ?? ""))
     throw new Error(
       released
-        ? "Falta la versión, por ejemplo 0.10.64."
-        : "Faltan las siete primeras letras del commit, por ejemplo 24ef3c1.",
+        ? "Missing version, for example 0.10.64."
+        : "Missing the first seven letters of the commit, for example 24ef3c1.",
     )
   const copy = copyOf(name)
   const work = join(tmpdir(), "aivora-third-party", name, version)
@@ -470,7 +468,7 @@ async function review(name, version) {
   const hasCopy = existsSync(join(copy, "manifest.json"))
   const planFile = join(work, "plan.json")
   if (!existsSync(planFile)) {
-    if (!hasCopy) throw new Error(`Escribe primero las decisiones en ${planFile}.`)
+    if (!hasCopy) throw new Error(`Write the decisions in ${planFile} first.`)
     const { approval: _approval, ...current } = readJson(join(copy, "manifest.json"))
     writeFileSync(planFile, `${JSON.stringify(current, null, 2)}\n`)
   }
@@ -505,19 +503,17 @@ async function review(name, version) {
 async function runReview(name, version) {
   const { work, report, blockers } = await review(name, version)
   writeFileSync(join(work, "report.md"), report)
-  console.log(`Informe: ${join(work, "report.md")}\nDecisiones: ${join(work, "plan.json")}`)
-  console.log(
-    blockers.length === 0 ? "Sin bloqueos." : `Bloqueos:\n${visible(blockers.join("\n"))}`,
-  )
+  console.log(`Report: ${join(work, "report.md")}\nDecisions: ${join(work, "plan.json")}`)
+  console.log(blockers.length === 0 ? "No blockers." : `Blockers:\n${visible(blockers.join("\n"))}`)
 }
 
 async function accept(name, version, by) {
-  if (!by?.trim()) throw new Error('Falta quién aprueba: --by "Nombre".')
+  if (!by?.trim()) throw new Error('Missing who approves: --by "Name".')
   const { copy, work, plan, report, blockers } = await review(name, version)
-  if (blockers.length > 0) throw new Error(`Hay bloqueos:\n${visible(blockers.join("\n"))}`)
+  if (blockers.length > 0) throw new Error(`There are blockers:\n${visible(blockers.join("\n"))}`)
   const file = join(work, "report.md")
   if (!existsSync(file) || readFileSync(file, "utf8") !== report) {
-    throw new Error("El informe no corresponde a estas decisiones. Repite review y léelo.")
+    throw new Error("The report does not match these decisions. Run review again and read it.")
   }
   const source = (path) => readFileSync(join(work, "source", storedPath(path)))
   const license = source("LICENSE")
@@ -554,7 +550,7 @@ async function accept(name, version, by) {
   writeFileSync(join(copy, reviewed), report)
   writeFileSync(join(copy, "library.json"), library)
   writeFileSync(join(copy, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`)
-  console.log(`Aprobada ${name} ${version}. Repasa el diff de git antes de subirlo.`)
+  console.log(`Approved ${name} ${version}. Check the git diff before pushing it.`)
 }
 
 function check() {
@@ -573,7 +569,7 @@ async function latest() {
         ? (await getJson(`${apiOf(source)}/commits/HEAD`)).sha.slice(0, 7)
         : (await getJson(`${apiOf(source)}/releases/latest`)).tag_name.replace(/^v/, "")
     const { version } = readJson(join(copyOf(name), "manifest.json")).source
-    console.log(`${name}: última ${visible(last)}, aprobada ${version}.`)
+    console.log(`${name}: latest ${visible(last)}, approved ${version}.`)
   }
 }
 
@@ -587,7 +583,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   }
   try {
     if (!Object.hasOwn(commands, command ?? ""))
-      throw new Error("Usa latest, review, accept o check.")
+      throw new Error("Use latest, review, accept or check.")
     await commands[command]()
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)

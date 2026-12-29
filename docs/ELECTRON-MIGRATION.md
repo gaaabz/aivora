@@ -1,152 +1,152 @@
-# Migración a Electron — reset con una sola vista
+# Migration to Electron — a reset with a single view
 
-Este documento define cómo nace Aivora: **un reset, no un port**. Una sola vista —`chat`— que es una
-copia fiel de la de t3code, corriendo sobre Electron y conectada al harness descrito en
+This document defines how Aivora is born: **a reset, not a port**. A single view —`chat`— that is a
+faithful copy of t3code's, running on Electron and connected to the harness described in
 `HARNESS-CONTRACT.md`.
 
-No se importa nada de la app anterior. Esa app queda como implementación de referencia
-legible, nunca como dependencia.
+Nothing is imported from the previous app. That app stays as a readable reference
+implementation, never as a dependency.
 
-## Referencia
+## Reference
 
-| Dato | Valor |
+| Fact | Value |
 |---|---|
-| Clon local | `<t3code>` (sólo lectura) |
-| Licencia | **MIT** — se copia conservando el aviso en `LICENSE-t3code.md` y una nota en el README |
-| Superficie de chat | `apps/web/src/components/chat/` — **298 archivos, 70.918 líneas** (sin tests) |
-| Primitivos | `apps/web/src/components/ui/` — 62 archivos |
-| Tokens | `apps/web/src/index.css` — 2.735 líneas |
+| Local clone | `<t3code>` (read-only) |
+| License | **MIT** — it is copied keeping the notice in `LICENSE-t3code.md` and a note in the README |
+| Chat surface | `apps/web/src/components/chat/` — **298 files, 70,918 lines** (without tests) |
+| Primitives | `apps/web/src/components/ui/` — 62 files |
+| Tokens | `apps/web/src/index.css` — 2,735 lines |
 
-## Qué significa "copia"
+## What "copy" means
 
-La vista de chat **no son 298 archivos**: son 298 archivos más 17 roots de su app (`lib` 133 imports,
-`state` 58, `i18n` 45, `hooks` 33, y stores propios). Copiarla entera arrastra media aplicación de otro
-producto, con su multi-entorno, su i18n y su capa RPC.
+The chat view **is not 298 files**: it is 298 files plus 17 roots of their app (`lib` 133 imports,
+`state` 58, `i18n` 45, `hooks` 33, and its own stores). Copying it whole drags along half an application of
+another product, with its multi-environment, its i18n and its RPC layer.
 
-Por eso la copia se define en tres niveles, medidos.
+That is why the copy is defined in three levels, measured.
 
-**Por qué no IPC:** el chat de t3code no pasa por IPC. Su renderer hace `fetch` (80 llamadas) contra
-`apps/desktop/backend` en `127.0.0.1`, con bearer token (`DesktopLocalEnvironmentAuth`); el IPC queda para
-ventana, permisos, preview y settings. Copiar esa estructura es lo que permite copiar también su capa de
-estado en vez de reescribirla (H-021).
-| Nivel | Qué | Volumen | Regla |
+**Why not IPC:** t3code's chat does not go through IPC. Its renderer does `fetch` (80 calls) against
+`apps/desktop/backend` on `127.0.0.1`, with a bearer token (`DesktopLocalEnvironmentAuth`); IPC is left for
+window, permissions, preview and settings. Copying that structure is what makes it possible to copy its state
+layer too instead of rewriting it (H-021).
+| Level | What | Volume | Rule |
 |---|---|---|---|
-| **A — copia literal** | 45 de 166 `.tsx` del chat sin `state`/`rpc`/`i18n` + los 62 primitivos + los helpers de `lib` que sólo formatean | ~107 archivos | Se copian **byte a byte**, incluidas sus clases. No se "mejoran" |
-| **B — copia y recableado** | timeline, fila de mensaje de usuario, work log, composer y su send, picker de modelo/effort, adjuntos, **más su capa de estado (`state/`, 88 archivos) y el cliente que hace `fetch` al backend** | ~113 archivos | Se copia el markup y el cliente; se recablea el contrato de datos a **nuestro** backend, y se elimina su `i18n` y su multi-entorno |
-| **C — reescritura** | sus stores ligados a entorno (`rightPanelStore`, `uiStateStore`), router, i18n, el concepto de workspace/proyecto múltiple | — | No se copian. No tenemos ese producto |
+| **A — literal copy** | 45 of the 166 `.tsx` of the chat without `state`/`rpc`/`i18n` + the 62 primitives + the `lib` helpers that only format | ~107 files | They are copied **byte by byte**, including their classes. They are not "improved" |
+| **B — copy and rewiring** | timeline, user message row, work log, composer and its send, model/effort picker, attachments, **plus its state layer (`state/`, 88 files) and the client that does `fetch` to the backend** | ~113 files | The markup and the client are copied; the data contract is rewired to **our** backend, and its `i18n` and its multi-environment are removed |
+| **C — rewrite** | its stores tied to the environment (`rightPanelStore`, `uiStateStore`), router, i18n, the concept of multiple workspace/project | — | They are not copied. We do not have that product |
 
-**Regla de fidelidad:** en A y B se conserva la cadena de clases de t3code sin reinterpretarla, y se
-copian los tokens de `index.css` (subconjunto: color, tipo, radios, geometría) para que el resultado sea
-el mismo, no un parecido. Toda desviación se registra en `docs/DECISIONS.md`.
+**Fidelity rule:** in A and B t3code's class string is kept without reinterpreting it, and the
+`index.css` tokens are copied (subset: color, type, radii, geometry) so that the result is
+the same, not a lookalike. Every deviation is recorded in `docs/DECISIONS.md`.
 
 ## Stack
 
-Electron + Vite + React 19 + TypeScript estricto + Tailwind 4 + shadcn/base-mira sobre Base UI + `cva` +
-`cn` + `lucide-react` + `shiki`. **Sin router**: una vista no necesita enrutador. **Sin i18n en el primer
-corte**: los textos van en español inline, y se extraen cuando exista una segunda vista.
+Electron + Vite + React 19 + strict TypeScript + Tailwind 4 + shadcn/base-mira on Base UI + `cva` +
+`cn` + `lucide-react` + `shiki`. **No router**: one view does not need a router. **No i18n in the first
+cut**: the texts are inline in Spanish, and they are extracted when a second view exists.
 
-## Topología — la de t3code
+## Topology — t3code's
 
-t3code es Electron y **no** pasa el chat por IPC: el renderer habla por HTTP con un proceso backend.
-Copiamos ese modelo en lugar de inventar uno (H-021).
+t3code is Electron and does **not** pass the chat through IPC: the renderer talks over HTTP to a backend process.
+We copy that model instead of inventing one (H-021).
 
-| Proceso | Responsabilidad |
+| Process | Responsibility |
 |---|---|
-| **main** | Ventana, ciclo de vida, keychain, updater, diálogos de permiso. Supervisa el backend. |
-| **preload** | Puente explícito para lo de escritorio; lista cerrada de canales |
-| **renderer** | La vista de chat: React + la capa de estado copiada de t3code. Sin `fs`, sin procesos, sin secretos |
-| **backend** | Dueño del store SQLite, del harness (capacidades, permisos, auditoría, límites) y del cliente ACP. Escucha en `127.0.0.1` con bearer por arranque y chequeo de `Origin` |
-| **agente** (hijo, externo) | CLI del LLM hablando ACP, lanzada por el backend |
+| **main** | Window, life cycle, keychain, updater, permission dialogs. Supervises the backend. |
+| **preload** | Explicit bridge for the desktop matters; closed list of channels |
+| **renderer** | The chat view: React + the state layer copied from t3code. No `fs`, no processes, no secrets |
+| **backend** | Owner of the SQLite store, of the harness (capabilities, permissions, audit, limits) and of the ACP client. Listens on `127.0.0.1` with a bearer per launch and an `Origin` check |
+| **agent** (child, external) | The LLM's CLI speaking ACP, launched by the backend |
 
-Reglas del canal, no negociables: bind sólo a loopback, un bearer nuevo por arranque que nunca toca el
-disco en claro, `Origin` validado, y ningún endpoint que acepte una ruta fuera del scope otorgado.
+Rules of the channel, not negotiable: bind to loopback only, a new bearer per launch that never touches the
+disk in clear text, `Origin` validated, and no endpoint that accepts a path outside the granted scope.
 
-## Datos locales
+## Local data
 
-Los registros viven en `aivora.db`, una base SQLite dentro de la carpeta de datos (`node:sqlite`). Solo la
-abre el backend, en `apps/backend/src/database.ts`.
+The records live in `aivora.db`, a SQLite database inside the data folder (`node:sqlite`). Only the
+backend opens it, in `apps/backend/src/database.ts`.
 
-| Tabla | Qué guarda |
+| Table | What it stores |
 |---|---|
-| `records` | Un registro JSON por clave: clientes, lotes, tareas, publicaciones, rutinas, estado de cada chat, biblioteca y marca de cada cliente, transcripciones y ajustes de memoria. La clave es la ruta del archivo que lo guardaba antes |
-| `history` | El historial visible de los chats, con una fila por turno y por mensaje. Solo se escribe lo que cambió, así que no se recorta |
+| `records` | One JSON record per key: clients, lotes, tasks, publications, routines, the state of each chat, the library and brand of each client, transcripts and memory settings. The key is the path of the file that stored it before |
+| `history` | The visible history of the chats, with one row per turn and per message. Only what changed is written, so it is not trimmed |
 
-- **Versión:** `PRAGMA user_version`. Una base de una versión más nueva o dañada se rechaza sin tocarla y el
-  backend no arranca.
-- **Primer arranque:** los JSON anteriores se importan en una sola transacción. Si se corta, no queda nada y el
-  siguiente arranque la repite. Los originales no se cambian y después ya no se leen. Borrar un chat o un vídeo
-  sí borra su original.
-- **Copia de seguridad:** con Aivora cerrada, `aivora.db` basta. Si la app murió de golpe, hay que copiar también
-  `aivora.db-wal`.
-- **Siguen siendo archivos:** imágenes, vídeos, adjuntos, la fuente de cada diseño (`*.source.json`), claves y
-  accesos cifrados, `providers-settings.json`, cachés y marcas de lo instalado. Engram tiene su propia base.
+- **Version:** `PRAGMA user_version`. A database of a newer version or a damaged one is refused without touching it, and the
+  backend does not start.
+- **First launch:** the previous JSON files are imported in a single transaction. If it is cut, nothing is left and the
+  next launch repeats it. The originals are not changed and are no longer read afterwards. Deleting a chat or a video
+  does delete its original.
+- **Backup:** with Aivora closed, `aivora.db` is enough. If the app died suddenly, `aivora.db-wal` must be
+  copied too.
+- **Still files:** images, videos, attachments, the source of each design (`*.source.json`), encrypted keys and
+  accesses, `providers-settings.json`, caches and marks of what is installed. Engram has its own database.
 
 ## Slices
 
-Cada slice cierra con criterios observables y sus checks. Ninguno avanza sin el anterior verde.
+Each slice closes with observable criteria and its checks. None moves forward without the previous one green.
 
-### M1 · Fundación (2–3 días)
-Repo Electron+Vite+React+TS, una ventana, `contextIsolation` on y `nodeIntegration` off, **proceso backend
-con bearer + bind a loopback**, tokens de t3code copiados, Tailwind 4 configurado, `pnpm check` (lint +
-tipos + tests) corriendo.
-**Acepta:** `pnpm dev` abre la ventana; un `fetch` autenticado contra el backend devuelve `pong`; el
-mismo `fetch` sin bearer o con `Origin` ajeno devuelve 401; el renderer no tiene acceso a `require` ni a
-`fs`; el backend muere si muere main.
+### M1 · Foundation (2–3 days)
+Electron+Vite+React+TS repo, one window, `contextIsolation` on and `nodeIntegration` off, **backend process
+with bearer + bind to loopback**, t3code's tokens copied, Tailwind 4 configured, `pnpm check` (lint +
+types + tests) running.
+**Accepts:** `pnpm dev` opens the window; an authenticated `fetch` against the backend returns `pong`; the
+same `fetch` without bearer or with a foreign `Origin` returns 401; the renderer has no access to `require` or
+`fs`; the backend dies if main dies.
 
-### M2 · Primitivos (1 día)
-Copia de `components/ui` (62), `lib/utils` (`cn` + `extendTailwindMerge`), `LICENSE-t3code.md`.
-**Acepta:** una página de muestra renderiza button/input/select/dialog/tabs y `pnpm check` pasa; cero
-archivos modificados respecto del original (diff vacío salvo el aviso de licencia).
+### M2 · Primitives (1 day)
+Copy of `components/ui` (62), `lib/utils` (`cn` + `extendTailwindMerge`), `LICENSE-t3code.md`.
+**Accepts:** a sample page renders button/input/select/dialog/tabs and `pnpm check` passes; zero
+files modified with respect to the original (empty diff except for the license notice).
 
-### M3 · Chat estático (3–4 días)
-Copia del nivel A y del esqueleto del timeline, alimentado por un **fixture** de eventos ACP congelado.
-Sin agente, sin host.
-**Acepta:** el fixture se dibuja como en t3code (comparación lado a lado en pantalla completa: filas de
-usuario, work log, tool calls, mensajes del asistente, composer con picker); ningún componente importa
+### M3 · Static chat (3–4 days)
+Copy of level A and of the timeline skeleton, fed by a frozen **fixture** of ACP events.
+No agent, no host.
+**Accepts:** the fixture is drawn as in t3code (side-by-side comparison in full screen: user
+rows, work log, tool calls, assistant messages, composer with picker); no component imports
 `state`/`rpc`/`i18n`.
 
-### M4 · ACP vivo (4–6 días)
-Adaptador ACP **en el backend**, spawn del agente como hijo, stream de eventos **persistido verbatim** y
-servido por HTTP al renderer. El renderer deja de usar el fixture.
-**Acepta:** se escribe un prompt y se ve la respuesta del agente en streaming; matar el agente deja la
-sesión en estado `failed` con el motivo; cerrar y reabrir la ventana reconstruye la sesión desde el
-store; el stream se puede leer con `curl` con el bearer, sin abrir la UI.
+### M4 · Live ACP (4–6 days)
+ACP adapter **in the backend**, spawn of the agent as a child, event stream **persisted verbatim** and
+served over HTTP to the renderer. The renderer stops using the fixture.
+**Accepts:** a prompt is written and the agent's answer is seen streaming; killing the agent leaves the
+session in the `failed` state with the reason; closing and reopening the window rebuilds the session from the
+store; the stream can be read with `curl` with the bearer, without opening the UI.
 
-### M5 · Harness mínimo (4–5 días)
-En el backend: registro de capacidades con **una** skill y **una** tool, verificación de manifiesto,
-chequeo de permisos, log de auditoría append-only y kill switch. El renderer sólo muestra consentimientos
-y resultados, nunca decide un permiso.
-**Acepta:** instalar la skill exige consentimiento y queda auditado; una tool sin permiso declarado es
-rechazada con un error legible; el kill switch corta una sesión en curso; el audit registra digest y no
-argumentos.
+### M5 · Minimal harness (4–5 days)
+In the backend: capability registry with **one** skill and **one** tool, manifest verification,
+permission check, append-only audit log and kill switch. The renderer only shows consents
+and results, it never decides a permission.
+**Accepts:** installing the skill requires consent and is audited; a tool without a declared permission is
+refused with a readable error; the kill switch cuts a session in progress; the audit records a digest and not
+arguments.
 
-### M6 · Paridad y pulido (2–3 días)
-Pasada visual contra t3code en la misma pantalla, deltas registrados, estados vacío/error/carga.
-**Acepta:** lista de deltas conscientes con su razón; ninguna diferencia visual no explicada.
+### M6 · Parity and polish (2–3 days)
+Visual pass against t3code on the same screen, recorded deltas, empty/error/loading states.
+**Accepts:** list of conscious deltas with their reason; no unexplained visual difference.
 
-**Total: 15–21 días de trabajo de una persona**, dominado por M4 y M5, no por la copia.
+**Total: 15–21 days of work for one person**, dominated by M4 and M5, not by the copy.
 
-## Fuera de alcance (explícito)
+## Out of scope (explicit)
 
-Calendario, clientes, planificación, propuestas, marketplace, entregas, media/video, webview embebido,
-multi-entorno, i18n, cloud y todo lo que el harness todavía no garantiza. Cuando exista una segunda vista,
-este documento se reemplaza por el plan de esa vista.
+Calendar, clients, planning, proposals, marketplace, deliveries, media/video, embedded webview,
+multi-environment, i18n, cloud and everything the harness does not guarantee yet. When a second view exists,
+this document is replaced by the plan of that view.
 
-## Riesgos
+## Risks
 
-1. **Gravedad de las 71k líneas.** La tentación de "ya que estamos, copio también…" es el riesgo
-   principal. El nivel C existe para cortar eso: si un archivo importa `state`, `rpc` o `i18n`, no se
-   copia.
-2. **Dependencias invisibles de los primitivos.** Los 62 de `components/ui` traen `closing-positioner`,
-   `dialog-styles`, `input-group` y otros que se comportan distinto sin sus tokens. Se copia el
-   subconjunto de `index.css` en M1, antes de M2.
-3. **Licencia.** MIT permite la copia; hay que conservar el aviso y decirlo en el README. Sin eso, el
-   reset nace con una deuda legal.
-4. **El chat es la vista más difícil de t3code.** Elegirla como punto de partida maximiza la fidelidad
-   buscada y también la superficie: por eso M3 usa un fixture antes de tocar ACP.
+1. **Gravity of the 71k lines.** The temptation of "while we are at it, let us also copy…" is the main
+   risk. Level C exists to cut that off: if a file imports `state`, `rpc` or `i18n`, it is not
+   copied.
+2. **Invisible dependencies of the primitives.** The 62 of `components/ui` bring `closing-positioner`,
+   `dialog-styles`, `input-group` and others that behave differently without their tokens. The
+   `index.css` subset is copied in M1, before M2.
+3. **License.** MIT allows the copy; the notice must be kept and stated in the README. Without that, the
+   reset is born with a legal debt.
+4. **Chat is the hardest view of t3code.** Choosing it as the starting point maximizes the fidelity
+   sought and also the surface: that is why M3 uses a fixture before touching ACP.
 
-## Definición de hecho
+## Definition of done
 
-Una ventana Electron, una vista, que conversa con un agente real por ACP, dibuja lo que el agente produjo
-sin reinterpretarlo, lo persiste, lo audita y lo puede cortar — y que un desconocido no distingue de
-t3code mirando la pantalla.
+One Electron window, one view, that talks to a real agent over ACP, draws what the agent produced
+without reinterpreting it, persists it, audits it and can cut it — and that a stranger cannot tell apart from
+t3code by looking at the screen.

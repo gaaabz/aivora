@@ -1,0 +1,50 @@
+name: macOS designed images
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/actions/setup/action.yml
+      - .github/workflows/macos-designs.yml
+      - apps/backend/src/designs/**
+      - apps/backend/src/managed-install.ts
+      - apps/backend/src/videos/browser-suite.json
+      - apps/backend/src/videos/video-suite.ts
+      - apps/backend/test/design-browser.test.ts
+
+permissions: {}
+
+cache-mode: read
+
+concurrency:
+  group: macos-designs-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  design:
+    name: Install the browser and design (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["macos-26-intel"]' || '["macos-26", "macos-26-intel"]') }}
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Download, verify, open and design with the code of the app
+        env:
+          AIVORA_REAL_BROWSER: "1"
+        run: pnpm vitest run apps/backend/test/design-browser.test.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: design-${{ matrix.os }}
+          path: evidence
+          retention-days: 3

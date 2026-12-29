@@ -1,18 +1,17 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-
-import { SettingsBody } from "../src/ajustes/settings-dialog"
+import { Dialog } from "../src/components/ui/dialog"
+import { NavRail } from "../src/layout/nav-rail"
+import { ViewProvider } from "../src/layout/view-context"
+import { SettingsBody } from "../src/settings/settings-dialog"
 import {
   DEFAULT_SETTINGS_PANE,
   filterSettingsNav,
   SETTINGS_NAV,
   type SettingsPaneId,
   settingsPaneTitle,
-} from "../src/ajustes/settings-nav"
-import { Dialog } from "../src/components/ui/dialog"
-import { NavRail } from "../src/layout/nav-rail"
-import { ViewProvider } from "../src/layout/view-context"
+} from "../src/settings/settings-nav"
 
 function render(pane: SettingsPaneId, initialQuery = ""): string {
   return renderToStaticMarkup(

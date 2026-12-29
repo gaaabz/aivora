@@ -1,0 +1,68 @@
+name: Set up the project
+description: Install Node, pnpm, the dependencies of the lockfile and Electron
+
+inputs:
+  cache:
+    description: Restore the downloads that dev or main saved
+    default: "true"
+  save:
+    description: Save the downloads for the pull requests of this branch
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: 22
+    - name: Install pnpm
+      id: pnpm
+      shell: bash
+      run: |
+        npm install --global pnpm@11.20.0
+        store=$(pnpm store path)
+        echo "store=$store" >> "$GITHUB_OUTPUT"
+    - name: Restore the downloads
+      id: downloads
+      if: inputs.cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
+          ${{ steps.pnpm.outputs.store }}
+          ~/.cache/pnpm
+          ~/Library/Caches/pnpm
+          ~/AppData/Local/pnpm-cache
+          ~/.cache/electron
+          ~/Library/Caches/electron
+          ~/AppData/Local/electron/Cache
+        key: downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: ${{ inputs.save != 'true' && format('downloads-{0}-{1}-', runner.os, runner.arch) || '' }}
+    - name: Install dependencies
+      shell: bash
+      env:
+        ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      run: pnpm install --frozen-lockfile
+    - name: Install Electron
+      shell: bash
+      run: |
+        log="$RUNNER_TEMP/electron-install.log"
+        network='ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|ENOTFOUND|EAI_AGAIN|EPIPE|socket hang up|server aborted|Response code (429|5[0-9][0-9])'
+        for wait in 10 30 0; do
+          if node node_modules/electron/install.js 2>&1 | tee "$log"; then exit 0; fi
+          if [ "$wait" = 0 ] || ! grep -qE "$network" "$log"; then exit 1; fi
+          echo "::warning::The network failed while downloading Electron. Next attempt in $wait seconds."
+          sleep "$wait"
+        done
+    - name: Save the downloads
+      if: inputs.save == 'true' && steps.downloads.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
+          ${{ steps.pnpm.outputs.store }}
+          ~/.cache/pnpm
+          ~/Library/Caches/pnpm
+          ~/AppData/Local/pnpm-cache
+          ~/.cache/electron
+          ~/Library/Caches/electron
+          ~/AppData/Local/electron/Cache
+        key: downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}

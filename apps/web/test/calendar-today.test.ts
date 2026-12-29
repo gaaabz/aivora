@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { dateFromKey, dateKey, todayIn, watchToday } from "../src/calendario/today"
+import { dateFromKey, dateKey, todayIn, watchToday } from "../src/calendar/today"
 
 describe("days", () => {
   it("round-trips the edges of a month, a year and a leap day", () => {

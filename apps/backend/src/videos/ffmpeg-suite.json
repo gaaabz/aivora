@@ -1,13 +1,65 @@
 {
-  "version": "9.1",
-  "installedBytes": 233095011,
-  "license": "GPLv3",
-  "author": "FFmpeg, compilado por Gyan Doshi (gyan.dev)",
-  "sourceCode": "https://github.com/FFmpeg/FFmpeg/tree/74e4393595cf2b5857f0da925c4e0dd74ea306e5",
-  "archive": {
-    "path": "",
-    "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
-    "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
-    "bytes": 119467219
+  "ffmpegVersion": "9.1",
+  "builds": {
+    "win32-x64": {
+      "version": "9.1",
+      "installedBytes": 233095011,
+      "source": "github.com/GyanD/codexffmpeg",
+      "license": "GPLv3",
+      "author": "FFmpeg, compilado por Gyan Doshi (gyan.dev)",
+      "sourceCode": "https://github.com/FFmpeg/FFmpeg/tree/74e4393595cf2b5857f0da925c4e0dd74ea306e5",
+      "archives": [
+        {
+          "path": "",
+          "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+          "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+          "bytes": 119467219
+        }
+      ]
+    },
+    "darwin-arm64": {
+      "version": "9.1-mac-arm64",
+      "installedBytes": 133505243,
+      "source": "ffmpeg.martin-riedl.de",
+      "license": "GPLv3",
+      "author": "FFmpeg, compilado por Martin Riedl (martin-riedl.de)",
+      "sourceCode": "https://git.martin-riedl.de/ffmpeg/build-script",
+      "archives": [
+        {
+          "path": "bin",
+          "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip",
+          "sha256": "1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1",
+          "bytes": 28623086
+        },
+        {
+          "path": "bin",
+          "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffprobe.zip",
+          "sha256": "6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd",
+          "bytes": 28541295
+        }
+      ]
+    },
+    "darwin-x64": {
+      "version": "9.1-mac-x64",
+      "installedBytes": 190450361,
+      "source": "ffmpeg.martin-riedl.de",
+      "license": "GPLv3",
+      "author": "FFmpeg, compilado por Martin Riedl (martin-riedl.de)",
+      "sourceCode": "https://git.martin-riedl.de/ffmpeg/build-script",
+      "archives": [
+        {
+          "path": "bin",
+          "url": "https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffmpeg.zip",
+          "sha256": "35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e",
+          "bytes": 34064287
+        },
+        {
+          "path": "bin",
+          "url": "https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffprobe.zip",
+          "sha256": "41ca7b7cba7992e33f1da3f1bf54db8ec103a4d387b1bfac3162062e8b1074ad",
+          "bytes": 33959464
+        }
+      ]
+    }
   }
 }

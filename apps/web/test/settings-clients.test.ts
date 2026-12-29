@@ -2,8 +2,6 @@ import type { Client, ClientsBridge, ClientsOutcome } from "@aivora/contracts"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
-
-import { ClientsPane } from "../src/ajustes/panes/clients-pane"
 import { ClientForm, submitClient } from "../src/clients/client-dialog"
 import { ClientsProvider, createdClient } from "../src/clients/clients-context"
 import { FIRST_CLIENT_LABEL } from "../src/clients/clients-notice"
@@ -14,6 +12,7 @@ import {
   NO_CLIENTS_BRIDGE_MESSAGE,
   readClientsBridge,
 } from "../src/clients/clients-store"
+import { ClientsPane } from "../src/settings/panes/clients-pane"
 
 const SOL: Client = {
   id: "c-1",

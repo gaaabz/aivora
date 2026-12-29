@@ -12,7 +12,7 @@ import {
   nameForDriverChange,
   previewInstanceId,
   submitAddInstance,
-} from "../src/ajustes/panes/add-instance-dialog"
+} from "../src/settings/panes/add-instance-dialog"
 
 describe("instance id derivation in the add dialog", () => {
   it("derives <driver>_<name> in lowercase with underscores", () => {

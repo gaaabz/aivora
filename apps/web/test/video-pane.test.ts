@@ -2,10 +2,9 @@ import type { VideoStatus } from "@aivora/contracts"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-
-import { VideoPaneView } from "../src/ajustes/panes/video-pane"
 import { jobLabel } from "../src/media/video-progress"
 import { askVideo, NO_VIDEO_BRIDGE_MESSAGE, readVideoBridge } from "../src/media/video-status"
+import { VideoPaneView } from "../src/settings/panes/video-pane"
 
 const STATUS: VideoStatus = {
   supported: true,
@@ -17,16 +16,19 @@ const STATUS: VideoStatus = {
   ],
   installedBytes: 410_000_000,
   browser: {
+    supported: true,
     install: { state: "installed" },
     downloads: [{ name: "Navegador", source: "browser.test", bytes: 133_000_000 }],
     installedBytes: 304_000_000,
   },
   ffmpeg: {
+    supported: true,
     install: { state: "installed" },
     downloads: [{ name: "FFmpeg", source: "ffmpeg.test", bytes: 119_000_000 }],
     installedBytes: 233_000_000,
   },
   speech: {
+    supported: true,
     install: { state: "installed" },
     downloads: [{ name: "Motor de voz", source: "speech.test", bytes: 200_000_000 }],
     installedBytes: 201_000_000,
@@ -122,9 +124,27 @@ describe("the video settings", () => {
     expect(html).not.toContain("winget")
   })
 
+  it("offers on a Mac everything but the subtitles and explains it", () => {
+    const missing = { supported: false, install: { state: "absent" }, downloads: [] } as const
+    const absent = { install: { state: "absent" } } as const
+    const mac = draw({
+      browser: { ...STATUS.browser, ...absent },
+      ffmpeg: { ...STATUS.ffmpeg, ...absent },
+      speech: { ...STATUS.speech, ...missing },
+    })
+    expect(mac.match(/Descargar e instalar/g)).toHaveLength(3)
+    expect(mac.match(/Solo funciona en Windows de 64 bits\./g)).toHaveLength(1)
+  })
+
   it("explains an unsupported computer", () => {
-    const unsupported = draw({ supported: false })
-    expect(unsupported).toContain("Windows de 64 bits")
+    const missing = { supported: false }
+    const unsupported = draw({
+      ...missing,
+      browser: { ...STATUS.browser, ...missing },
+      ffmpeg: { ...STATUS.ffmpeg, ...missing },
+      speech: { ...STATUS.speech, ...missing },
+    })
+    expect(unsupported).toContain("Windows de 64 bits y macOS 13 o posterior")
     expect(unsupported).not.toContain("<button")
   })
 })

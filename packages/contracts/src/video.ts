@@ -32,13 +32,13 @@ export interface VideoDownload {
 }
 
 export interface InstallablePart {
+  readonly supported: boolean
   readonly install: VideoInstallState
   readonly downloads: readonly VideoDownload[]
   readonly installedBytes: number
 }
 
 export interface VideoStatus extends InstallablePart {
-  readonly supported: boolean
   readonly partial: boolean
   readonly browser: InstallablePart
   readonly ffmpeg: InstallablePart
@@ -49,6 +49,13 @@ export interface VideoStatus extends InstallablePart {
 export const SUITE_PARTS = ["video", "browser", "ffmpeg", "speech"] as const
 
 export type SuitePart = (typeof SUITE_PARTS)[number]
+
+export const PART_SYSTEMS: Readonly<Record<SuitePart, string>> = {
+  video: "Windows de 64 bits y macOS 13 o posterior",
+  browser: "Windows de 64 bits y macOS 13 o posterior",
+  ffmpeg: "Windows de 64 bits y macOS 13 o posterior",
+  speech: "Windows de 64 bits",
+}
 
 export interface InstallRequest {
   readonly part: SuitePart

@@ -1,7 +1,7 @@
 import type { Lote, Piece } from "@aivora/contracts"
 import { describe, expect, it } from "vitest"
 
-import { askableThread } from "../src/calendario/content-view"
+import { askableThread } from "../src/calendar/content-view"
 
 const LOTES: readonly Lote[] = [{ id: "lote-1", clientId: "client-1", threadId: "new-1" }]
 const PIECE: Piece = {

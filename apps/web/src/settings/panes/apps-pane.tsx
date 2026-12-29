@@ -221,9 +221,9 @@ function Tools({
   const media = (part: InstallablePart | undefined): string =>
     part === undefined
       ? (video.error ?? "Consultando…")
-      : video.status?.supported === false
-        ? "No disponible en este equipo"
-        : installText(part)
+      : part.supported
+        ? installText(part)
+        : "No disponible en este equipo"
   const tools: readonly (readonly [string, string, SettingsPaneId, string])[] = [
     [
       "Memoria",

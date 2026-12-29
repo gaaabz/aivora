@@ -1,11 +1,11 @@
 import { lacksMedia, type Piece } from "@aivora/contracts"
 import { CalendarIcon, CheckIcon, LayersIcon } from "lucide-react"
 import { type JSX, useState } from "react"
-import { ApproveDrafts } from "@/calendario/approve-drafts"
-import { approveDrafts } from "@/calendario/approve-drafts-model"
-import { calendarEvents } from "@/calendario/calendar-model"
-import { CAPTION_LIMITS } from "@/calendario/publication-detail-model"
-import { useToday } from "@/calendario/today"
+import { ApproveDrafts } from "@/calendar/approve-drafts"
+import { approveDrafts } from "@/calendar/approve-drafts-model"
+import { calendarEvents } from "@/calendar/calendar-model"
+import { CAPTION_LIMITS } from "@/calendar/publication-detail-model"
+import { useToday } from "@/calendar/today"
 import { useClients } from "@/clients/clients-context"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -320,7 +320,7 @@ export function LiveLoteCard({ lote }: { readonly lote: LiveLote }): JSX.Element
           pieces={dated}
           today={today}
           onOpen={open}
-          onOpenCalendar={() => setView("contenido")}
+          onOpenCalendar={() => setView("content")}
         />
       )}
     </div>

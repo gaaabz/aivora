@@ -1,12 +1,11 @@
 import type { SessionThreadSummary } from "@aivora/contracts"
 import { CircleAlert, CircleCheck, type LucideIcon, MessageCircleQuestion, X } from "lucide-react"
 import { type JSX, useEffect, useRef, useState } from "react"
-
-import { preferences } from "@/ajustes/preferences"
 import { Button } from "@/components/ui/button"
 import { useActiveConversation } from "@/layout/conversation-context"
 import { useActiveView } from "@/layout/view-context"
 import { cn } from "@/lib/utils"
+import { preferences } from "@/settings/preferences"
 
 import {
   channelsFor,

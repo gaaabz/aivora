@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -14,7 +14,7 @@ import {
 import { windowMay } from "../../apps/desktop/src/window-permissions.ts"
 import { RELEASES_URL } from "../../packages/contracts/src/app-update.ts"
 import { inspectPackage, ownerTerms } from "../check-package.mjs"
-import { OFFICIAL_SOURCE, publishTarget } from "../lib/release-source.mjs"
+import { LEGAL_FILES, OFFICIAL_SOURCE, publishTarget } from "../lib/release-source.mjs"
 import { releaseVersion } from "../release-version.mjs"
 
 const OWNER = "Persona Inventada"
@@ -31,6 +31,13 @@ afterEach(() => {
 function write(path, content) {
   mkdirSync(dirname(join(folder, path)), { recursive: true })
   writeFileSync(join(folder, path), content)
+}
+
+function writeLegalFiles(path) {
+  mkdirSync(join(folder, path), { recursive: true })
+  for (const file of LEGAL_FILES) {
+    copyFileSync(join(import.meta.dirname, "../..", file), join(folder, path, file))
+  }
 }
 
 describe("the installed app's own origin", () => {
@@ -102,7 +109,7 @@ describe("the address of the updates", () => {
       url: "http://127.0.0.1:47831/",
     })
     for (const other of ["", "https://example.com/", "http://127.0.0.1.example.com:1/"]) {
-      expect(() => publishTarget(other)).toThrow("solo puede ser")
+      expect(() => publishTarget(other)).toThrow("can only be")
     }
   })
 })
@@ -111,7 +118,10 @@ describe("the content check", () => {
   const ACCOUNT = new URL(RELEASES_URL).pathname.split("/")[1]
   const SOURCE = "resources/app-update.yml"
 
-  beforeEach(() => write(SOURCE, OFFICIAL_SOURCE))
+  beforeEach(() => {
+    write(SOURCE, OFFICIAL_SOURCE)
+    writeLegalFiles("licenses")
+  })
 
   const check = (runtime = join(folder, "no-electron")) =>
     inspectPackage(folder, {
@@ -177,6 +187,13 @@ describe("the content check", () => {
     }
   })
 
+  it("needs LICENSE and NOTICE exactly as they are in the repository", () => {
+    const refused = "missing or different from the one in the repository"
+    rmSync(join(folder, "licenses/LICENSE"))
+    write("licenses/NOTICE", "otro")
+    expect(check()).toEqual([`licenses/LICENSE: ${refused}`, `licenses/NOTICE: ${refused}`])
+  })
+
   it("refuses a package whose updates come from anywhere else", () => {
     const refused = `${SOURCE}: origen de las actualizaciones distinto del oficial`
     for (const other of [
@@ -231,6 +248,8 @@ describe("the content check", () => {
     rmSync(join(folder, SOURCE))
     write(`${contents}/${helper}`, `${own} otra firma`)
     write(`${contents}/Resources/LICENSES.chromium.html`, own)
+    rmSync(join(folder, "licenses"), { recursive: true })
+    writeLegalFiles(`${contents}/Resources/licenses`)
     const missing = "origen de las actualizaciones distinto del oficial"
     expect(check(electron)).toEqual([`${contents}/Resources/app-update.yml: ${missing}`])
     write(`${contents}/Resources/app-update.yml`, OFFICIAL_SOURCE)
@@ -317,13 +336,13 @@ describe("the release tag", () => {
 
   it("must have the form vX.Y.Z", () => {
     for (const tag of ["", "1.2.3", "v1.2", "v1.2.3-beta", "v01.2.3", "v1.2.3\nv1.2.4", "V1.2.3"]) {
-      expect(() => releaseVersion(tag, folder)).toThrow("tiene que ser vX.Y.Z")
+      expect(() => releaseVersion(tag, folder)).toThrow("must be vX.Y.Z")
     }
   })
 
   it("must be on main", () => {
     repository()
-    expect(() => releaseVersion("v1.2.4", folder)).toThrow("no está en main")
-    expect(() => releaseVersion("v9.9.9", folder)).toThrow("No se pudo comprobar")
+    expect(() => releaseVersion("v1.2.4", folder)).toThrow("is not on main")
+    expect(() => releaseVersion("v9.9.9", folder)).toThrow("Could not check")
   })
 })

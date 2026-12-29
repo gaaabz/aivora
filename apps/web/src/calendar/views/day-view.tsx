@@ -14,7 +14,7 @@ export function DayView({ anchor, events, selectedId, onSelect }: CalendarBodyPr
     <div
       className="flex min-w-0 flex-1 flex-col"
       data-slot-name="calendar-body"
-      data-calendar-view="dia"
+      data-calendar-view="day"
     >
       <div className="overflow-hidden rounded-xl border border-white/[0.07] bg-[#0F0F11]">
         {dayHours(dayEvents).map((hour, index) => (

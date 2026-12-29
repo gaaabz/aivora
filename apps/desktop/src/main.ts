@@ -71,6 +71,8 @@ import {
   PROVIDERS_SETTINGS_SET_CHANNEL,
   PUBLICATIONS_CHANGE_CHANNEL,
   PUBLICATIONS_LIST_CHANNEL,
+  REMOTE_CHANGE_CHANNEL,
+  REMOTE_STATUS_CHANNEL,
   SESSION_ARCHIVE_CHANNEL,
   SESSION_DELETE_CHANNEL,
   SESSION_EVENTS_CHANNEL,
@@ -111,6 +113,7 @@ import { createProviderSetupClient } from "./provider-setup.ts"
 import { createProvidersClient } from "./providers.ts"
 import { createProviderSettingsClient } from "./providers-settings.ts"
 import { createPublicationsClient } from "./publications.ts"
+import { createRemoteClient } from "./remote.ts"
 import {
   createSessionFollower,
   type SessionSubscribeOutcome,
@@ -710,6 +713,14 @@ async function start(): Promise<void> {
   ipcMain.handle(PROVIDER_SETUP_CHANGE_CHANNEL, (_event, command?: unknown) =>
     providerSetupClient.change(command),
   )
+
+  const remoteClient = createRemoteClient({
+    baseUrl,
+    token,
+    origin: () => rendererOrigin,
+  })
+  ipcMain.handle(REMOTE_STATUS_CHANNEL, () => remoteClient.status())
+  ipcMain.handle(REMOTE_CHANGE_CHANNEL, (_event, command?: unknown) => remoteClient.change(command))
 
   guardWindowPermissions(session.defaultSession, rendererOrigin)
   const keeper = createBackground({

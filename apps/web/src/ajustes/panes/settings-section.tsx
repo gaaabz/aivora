@@ -90,16 +90,19 @@ export function SettingsSelect<T extends string>({
 export function SettingsSwitch({
   label,
   checked,
+  disabled = false,
   onCheckedChange,
 }: {
   readonly label: string
   readonly checked: boolean
+  readonly disabled?: boolean
   readonly onCheckedChange: (checked: boolean) => void
 }): JSX.Element {
   return (
     <Switch
       aria-label={label}
       checked={checked}
+      disabled={disabled}
       onCheckedChange={onCheckedChange}
       className="flex-none data-[state=unchecked]:bg-[#3F3F46] dark:data-[state=unchecked]:bg-[#3F3F46]"
     />

@@ -12,6 +12,7 @@ import {
   LIBRARY_PATH,
   LIBRARY_PHOTO_PATH,
   MAIN_THREAD_ID,
+  REMOTE_PATH,
   ROUTINES_PATH,
   SESSION_ATTACHMENTS_PATH,
 } from "@aivora/contracts"
@@ -35,7 +36,9 @@ import {
 import {
   answerAuditQuery,
   answerToolCall,
+  bearerTokenOf,
   type HarnessSurface,
+  pathnameOf,
   payloadTooLargeAnswer,
   type RouteAnswer,
   readRequestBody,
@@ -96,6 +99,13 @@ import {
   MAX_PUBLICATION_REQUEST_BYTES,
   PUBLICATIONS_PATH,
 } from "./publications/routes.ts"
+import type { RemoteAccess } from "./remote/remote-access.ts"
+import { isKnownRoute } from "./remote/route-access.ts"
+import {
+  answerRemoteCommand,
+  answerRemoteStatus,
+  MAX_REMOTE_REQUEST_BYTES,
+} from "./remote/routes.ts"
 import {
   answerRoutineChange,
   answerRoutinesList,
@@ -217,6 +227,7 @@ export interface BackendServerOptions {
   readonly dictation?: Dictation
   readonly memory?: MemorySurface
   readonly providerSetup?: ProviderSetupSurface
+  readonly remote?: RemoteAccess
 }
 
 export interface BackendServer {
@@ -237,21 +248,6 @@ function tokenMatches(expected: string, provided: string): boolean {
   return timingSafeEqual(a, b)
 }
 
-function bearerTokenOf(request: IncomingMessage): string | undefined {
-  const header = request.headers.authorization
-  if (typeof header !== "string") return undefined
-  const match = /^Bearer +(\S+)$/i.exec(header)
-  return match?.[1]
-}
-
-function pathnameOf(request: IncomingMessage): string {
-  try {
-    return new URL(request.url ?? "/", "http://127.0.0.1").pathname
-  } catch {
-    return ""
-  }
-}
-
 function createHandler(options: BackendServerOptions) {
   const allowedOrigins = new Set(options.allowedOrigins)
   const harness = options.harness
@@ -269,8 +265,13 @@ function createHandler(options: BackendServerOptions) {
   const dictation = options.dictation
   const memory = options.memory
   const providerSetup = options.providerSetup
+  const remote = options.remote
 
-  return function handleRequest(request: IncomingMessage, response: ServerResponse): void {
+  return function handleRequest(
+    request: IncomingMessage,
+    response: ServerResponse,
+    viaRemote = false,
+  ): void {
     const origin = request.headers.origin
     const allowedOrigin =
       typeof origin === "string" && allowedOrigins.has(origin) ? origin : undefined
@@ -296,6 +297,7 @@ function createHandler(options: BackendServerOptions) {
 
     /** One place for the credential check every route shares; no route decides it differently. */
     const authorized = (): boolean => {
+      if (viaRemote) return true
       const provided = bearerTokenOf(request)
       return (
         allowedOrigin !== undefined &&
@@ -491,14 +493,16 @@ function createHandler(options: BackendServerOptions) {
         preflight(allow)
         return
       }
-      const provided = bearerTokenOf(request)
-      if (provided === undefined || !tokenMatches(options.token, provided)) {
-        refuseUnauthorized()
-        return
-      }
-      if (allowedOrigin === undefined) {
-        send(403, "forbidden")
-        return
+      if (!viaRemote) {
+        const provided = bearerTokenOf(request)
+        if (provided === undefined || !tokenMatches(options.token, provided)) {
+          refuseUnauthorized()
+          return
+        }
+        if (allowedOrigin === undefined) {
+          send(403, "forbidden")
+          return
+        }
       }
       const method = request.method ?? ""
       if (!methods.includes(method)) {
@@ -704,6 +708,10 @@ function createHandler(options: BackendServerOptions) {
 
     const pathname = pathnameOf(request)
     const route = (): Promise<void> => {
+      if (!isKnownRoute(pathname)) {
+        send(404, NOT_FOUND_BODY)
+        return Promise.resolve()
+      }
       if (pathname === HEALTHZ_PATH) {
         serveHealthz()
         return Promise.resolve()
@@ -835,6 +843,11 @@ function createHandler(options: BackendServerOptions) {
               : answerProviderSetupChange(providerSetup, rawBody),
         )
       }
+      if (remote !== undefined && pathname === REMOTE_PATH) {
+        return serveProviderRoute(["GET", "POST"], MAX_REMOTE_REQUEST_BYTES, (method, rawBody) =>
+          method === "GET" ? answerRemoteStatus(remote) : answerRemoteCommand(remote, rawBody),
+        )
+      }
       if (session !== undefined && pathname === SESSION_EVENTS_PATH) {
         serveSessionEvents(session)
         return Promise.resolve()
@@ -857,7 +870,9 @@ function createHandler(options: BackendServerOptions) {
 
 export async function startServer(options: BackendServerOptions): Promise<BackendServer> {
   const host = options.host ?? "127.0.0.1"
-  const server = createServer(createHandler(options))
+  const handler = createHandler(options)
+  const server = createServer((request, response) => handler(request, response))
+  options.remote?.serve(handler)
 
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject)

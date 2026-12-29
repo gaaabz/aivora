@@ -1,0 +1,29 @@
+name: Dependency cache
+
+on:
+  push:
+    branches: [dev, main]
+
+permissions: {}
+
+concurrency:
+  group: dependency-cache-${{ github.ref }}
+
+jobs:
+  save:
+    name: Save the downloads (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-26-intel]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          save: "true"

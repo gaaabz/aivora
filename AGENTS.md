@@ -107,6 +107,10 @@ Issue numbers here belong to the repository used before this one was public.
   parallel lote issues share `lote-panel.tsx`.
 - UI that T3 Code already has is replicated from its source, with its structure and measures; never approximate it by eye (#283).
 - Tests match a file name, never a fragment of a full temporary path: the random folder name can contain it (#12).
+- Workflows install through `.github/actions/setup`, which caches the downloads and retries only a network failure.
+  Only a push to `dev` or `main` writes that cache, and a release installs without it (#31).
+- Before fixing a flaky test, check that the failed run already had the latest `dev`: the fix may be there (#31).
+- No check of a PR waits for an Apple Silicon machine; that installer is checked by hand or in the release (#31).
 
 ## Reference repositories
 

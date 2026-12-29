@@ -53,7 +53,7 @@ jobs:
         shard: [1, 2, 3, 4]
         shards: [4]
         include:
-          - os: macos-26
+          - os: macos-26-intel
             shard: 1
             shards: 1
     steps:

@@ -82,3 +82,7 @@ datos van a `%APPDATA%\Electron`, separados de los de la aplicación instalada.
 
 Los avisos del código de terceros están en [`LICENSE-t3code.md`](LICENSE-t3code.md),
 [`LICENSE-hyperframes.md`](LICENSE-hyperframes.md) y en el archivo `LICENSE` de cada carpeta de `third_party`.
+
+## Licencia
+
+Aivora se publica con la licencia MIT. El texto completo está en [`LICENSE`](LICENSE).

@@ -1,0 +1,134 @@
+name: macOS speech engine
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/macos-speech-engine.yml
+      - scripts/build-whisper-mac.sh
+
+permissions: {}
+
+concurrency:
+  group: macos-speech-engine-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Compile whisper-cli and transcribe Spanish (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            arch: arm64
+          - os: macos-26-intel
+            arch: x64
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: 306c88f4d1286aec1bf96e544632897886af5501
+          path: whisper.cpp
+          persist-credentials: false
+      - name: Compile, sign, check and pack
+        run: bash scripts/build-whisper-mac.sh whisper.cpp "whisper-cli-1.9.2-mac-${{ matrix.arch }}.tar.gz"
+      - name: Transcribe a Spanish voice of macOS
+        run: |
+          mkdir "$RUNNER_TEMP/voz de prueba"
+          tar -xf whisper-cli-*.tar.gz -C "$RUNNER_TEMP/voz de prueba"
+          pins=$PWD/apps/backend/src/videos/speech-suite.json
+          cd "$RUNNER_TEMP/voz de prueba"
+          for part in model detector; do
+            curl --fail --silent --show-error --location --retry 3 --output "$part.bin" "$(jq -r ".$part.url" "$pins")"
+            echo "$(jq -r ".$part.sha256" "$pins")  $part.bin" | shasum -a 256 --check
+          done
+          voice=$(say -v '?' | grep -m1 'es_ES' | sed -E 's/ +es_ES.*//')
+          echo "Voice: $voice"
+          say -v "$voice" --file-format=WAVE --data-format=LEI16@16000 -o audio.wav \
+            "Hola. Hoy tenemos pan recién hecho en la panadería del barrio. Ven mañana y llévate dos barras por el precio de una."
+          time ./whisper-cli -m model.bin --vad -vm detector.bin -f audio.wav -l auto -t 4 -ng -otxt -of heard
+          cat heard.txt
+          grep -qi 'pan recién hecho' heard.txt
+          grep -qi 'mañana' heard.txt
+      - name: Compare the ways to compile it
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/voz de prueba"
+          for number in 1 2 3; do afconvert -f WAVE -d LEI16@16000 audio.wav "part$number.wav"; done
+          /usr/bin/python3 - <<'PY'
+          import wave
+          parts = [wave.open(f"part{n}.wav") for n in (1, 2, 3)]
+          out = wave.open("long.wav", "wb")
+          out.setparams(parts[0].getparams())
+          for part in parts:
+              out.writeframes(part.readframes(part.getnframes()))
+          out.close()
+          PY
+          for kind in cpu blas metal; do
+            (
+              cp -R "$GITHUB_WORKSPACE/whisper.cpp" "$RUNNER_TEMP/$kind"
+              cd "$GITHUB_WORKSPACE"
+              flags=""
+              [ "$kind" = blas ] && flags="-DGGML_BLAS=ON"
+              [ "$kind" = metal ] && flags="-DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON"
+              EXTRA="$flags" CHECK=no bash scripts/build-whisper-mac.sh "$RUNNER_TEMP/$kind" "$RUNNER_TEMP/$kind.tar.gz" > "$RUNNER_TEMP/$kind.log" 2>&1 || tail -30 "$RUNNER_TEMP/$kind.log"
+            )
+          done
+          sysctl -n machdep.cpu.brand_string hw.ncpu
+          for kind in cpu blas metal; do
+            mkdir "$kind"; tar -xf "$RUNNER_TEMP/$kind.tar.gz" -C "$kind"
+            echo "$kind: $(stat -f %z "$RUNNER_TEMP/$kind.tar.gz") bytes, new symbols: $(nm -u "$kind/whisper-cli" | grep -c NEWLAPACK)"
+            for gpu in -ng ""; do
+              [ "$kind" != metal ] && [ -z "$gpu" ] && continue
+              start=$(date +%s)
+              perl -e 'alarm 120; exec @ARGV' "$kind/whisper-cli" -m model.bin --vad -vm detector.bin -f long.wav -l auto -t 4 $gpu > "$kind.txt" 2> "$kind.err"
+              echo "== $kind [$gpu] exit $? in $(($(date +%s) - start)) s"
+              grep -E "total time|system_info|picking|GPU name|error|failed" "$kind.err" | head -8
+              tail -3 "$kind.txt"
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: whisper-cli-${{ matrix.arch }}
+          path: whisper-cli-*.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
+
+  older:
+    name: Open it in the oldest macOS of Actions (${{ matrix.os }})
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            arch: arm64
+          - os: macos-15-intel
+            arch: x64
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: whisper-cli-${{ matrix.arch }}
+      - run: |
+          sw_vers
+          tar -xf whisper-cli-*.tar.gz
+          ./whisper-cli --version
+          curl --fail --silent --show-error --location --retry 3 --output model.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin
+          voice=$(say -v '?' | grep -m1 'es_ES' | sed -E 's/ +es_ES.*//')
+          say -v "$voice" --file-format=WAVE --data-format=LEI16@16000 -o audio.wav "Hoy tenemos pan recién hecho en la panadería."
+          ./whisper-cli -m model.bin -f audio.wav -l auto -t 4 -ng | tee heard.txt
+          grep -qi 'pan recién hecho' heard.txt

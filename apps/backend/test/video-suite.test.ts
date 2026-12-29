@@ -83,7 +83,12 @@ const PINS: SuitePins = {
     version: "3",
     license: "MIT",
     builds: {
-      "win32-x64": { installedBytes: 3, engine: { ...ARTIFACT, ...CREDIT, path: "" } },
+      "win32-x64": {
+        version: "3",
+        installedBytes: 3,
+        source: "speech.example.test",
+        engine: { ...ARTIFACT, ...CREDIT, path: "" },
+      },
     },
     model: { ...ARTIFACT, ...CREDIT, path: "models", file: "model.bin" },
     detector: { ...ARTIFACT, ...CREDIT, path: "models", file: "detector.bin" },

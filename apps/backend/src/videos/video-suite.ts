@@ -65,10 +65,17 @@ interface CreditedArtifact extends Artifact {
   readonly sourceCode: string
 }
 
+export interface SpeechBuild {
+  readonly version: string
+  readonly installedBytes: number
+  readonly source: string
+  readonly engine: CreditedArtifact
+}
+
 export interface SpeechPins {
   readonly version: string
   readonly license: string
-  readonly builds: Builds<{ readonly installedBytes: number; readonly engine: CreditedArtifact }>
+  readonly builds: Builds<SpeechBuild>
   readonly model: CreditedArtifact
   readonly detector: CreditedArtifact
   readonly font: CreditedArtifact
@@ -168,12 +175,15 @@ function sizeOf(artifacts: readonly Artifact[]): number {
   return artifacts.reduce((sum, { bytes }) => sum + bytes, 0)
 }
 
-function speechDownloads(speech: SpeechPins, engine: CreditedArtifact): readonly VideoDownload[] {
+function speechDownloads(
+  speech: SpeechPins,
+  { source, engine }: SpeechBuild,
+): readonly VideoDownload[] {
   return [
     {
       ...engine,
       name: `Motor de voz whisper.cpp ${speech.version}`,
-      source: "github.com/ggml-org/whisper.cpp",
+      source,
       license: speech.license,
     },
     {
@@ -221,23 +231,20 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
     video: ![browserBuild, engineBuild, ffmpegBuild].includes(undefined),
     speech: ![speechBuild, ffmpegBuild].includes(undefined),
   }
-  const program = (name: string): string => (system.startsWith("win32") ? `${name}.exe` : name)
+  const windows = system.startsWith("win32")
+  const program = (name: string): string => (windows ? `${name}.exe` : name)
   const executable = program("chrome-headless-shell")
   const env = options.env ?? process.env
   const doFetch = options.fetch ?? fetch
   const extract =
     options.extract ?? extractWithTar(env, ["--strip-components=1", "--exclude=*/bin/ffplay.exe"])
-  const extractFfmpeg = system.startsWith("win32")
-    ? extract
-    : (options.extract ?? extractWithTar(env))
+  const extractFfmpeg = windows ? extract : (options.extract ?? extractWithTar(env))
   const extractSpeech =
     options.extract ??
-    extractWithTar(env, [
-      "--strip-components=1",
-      "*/whisper-cli.exe",
-      "*/whisper.dll",
-      "*/ggml*.dll",
-    ])
+    extractWithTar(
+      env,
+      windows ? ["--strip-components=1", "*/whisper-cli.exe", "*/whisper.dll", "*/ggml*.dll"] : [],
+    )
   const suites = options.dir === undefined ? undefined : join(options.dir, "suites")
   const home =
     suites === undefined ? undefined : join(suites, "video", engineBuild?.version ?? version)
@@ -249,7 +256,10 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
     suites === undefined || ffmpegBuild === undefined
       ? undefined
       : join(suites, "ffmpeg", ffmpegBuild.version)
-  const speechHome = suites === undefined ? undefined : join(suites, "speech", speech.version)
+  const speechHome =
+    suites === undefined || speechBuild === undefined
+      ? undefined
+      : join(suites, "speech", speechBuild.version)
   const letters = [...browser.fonts, ...browser.licenses]
   const enginePackages = [...packages, ...(engineBuild?.packages ?? [])]
   const engine = packages.find(({ path }) => path === "node_modules/hyperframes")?.bytes ?? 0
@@ -305,7 +315,7 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
       installedBytes: ffmpegBuild?.installedBytes ?? 0,
     },
     speech: {
-      downloads: speechBuild === undefined ? [] : speechDownloads(speech, speechBuild.engine),
+      downloads: speechBuild === undefined ? [] : speechDownloads(speech, speechBuild),
       installedBytes: speechBuild?.installedBytes ?? 0,
     },
   }
@@ -407,7 +417,7 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
         ? [
             {
               target: speechHome,
-              version: speech.version,
+              version: speechBuild.version,
               artifacts: [
                 speechBuild.engine,
                 speech.model,
@@ -449,8 +459,8 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
   }
 
   function lacksRuntime(): boolean {
-    const system = join(env.SystemRoot ?? "C:\\Windows", "System32")
-    return RUNTIME.some((file) => !existsSync(join(system, file)))
+    const folder = join(env.SystemRoot ?? "C:\\Windows", "System32")
+    return windows && RUNTIME.some((file) => !existsSync(join(folder, file)))
   }
 
   function requireSupport(part: SuitePart, what: string): void {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { windowMay } from "../src/window-permissions.ts"
+import { guardWindowPermissions, windowMay } from "../src/window-permissions.ts"
 
 const OWN = "http://127.0.0.1:5173"
 
@@ -21,6 +21,37 @@ describe("main window permissions", () => {
     for (const permission of ["clipboard-read", "geolocation", "display-capture", "usb"]) {
       expect(windowMay(OWN, permission, OWN)).toBe(false)
     }
+  })
+
+  it("asks macOS only for the microphone of its own page", async () => {
+    let asked = 0
+    const answer = (allowed: Promise<boolean>, permission: string, url: string, media: string) =>
+      new Promise<boolean>((done) => {
+        guardWindowPermissions(
+          {
+            setPermissionCheckHandler: () => undefined,
+            setPermissionRequestHandler: (handler) =>
+              handler?.({} as never, permission as never, done, {
+                requestingUrl: url,
+                mediaTypes: [media],
+              } as never),
+          },
+          OWN,
+          () => {
+            asked += 1
+            return allowed
+          },
+        )
+      })
+    const yes = Promise.resolve(true)
+    expect(await answer(yes, "media", OWN, "video")).toBe(false)
+    expect(await answer(yes, "media", "https://example.com", "audio")).toBe(false)
+    expect(await answer(yes, "notifications", OWN, "audio")).toBe(true)
+    expect(asked).toBe(0)
+    expect(await answer(yes, "media", OWN, "audio")).toBe(true)
+    expect(await answer(Promise.resolve(false), "media", OWN, "audio")).toBe(false)
+    expect(await answer(Promise.reject(new Error("x")), "media", OWN, "audio")).toBe(false)
+    expect(asked).toBe(3)
   })
 
   it("denies every other origin", () => {

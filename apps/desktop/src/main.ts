@@ -16,6 +16,7 @@ import {
   safeStorage,
   session,
   shell,
+  systemPreferences,
   Tray,
   type WebContents,
 } from "electron"
@@ -724,7 +725,11 @@ async function start(): Promise<void> {
   ipcMain.handle(REMOTE_STATUS_CHANNEL, () => remoteClient.status())
   ipcMain.handle(REMOTE_CHANGE_CHANNEL, (_event, command?: unknown) => remoteClient.change(command))
 
-  guardWindowPermissions(session.defaultSession, rendererOrigin)
+  guardWindowPermissions(
+    session.defaultSession,
+    rendererOrigin,
+    MAC ? () => systemPreferences.askForMediaAccess("microphone") : undefined,
+  )
   const keeper = createBackground({
     filePath: join(app.getPath("userData"), "background-settings.json"),
     createTray: await trayFactory(),

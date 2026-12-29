@@ -61,7 +61,9 @@ describe("dictation", () => {
 
   it("explains why the microphone does not open", () => {
     expect(microphoneError(new DOMException("", "NotFoundError"))).toContain("ningún micrófono")
-    expect(microphoneError(new DOMException("", "NotAllowedError"))).toContain("permiso")
+    const denied = new DOMException("", "NotAllowedError")
+    expect(microphoneError(denied, "Win32")).toContain("Configuración de Windows")
+    expect(microphoneError(denied, "MacIntel")).toContain("Ajustes del Sistema")
   })
 
   it("says when there is no microphone or the chosen one is gone", () => {

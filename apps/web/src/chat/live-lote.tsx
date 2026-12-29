@@ -110,15 +110,13 @@ function PieceCard({
     {
       label: approvalLabel(piece),
       perform: unfinished ? onApproveText : onApprove,
-      primary: unfinished,
     },
     {
       label: unfinished ? createVisualLabel(piece) : undefined,
       perform: onCreateVisual,
-      primary: false,
     },
-  ].flatMap(({ label, perform, primary }) =>
-    blocked || label === undefined || perform === undefined ? [] : [{ label, perform, primary }],
+  ].flatMap(({ label, perform }) =>
+    blocked || label === undefined || perform === undefined ? [] : [{ label, perform }],
   )
   const run = async (label: string, perform: PieceAction): Promise<void> => {
     setBusy(label)
@@ -191,11 +189,11 @@ function PieceCard({
       {actions.length === 0 ? null : (
         <div className="flex flex-col gap-2 px-3 pb-3">
           <div className="flex flex-wrap gap-2">
-            {actions.map(({ label, perform, primary }) => (
+            {actions.map(({ label, perform }) => (
               <Button
                 key={label}
                 type="button"
-                variant={primary ? "default" : "outline"}
+                variant="outline"
                 size="sm"
                 disabled={busy !== undefined}
                 aria-label={`${label} ${pieceName(piece)}`}

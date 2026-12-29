@@ -209,7 +209,8 @@ export function AddInstanceForm({
               onClick={() => changeDriver(candidate)}
               className={cn(
                 "h-8 rounded-lg border-white/12 bg-transparent px-3 text-[#EDEDEF] hover:bg-[#17171A] hover:text-[#EDEDEF]",
-                candidate === driver && "border-[#F2703A] bg-[#F2703A]/15",
+                candidate === driver &&
+                  "border-brand bg-brand-tint dark:border-brand dark:bg-brand-tint",
               )}
             >
               {providerInfo(candidate).name}
@@ -218,7 +219,12 @@ export function AddInstanceForm({
         </span>
       </div>
       {setup === undefined || setup.state === "installed" || onSetup === undefined ? null : (
-        <ProviderSetupCard setup={setup} ownPath={binaryPath.trim() !== ""} onChange={onSetup} />
+        <ProviderSetupCard
+          secondary
+          setup={setup}
+          ownPath={binaryPath.trim() !== ""}
+          onChange={onSetup}
+        />
       )}
       <div className="flex flex-col gap-2">
         <label htmlFor="add-instance-name" className="text-sm font-medium text-[#EDEDEF]">
@@ -389,7 +395,7 @@ export function AddInstanceForm({
           type="button"
           disabled={saving}
           onClick={() => void save()}
-          className="h-8 rounded-lg bg-[#F2703A] px-3 font-medium text-(--ink-950) hover:bg-[#F2703A]/90"
+          className="h-8 rounded-lg px-3"
         >
           Guardar
         </Button>

@@ -44,7 +44,13 @@ export function AccessOfferBar({
         >
           Ahora no
         </Button>
-        <Button type="button" size="sm" disabled={busy} onClick={() => onAnswer(true)}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={busy}
+          onClick={() => onAnswer(true)}
+        >
           {saved ? "Actualizar" : "Guardar"}
         </Button>
       </div>

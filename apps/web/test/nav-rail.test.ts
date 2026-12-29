@@ -69,6 +69,8 @@ describe("NavRail", () => {
         .filter((button) => button.props["aria-current"] === "page")
         .map((button) => button.props["aria-label"])
       expect(current).toEqual([active.label])
+      const html = renderToStaticMarkup(createElement(NavRail))
+      expect(html.match(/before:bg-brand/g)).toHaveLength(1)
     }
   })
 

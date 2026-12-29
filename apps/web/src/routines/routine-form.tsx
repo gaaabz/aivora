@@ -107,7 +107,7 @@ export function RoutineForm({
                 key={day}
                 value={String(day)}
                 aria-label={name}
-                className="data-[state=on]:bg-brand data-[state=on]:text-white"
+                className="data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
               >
                 {short}
               </ToggleGroupItem>

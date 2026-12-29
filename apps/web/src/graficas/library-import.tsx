@@ -101,7 +101,7 @@ export function PendingFiles({
           if (id !== NO_CLIENT) onPick(id)
         }}
       >
-        <Button type="button" size="sm">
+        <Button type="button" variant="secondary" size="sm">
           Elegir cliente
         </Button>
       </PickClient>

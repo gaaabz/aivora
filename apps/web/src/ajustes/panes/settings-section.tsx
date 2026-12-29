@@ -104,7 +104,7 @@ export function SettingsSwitch({
       checked={checked}
       disabled={disabled}
       onCheckedChange={onCheckedChange}
-      className="flex-none data-[state=checked]:bg-brand data-[state=unchecked]:bg-[#3F3F46] dark:data-[state=unchecked]:bg-[#3F3F46]"
+      className="flex-none data-[state=unchecked]:bg-[#3F3F46] dark:data-[state=unchecked]:bg-[#3F3F46]"
     />
   )
 }

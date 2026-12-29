@@ -33,7 +33,7 @@ function SkillRow({ skill }: { readonly skill: SkillEntry }): JSX.Element {
             href={source}
             target="_blank"
             rel="noreferrer"
-            className="self-start text-xs text-[#F2703A] underline underline-offset-2"
+            className="self-start text-xs text-brand underline underline-offset-2"
           >
             Ver el original
           </a>

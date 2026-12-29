@@ -12,6 +12,7 @@ import {
   partText,
 } from "@/media/installation"
 import { useVideoStatus } from "@/media/video-status"
+import { isRemote } from "@/remote/only-on-computer"
 
 export const AGENT_GOES_ON = "El agente sigue solo en cuanto termine."
 export const DICTATION_GOES_ON = "Al terminar, pulsa Dictar para empezar."
@@ -22,6 +23,7 @@ export interface InstallRequestViewProps {
   readonly status: VideoStatus | undefined
   readonly busy: boolean
   readonly error: string | null
+  readonly remote?: boolean
   readonly onInstall: () => void
   readonly onDismiss: () => void
 }
@@ -32,6 +34,7 @@ export function InstallRequestView({
   status,
   busy,
   error,
+  remote = false,
   onInstall,
   onDismiss,
 }: InstallRequestViewProps): JSX.Element {
@@ -59,6 +62,11 @@ export function InstallRequestView({
           {offered ? `${text.desc} ${installSize(needed)}` : after}
         </p>
       </div>
+      {offered && remote ? (
+        <p className="m-0 text-xs text-foreground">
+          Instálalo en la PC donde corre Aivora: Ajustes › Vídeo e imágenes.
+        </p>
+      ) : null}
       {offered ? (
         <ul className="m-0 flex max-h-40 list-none flex-col gap-2 overflow-y-auto p-0 text-xs">
           {needed.downloads.map((download) => (
@@ -88,7 +96,7 @@ export function InstallRequestView({
         <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onDismiss}>
           {state === "installed" ? "Cerrar" : active === undefined ? "Ahora no" : "No esperar"}
         </Button>
-        {offered ? (
+        {offered && !remote ? (
           <Button type="button" size="sm" disabled={busy} onClick={onInstall}>
             {state === "failed" ? "Reintentar" : "Instalar"}
           </Button>
@@ -119,6 +127,7 @@ export function InstallRequestCard({
       status={video.status}
       busy={busy || starting}
       error={error ?? video.error ?? null}
+      remote={isRemote()}
       onInstall={() => void install()}
       onDismiss={onDismiss}
     />

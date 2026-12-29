@@ -5,7 +5,7 @@ import isotype from "@/assets/aivora-isotype.png"
 export function Titlebar(): JSX.Element {
   return (
     <header
-      className="flex shrink-0 border-b border-border select-none [-webkit-app-region:drag]"
+      className="flex shrink-0 phone:hidden border-b border-border select-none [-webkit-app-region:drag]"
       style={{ height: "var(--layout-titlebar)" }}
       data-slot-name="titlebar"
     >

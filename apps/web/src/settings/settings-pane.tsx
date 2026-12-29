@@ -1,5 +1,6 @@
 import type { JSX } from "react"
 
+import { isRemote, OnlyOnComputer } from "@/remote/only-on-computer"
 import { RoutinesPane } from "@/routines/routines-pane"
 
 import { AppearancePane } from "./panes/appearance-pane"
@@ -16,12 +17,17 @@ import { SkillsPane } from "./panes/skills-pane"
 import { VaultPane } from "./panes/vault-pane"
 import { VideoPane } from "./panes/video-pane"
 import { VoicePane } from "./panes/voice-pane"
-import type { SettingsPaneId } from "./settings-nav"
+import { type SettingsPaneId, settingsPaneTitle } from "./settings-nav"
+
+const COMPUTER_PANES: readonly SettingsPaneId[] = ["providers", "vault", "devices", "video", "apps"]
 
 export function SettingsPane({
   pane,
   ...links
 }: { readonly pane: SettingsPaneId } & AppsPaneProps): JSX.Element {
+  if (isRemote() && COMPUTER_PANES.includes(pane)) {
+    return <OnlyOnComputer title={settingsPaneTitle(pane)} />
+  }
   switch (pane) {
     case "general":
       return <GeneralPane />

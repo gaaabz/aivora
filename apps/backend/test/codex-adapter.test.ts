@@ -15,12 +15,13 @@ import type {
   UserInputRequestItem,
 } from "@aivora/contracts"
 import { parseProviderEvent } from "@aivora/contracts"
-import { afterAll, afterEach, describe, expect, it } from "vitest"
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest"
 import type { ProviderAdapter } from "../src/providers/adapter.ts"
 import { type CodexAdapter, createCodexAdapter } from "../src/providers/codex/codex-adapter.ts"
 import { normalizeFileChange } from "../src/providers/codex/codex-diff.ts"
 import { codexUsage } from "../src/providers/codex/codex-items.ts"
 import { probeCodexAuth, probeCodexModels } from "../src/providers/codex/codex-probe.ts"
+import { JsonRpcStdioClient } from "../src/providers/codex/jsonrpc-stdio.ts"
 import { createProviderRegistry } from "../src/providers/registry.ts"
 import { createProviderSettingsStore } from "../src/providers/settings-store.ts"
 
@@ -75,6 +76,7 @@ let dirCount = 0
 const adapters: ProviderAdapter[] = []
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   for (const adapter of adapters.splice(0)) await (adapter as CodexAdapter).dispose()
 })
 
@@ -247,8 +249,8 @@ async function waitForLog(fake: Fake, predicate: (message: Message) => boolean):
   }
 }
 
-function adapterFor(fake: Fake, requestTimeoutMs = 10_000): CodexAdapter {
-  const adapter = createCodexAdapter({ env: fake.env, requestTimeoutMs })
+function adapterFor(fake: Fake): CodexAdapter {
+  const adapter = createCodexAdapter({ env: fake.env, requestTimeoutMs: 10_000 })
   adapters.push(adapter)
   return adapter
 }
@@ -1078,7 +1080,18 @@ describe("codex protocol robustness", () => {
     const fake = fakeCodex(
       baseScript({ "turn/start": [[{ silent: true }], [{ respond: { turn: { id: "turn_2" } } }]] }),
     )
-    const adapter = adapterFor(fake, 500)
+    const request = JsonRpcStdioClient.prototype.request
+    let unanswered = 0
+    vi.spyOn(JsonRpcStdioClient.prototype, "request").mockImplementation(function (
+      this: JsonRpcStdioClient,
+      method,
+      params,
+      timeoutMs,
+    ) {
+      const mute = method === "turn/start" && unanswered++ === 0
+      return request.call(this, method, params, mute ? 500 : timeoutMs)
+    })
+    const adapter = adapterFor(fake)
     const seen = collect(adapter, "m")
     await adapter.start({ threadId: "m", cwd: root, selection: selection(), text: "go" })
     await seen.until(runStatus("failed"))

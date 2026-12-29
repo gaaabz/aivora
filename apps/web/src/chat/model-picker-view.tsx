@@ -6,6 +6,7 @@ import { useRef, useState, useSyncExternalStore } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { useTouch } from "@/lib/use-media"
 import { cn } from "@/lib/utils"
 import { modelFavoritesStore } from "./model-favorites"
 import { groupControls, modelControls, triggerParts } from "./model-options"
@@ -188,14 +189,14 @@ export function ModelTrigger({
       title={label}
       aria-label={label}
       className={cn(
-        "h-8 min-w-0 flex-none gap-1.5 rounded-lg px-2 text-sm font-normal text-(--ink-200) hover:bg-surface-selected",
+        "h-8 min-w-0 flex-none gap-1.5 rounded-lg px-2 text-sm font-normal text-(--ink-200) phone:flex-initial hover:bg-surface-selected",
         open ? "bg-surface-selected" : "bg-transparent",
         className,
       )}
       {...props}
     >
       <Logo provider={selection.providerId} size={16} />
-      <span className="max-w-56 truncate font-medium text-(--ink-150)">{name}</span>
+      <span className="max-w-56 min-w-0 truncate font-medium text-(--ink-150)">{name}</span>
       {badge === undefined ? null : (
         <span
           data-slot-name="instance-badge"
@@ -208,7 +209,9 @@ export function ModelTrigger({
           {badge.label}
         </span>
       )}
-      {detail === undefined ? null : <span className="text-(--ink-250)">{detail}</span>}
+      {detail === undefined ? null : (
+        <span className="min-w-0 truncate text-(--ink-250)">{detail}</span>
+      )}
       {parts?.fast === true ? (
         <Zap strokeWidth={2} aria-hidden="true" className="size-3 text-(--ink-250)" />
       ) : null}
@@ -273,6 +276,7 @@ export function ModelPicker({
   const [permissionsOpen, setPermissionsOpen] = useState(false)
   const [announcement, setAnnouncement] = useState("")
   const [switchWarning, setSwitchWarning] = useState<ProviderSwitchWarning | null>(null)
+  const touch = useTouch()
   const content = useRef<HTMLDivElement>(null)
   const intent = useRef<OpenIntent>("default")
   const tabs = pickerTabs(providers, lock)
@@ -374,6 +378,7 @@ export function ModelPicker({
           intent.current = "default"
           if (mode === "effort") focusEffort(content.current)
           else if (mode === "permissions") setPermissionsOpen(true)
+          else if (touch) content.current?.focus()
           else focusSearch(content.current)
         }}
         onKeyDown={(event) => navigateWithArrows(event, content.current, pickHighlighted)}

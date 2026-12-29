@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from "react"
-import { createContext, useContext, useMemo, useState } from "react"
+import { createContext, useCallback, useContext, useMemo, useState } from "react"
 
 import { DEFAULT_VIEW, type View } from "./views"
 
@@ -19,8 +19,9 @@ export function ViewProvider({
   initialView = DEFAULT_VIEW,
   children,
 }: ViewProviderProps): JSX.Element {
-  const [view, setView] = useState<View>(initialView)
-  const value = useMemo<ActiveView>(() => ({ view, setView }), [view])
+  const [active, setActive] = useState<{ readonly view: View }>({ view: initialView })
+  const setView = useCallback((view: View) => setActive({ view }), [])
+  const value = useMemo<ActiveView>(() => ({ view: active.view, setView }), [active, setView])
   return <ViewContext.Provider value={value}>{children}</ViewContext.Provider>
 }
 

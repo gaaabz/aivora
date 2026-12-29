@@ -2,21 +2,13 @@ name: macOS videos
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/actions/setup/action.yml
-      - .github/workflows/macos-videos.yml
-      - apps/backend/src/library/media-converter.ts
-      - apps/backend/src/managed-install.ts
-      - apps/backend/src/videos/**
-      - apps/backend/test/video-mac.test.ts
 
 permissions: {}
 
 cache-mode: read
 
 concurrency:
-  group: macos-videos-${{ github.event.pull_request.number || github.ref }}
+  group: macos-videos-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -29,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["macos-26-intel"]' || '["macos-26", "macos-26-intel"]') }}
+        os: [macos-26, macos-26-intel]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:

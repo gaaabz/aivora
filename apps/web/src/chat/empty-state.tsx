@@ -41,7 +41,7 @@ export function EmptyStateView({
 }: EmptyStateViewProps): JSX.Element {
   return (
     <div
-      className="mx-auto flex w-full max-w-(--layout-chat) flex-1 flex-col items-center justify-center gap-6 px-6 pt-10 pb-[120px]"
+      className="mx-auto flex w-full max-w-[calc(var(--layout-chat)+var(--chat-inset-end,0px))] flex-1 flex-col items-center justify-center gap-6 pr-[calc(24px+var(--chat-inset-end,0px))] pl-6 pt-10 pb-[120px] phone:min-h-0 phone:justify-center-safe phone:overflow-y-auto phone:px-3 phone:py-6"
       data-slot-name="empty-state"
     >
       <h1 className="flex max-w-full flex-wrap items-center justify-center gap-x-3 text-center text-xl font-medium tracking-[-0.02em]">

@@ -112,10 +112,10 @@ function StarButton({
       title={label}
       {...starEventHandlers(onToggle)}
       className={cn(
-        "flex size-8 flex-none items-center justify-center rounded-[5px] outline-none hover:bg-surface-selected focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring",
+        "touch-target flex size-8 flex-none items-center justify-center rounded-[5px] outline-none hover:bg-surface-selected focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring",
         visible
           ? "opacity-100"
-          : "opacity-0 group-hover/row:opacity-100 group-data-[selected=true]/row:opacity-100",
+          : "opacity-0 group-hover/row:opacity-100 group-data-[selected=true]/row:opacity-100 touch:opacity-100",
         favorite ? "text-warning" : "text-(--ink-250)",
       )}
     >
@@ -208,7 +208,7 @@ export function ModelPickerList({
             />
           )}
           {disabled || index >= SHORTCUT_COUNT ? null : (
-            <ModelSelectorShortcut className="ml-0 inline-flex h-5 min-w-5 flex-none items-center justify-center rounded-xs bg-surface-hover px-1 text-xs font-medium tracking-normal text-(--ink-200)">
+            <ModelSelectorShortcut className="ml-0 inline-flex touch:hidden h-5 min-w-5 flex-none items-center justify-center rounded-xs bg-surface-hover px-1 text-xs font-medium tracking-normal text-(--ink-200)">
               {`${shortcutPrefix}${String(index + 1)}`}
             </ModelSelectorShortcut>
           )}

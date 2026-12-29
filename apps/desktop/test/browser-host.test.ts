@@ -561,6 +561,45 @@ describe("the embedded browser host", () => {
     expect(clients.partitionA, context()).not.toBe(clients.partitionB)
     expect(clients.events, context()).not.toContain("secret-in-")
 
+    interface Navigated {
+      readonly ok: boolean
+      readonly url?: string
+      readonly refusal?: { readonly message: string }
+    }
+    const navigation = report.navigation as {
+      first: Navigated
+      loadingBefore: boolean
+      order: string[]
+      second: Navigated
+      together: Navigated[]
+      urlAfterTogether: string
+      broken: Navigated
+      closed: Navigated[]
+      isOpenAfterClose: boolean
+    }
+    expect(navigation.first.ok, context()).toBe(true)
+    expect(navigation.loadingBefore, context()).toBe(true)
+    expect(navigation.order, context()).toEqual(["stop", "start"])
+    expect(navigation.second.ok, context()).toBe(true)
+    expect(
+      navigation.together.map(({ ok }) => ok),
+      context(),
+    ).toEqual([false, false, true])
+    for (const replaced of navigation.together.slice(0, 2)) {
+      expect(replaced.refusal?.message, context()).toContain("ERR_ABORTED")
+    }
+    expect(navigation.urlAfterTogether, context()).toBe(navigation.together[2]?.url)
+    expect(navigation.urlAfterTogether, context()).toMatch(/\/newest$/)
+    expect(navigation.broken.ok, context()).toBe(false)
+    expect(navigation.broken.refusal?.message, context()).toMatch(
+      /ERR_(EMPTY_RESPONSE|CONNECTION_RESET)/,
+    )
+    expect(
+      navigation.closed.map(({ ok }) => ok),
+      context(),
+    ).toEqual([false, false])
+    expect(navigation.isOpenAfterClose, context()).toBe(false)
+
     // (8b) S5 a: the window-chrome surface, driven through the real host. The properties that need
     //      a real window are the ones asserted here — one child view however many times it is asked,
     //      a status that reads the live view, and a refusal that never reached the foreign server.

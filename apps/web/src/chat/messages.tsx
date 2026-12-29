@@ -48,7 +48,9 @@ import { WorkSteps } from "./work-steps"
 import { WorkingRow } from "./working-row"
 
 const CONTENT_COLUMN =
-  "mx-auto max-w-[calc(var(--layout-chat)-2*var(--app-scrollbar-width))] px-[calc(24px-var(--app-scrollbar-width))] pt-8 pb-6"
+  "mx-auto max-w-[calc(var(--layout-chat)+var(--chat-inset-end,0px)-2*var(--app-scrollbar-width))] pr-[calc(24px+var(--chat-inset-end,0px)-var(--app-scrollbar-width))] pl-[calc(24px-var(--app-scrollbar-width))] pt-8 pb-6 phone:px-3"
+
+const SCROLL_BUTTON = "left-[calc((100%-var(--chat-inset-end,0px))/2)]"
 
 const INSTANT_SPRING = { damping: 0, stiffness: 1000, mass: 1 }
 
@@ -114,7 +116,7 @@ export function MessageListView({ messages }: MessageListViewProps): JSX.Element
           <Entry key={message.id} message={message} />
         ))}
       </ConversationContent>
-      <ConversationScrollButton />
+      <ConversationScrollButton className={SCROLL_BUTTON} />
     </Conversation>
   )
 }
@@ -201,7 +203,7 @@ export function LiveMessagesView({
         {since === null ? null : <WorkingRow since={since} />}
       </ConversationContent>
       <KeepBottom lastUserId={rows.findLast(({ kind }) => kind === "provider-user")?.id} />
-      <ConversationScrollButton />
+      <ConversationScrollButton className={SCROLL_BUTTON} />
     </Conversation>
   )
 }

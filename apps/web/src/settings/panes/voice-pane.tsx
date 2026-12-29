@@ -10,6 +10,7 @@ import {
 } from "@/chat/dictation/microphone"
 import { Button } from "@/components/ui/button"
 import { useVideoStatus } from "@/media/video-status"
+import { isRemote } from "@/remote/only-on-computer"
 
 import type { SettingsPaneId } from "../settings-nav"
 import { installText } from "./apps-pane"
@@ -85,7 +86,10 @@ export function VoicePane({
     <SettingsSection title="Dictado">
       <span className="text-(--ink-250)">
         Pulsa el micrófono del chat y habla, hasta dos minutos. El texto queda en el mensaje para
-        que lo revises: nunca se envía solo. El audio no sale de este equipo y se borra al terminar.
+        que lo revises: nunca se envía solo.{" "}
+        {isRemote()
+          ? "El audio va a la PC donde corre Aivora y se borra al terminar."
+          : "El audio no sale de este equipo y se borra al terminar."}
       </span>
       <SettingsCard>
         <MicrophoneRow

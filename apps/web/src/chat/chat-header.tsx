@@ -1,4 +1,4 @@
-import { Globe, PanelRight, Plus } from "lucide-react"
+import { Globe, IdCard, PanelRight, Plus } from "lucide-react"
 import type { JSX } from "react"
 
 import { Badge } from "@/components/ui/badge"
@@ -7,10 +7,18 @@ import { Toggle } from "@/components/ui/toggle"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useBrowser } from "@/layout/browser-context"
 import { useActiveConversation } from "@/layout/conversation-context"
+import { SidebarTrigger } from "@/layout/sidebar-sheet"
+import { isRemote } from "@/remote/only-on-computer"
 
 import { useLiveChat } from "./live-chat"
 import { useLote } from "./lote-context"
 import { useStartChat } from "./new-chat-context"
+
+export interface ClientCardToggle {
+  readonly open: boolean
+  readonly fits: boolean
+  readonly onToggle: () => void
+}
 
 export interface ChatHeaderViewProps {
   readonly title: string | null
@@ -18,13 +26,14 @@ export interface ChatHeaderViewProps {
   readonly browserOpen: boolean
   readonly browserMessage?: string
   readonly panelOpen: boolean
+  readonly clientCard?: ClientCardToggle
   readonly onNewConversation: () => void
-  readonly onToggleBrowser: () => void
+  readonly onToggleBrowser: (() => void) | null
   readonly onTogglePanel: () => void
 }
 
 const TOGGLE_CLASS =
-  "size-8 min-w-0 shrink-0 rounded-[7px] p-0 text-(--ink-250) hover:bg-surface-hover hover:text-(--ink-250) data-[state=on]:bg-surface-selected data-[state=on]:text-foreground data-[state=on]:hover:bg-surface-hover"
+  "touch-target size-8 min-w-0 shrink-0 rounded-[7px] p-0 text-(--ink-250) hover:bg-surface-hover hover:text-(--ink-250) data-[state=on]:bg-surface-selected data-[state=on]:text-foreground data-[state=on]:hover:bg-surface-hover"
 
 function Hint({
   label,
@@ -49,6 +58,7 @@ export function ChatHeaderView({
   browserOpen,
   browserMessage,
   panelOpen,
+  clientCard,
   onNewConversation,
   onToggleBrowser,
   onTogglePanel,
@@ -56,10 +66,11 @@ export function ChatHeaderView({
   return (
     <TooltipProvider>
       <header
-        className="flex shrink-0 items-center gap-3 overflow-hidden border-b border-line-subtle pr-4 pl-6"
+        className="flex shrink-0 items-center gap-3 overflow-hidden border-b border-line-subtle pr-4 pl-6 phone:gap-2 phone:px-2"
         style={{ height: "var(--layout-header)" }}
         data-slot-name="chat-header"
       >
+        <SidebarTrigger />
         {title === null ? null : (
           <span
             className="min-w-0 truncate text-sm font-medium whitespace-nowrap"
@@ -95,16 +106,37 @@ export function ChatHeaderView({
             <Plus strokeWidth={2} aria-hidden="true" className="size-4" />
           </Button>
         </Hint>
-        <Hint label={browserMessage ?? "Navegador"}>
-          <Toggle
-            aria-label="Navegador"
-            className={TOGGLE_CLASS}
-            pressed={browserOpen}
-            onPressedChange={onToggleBrowser}
+        {clientCard === undefined ? null : (
+          <Hint
+            label={
+              clientCard.fits ? "Datos del cliente" : "No hay espacio para los datos del cliente"
+            }
           >
-            <Globe strokeWidth={1.8} aria-hidden="true" className="size-4" />
-          </Toggle>
-        </Hint>
+            <Toggle
+              aria-label="Datos del cliente"
+              aria-disabled={!clientCard.fits}
+              className={`${TOGGLE_CLASS} aria-disabled:opacity-50`}
+              pressed={clientCard.open && clientCard.fits}
+              onPressedChange={() => {
+                if (clientCard.fits) clientCard.onToggle()
+              }}
+            >
+              <IdCard strokeWidth={1.8} aria-hidden="true" className="size-4" />
+            </Toggle>
+          </Hint>
+        )}
+        {onToggleBrowser === null ? null : (
+          <Hint label={browserMessage ?? "Navegador"}>
+            <Toggle
+              aria-label="Navegador"
+              className={TOGGLE_CLASS}
+              pressed={browserOpen}
+              onPressedChange={onToggleBrowser}
+            >
+              <Globe strokeWidth={1.8} aria-hidden="true" className="size-4" />
+            </Toggle>
+          </Hint>
+        )}
         <Hint label="Barra lateral">
           <Toggle
             aria-label="Barra lateral"
@@ -120,7 +152,7 @@ export function ChatHeaderView({
   )
 }
 
-export function ChatHeader(): JSX.Element {
+export function ChatHeader({ clientCard }: Pick<ChatHeaderViewProps, "clientCard">): JSX.Element {
   const { activeConversationId } = useActiveConversation()
   const { threads } = useLiveChat()
   const thread = threads?.find((candidate) => candidate.id === activeConversationId)
@@ -135,8 +167,9 @@ export function ChatHeader(): JSX.Element {
       browserOpen={browser.state.open}
       {...(browser.state.message === null ? {} : { browserMessage: browser.state.message })}
       panelOpen={lote.state.open}
+      {...(clientCard === undefined ? {} : { clientCard })}
       onNewConversation={startChat}
-      onToggleBrowser={browser.toggle}
+      onToggleBrowser={isRemote() ? null : browser.toggle}
       onTogglePanel={lote.toggle}
     />
   )

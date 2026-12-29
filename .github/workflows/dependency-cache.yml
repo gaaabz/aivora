@@ -3,6 +3,9 @@ name: Dependency cache
 on:
   push:
     branches: [dev, main]
+    paths:
+      [pnpm-lock.yaml, .github/actions/setup/action.yml, .github/workflows/dependency-cache.yml]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -19,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-26-intel]
+        os: [ubuntu-24.04, windows-2025]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:

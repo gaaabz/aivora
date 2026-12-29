@@ -52,7 +52,7 @@ export function ProviderBannerView({
         type="button"
         disabled={refreshing}
         onClick={onRefresh}
-        className="flex shrink-0 items-center gap-2 rounded-lg px-2 py-1 text-xs text-(--ink-200) hover:bg-surface-hover disabled:opacity-60"
+        className="touch-target flex shrink-0 items-center gap-2 rounded-lg px-2 py-1 text-xs text-(--ink-200) hover:bg-surface-hover disabled:opacity-60"
       >
         <RefreshCw aria-hidden="true" className={cn("size-3", refreshing ? "animate-spin" : "")} />
         {refreshing ? "Actualizando…" : "Actualizar"}
@@ -61,7 +61,7 @@ export function ProviderBannerView({
         type="button"
         aria-label={banner.dismissLabel}
         onClick={onDismiss}
-        className="flex size-6 shrink-0 items-center justify-center rounded-md text-(--ink-250) hover:bg-surface-hover"
+        className="touch-target flex size-6 shrink-0 items-center justify-center rounded-md text-(--ink-250) hover:bg-surface-hover"
       >
         <X aria-hidden="true" className="size-4" />
       </button>

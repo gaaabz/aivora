@@ -4,37 +4,13 @@ on:
   release:
     types: [published]
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/actions/setup/action.yml
-      - .github/workflows/macos-installer.yml
-      - apps/desktop/src/app-updates.ts
-      - apps/desktop/src/backend.ts
-      - apps/desktop/src/background.ts
-      - apps/desktop/src/installed-app.ts
-      - apps/desktop/src/mac-menu.ts
-      - apps/desktop/src/main.ts
-      - apps/web/src/assets/aivora-isotype.png
-      - package.json
-      - packages/contracts/src/app-update.ts
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - scripts/check-package.mjs
-      - scripts/lib/installed-app.mjs
-      - scripts/lib/license-notices.mjs
-      - scripts/lib/release-source.mjs
-      - scripts/lib/stack.mjs
-      - scripts/package.mjs
-      - scripts/release-version.mjs
-      - scripts/smoke-mac.mjs
 
 permissions: {}
 
 cache-mode: read
 
 concurrency:
-  group: macos-installer-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: macos-installer-${{ github.ref }}
 
 jobs:
   build:
@@ -46,10 +22,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: >-
-          ${{ fromJSON(github.event_name == 'pull_request'
-          && '[{"os":"macos-26-intel","arch":"x64","folder":"mac"}]'
-          || '[{"os":"macos-26","arch":"arm64","folder":"mac-arm64"},{"os":"macos-26-intel","arch":"x64","folder":"mac"}]') }}
+        include:
+          - os: macos-26
+            arch: arm64
+            folder: mac-arm64
+          - os: macos-26-intel
+            arch: x64
+            folder: mac
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:

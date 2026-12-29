@@ -1,6 +1,6 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { AppLayout } from "../src/layout/app-layout"
 import { ViewProvider } from "../src/layout/view-context"
@@ -61,5 +61,33 @@ describe("AppLayout", () => {
 
   it("lists the four views in rail order with chat first", () => {
     expect(VIEWS.map((view) => view.id)).toEqual(["chat", "content", "library", "tasks"])
+  })
+
+  describe("on a phone", () => {
+    const screen = (matches: boolean) => {
+      vi.stubGlobal("aivora", { mediaUrl: async () => "" })
+      vi.stubGlobal("matchMedia", () => ({ matches }))
+    }
+    afterEach(() => vi.unstubAllGlobals())
+
+    it("keeps the chats and the sections behind a button in every view", () => {
+      screen(true)
+      for (const { id, label } of VIEWS) {
+        const html = render(id)
+        expect(html).toContain('aria-label="Abrir chats y secciones"')
+        expect(html).not.toContain('data-slot-name="rail"')
+        expect(html).not.toContain('data-slot-name="sidebar"')
+        if (id !== "chat") expect(html).toContain(`${label}</h1>`)
+      }
+    })
+
+    it("does not change a wide browser or a narrow window of the computer", () => {
+      screen(false)
+      expect(render()).toContain('data-slot-name="sidebar"')
+      vi.unstubAllGlobals()
+      vi.stubGlobal("matchMedia", () => ({ matches: true }))
+      expect(render()).toContain('data-slot-name="sidebar"')
+      expect(render()).not.toContain("Abrir chats y secciones")
+    })
   })
 })

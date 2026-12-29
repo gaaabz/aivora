@@ -1,21 +1,11 @@
 import { type ClientRequest, request as httpRequest, type IncomingMessage } from "node:http"
-import type {
-  AcpNotification,
-  ContextUsage,
-  ProviderEvent,
-  ProviderFailure,
-  ProviderId,
-  ProviderRun,
-  ProviderStatus,
-  RequestResolution,
-  RunStatus,
-  SessionEndReason,
-  SessionOutcome,
-  SessionThreadSummary,
-  TurnItem,
-  UsageLimitWindow,
-} from "@aivora/contracts"
-import { isSessionThreadId } from "@aivora/contracts"
+import {
+  createFrameReader,
+  SESSION_EVENTS_PATH,
+  type SessionFollowFrame,
+  type SessionFollowRefusal,
+  type SessionFollowRefusalCode,
+} from "./session-frames.ts"
 
 /**
  * M4: the one connection that follows a session, held by main — and it pushes.
@@ -38,65 +28,14 @@ import { isSessionThreadId } from "@aivora/contracts"
  * contracts package, this module's local copies are what goes away.
  */
 
-/** The backend route this follows; the same path `apps/backend/src/session-stream.ts` serves. */
-export const SESSION_EVENTS_PATH = "/session/events"
-
-/** The terminal frame: how the session ended, in `session.end`'s own vocabulary. */
-export interface SessionFollowEnd {
-  readonly sessionId: string
-  readonly outcome: SessionOutcome
-  readonly reason: SessionEndReason
-  readonly detail: string
-}
-
-/** Why a follow could not happen. Every code is a fact about this launch, not a guess. */
-export type SessionFollowRefusalCode =
-  | "no_session_running"
-  | "backend_unreachable"
-  | "stream_failed"
-
-export interface SessionFollowRefusal {
-  readonly code: SessionFollowRefusalCode
-  readonly message: string
-}
-
-export interface ProviderSnapshotState {
-  readonly items: readonly TurnItem[]
-  readonly runs: Readonly<
-    Record<
-      string,
-      {
-        readonly id: string
-        readonly status: RunStatus
-        readonly startedAt: null
-        readonly endedAt: null
-        readonly providerId?: ProviderId
-        readonly instanceId?: string
-        readonly failure?: ProviderFailure
-      }
-    >
-  >
-  readonly runOrder: readonly string[]
-  readonly lastSeq: number
-  readonly requests: Readonly<Record<string, RequestResolution>>
-  readonly usage: ContextUsage | null
-  readonly limits: readonly UsageLimitWindow[]
-  readonly provider: ProviderStatus | null
-}
-
-/**
- * One frame the subscription delivers.
- *
- * `sequence` is the delivery order, counting from 1: it is what "in order, no duplicate, no gap"
- * means for a consumer, so the window can prove it instead of trusting the network.
- */
-export type SessionFollowFrame =
-  | { readonly type: "event"; readonly sequence: number; readonly event: AcpNotification }
-  | { readonly type: "provider-event"; readonly event: ProviderEvent }
-  | { readonly type: "provider-snapshot"; readonly state: ProviderSnapshotState }
-  | { readonly type: "threads"; readonly threads: readonly SessionThreadSummary[] }
-  | { readonly type: "end"; readonly end: SessionFollowEnd }
-  | { readonly type: "refusal"; readonly refusal: SessionFollowRefusal }
+export type {
+  ProviderSnapshotState,
+  SessionFollowEnd,
+  SessionFollowFrame,
+  SessionFollowRefusal,
+  SessionFollowRefusalCode,
+} from "./session-frames.ts"
+export { SESSION_EVENTS_PATH } from "./session-frames.ts"
 
 /**
  * What a subscriber is told when it subscribes: the stream is open — frames may already be on their
@@ -149,125 +88,6 @@ export interface SessionFollower {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-/** One server-sent event frame, as the wire carries it. */
-interface Frame {
-  readonly event?: string
-  readonly data: string
-}
-
-/** Splits what arrived into whole frames; the trailing partial block stays buffered. */
-function parseFrames(text: string): { readonly frames: readonly Frame[]; readonly rest: string } {
-  const blocks = text.split("\n\n")
-  const rest = blocks.pop() ?? ""
-  const frames: Frame[] = []
-  for (const block of blocks) {
-    let event: string | undefined
-    let data = ""
-    for (const line of block.split("\n")) {
-      if (line.length === 0 || line.startsWith(":")) continue
-      const separator = line.indexOf(":")
-      if (separator === -1) continue
-      const field = line.slice(0, separator)
-      const value = line.slice(separator + 1).replace(/^ /, "")
-      if (field === "event") event = value
-      else if (field === "data") data = data.length === 0 ? value : `${data}\n${value}`
-    }
-    frames.push(event === undefined ? { data } : { event, data })
-  }
-  return { frames, rest }
-}
-
-/** A frame's payload, or `undefined` when it is not the object this app expected. */
-function payloadOf(data: string): Record<string, unknown> | undefined {
-  try {
-    const parsed: unknown = JSON.parse(data)
-    return isRecord(parsed) ? parsed : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function eventOf(data: string): AcpNotification | undefined {
-  const payload = payloadOf(data)
-  return typeof payload?.method === "string" ? (payload as unknown as AcpNotification) : undefined
-}
-
-function providerEventOf(data: string): ProviderEvent | undefined {
-  const payload = payloadOf(data)
-  return typeof payload?.type === "string" && typeof payload.seq === "number"
-    ? (payload as unknown as ProviderEvent)
-    : undefined
-}
-
-function snapshotOf(data: string): ProviderSnapshotState | undefined {
-  const payload = payloadOf(data)
-  if (payload === undefined) return undefined
-  const { seq, runs, items } = payload
-  if (typeof seq !== "number" || !Array.isArray(runs) || !Array.isArray(items)) return undefined
-  const known = runs as readonly ProviderRun[]
-  return {
-    items: items as readonly TurnItem[],
-    runs: Object.fromEntries(
-      known.map((run) => [
-        run.id,
-        {
-          id: run.id,
-          status: run.status,
-          startedAt: null,
-          endedAt: null,
-          ...(typeof run.providerId === "string" ? { providerId: run.providerId } : {}),
-          ...(typeof run.instanceId === "string" ? { instanceId: run.instanceId } : {}),
-          ...(run.failure === undefined ? {} : { failure: run.failure }),
-        },
-      ]),
-    ),
-    runOrder: known.map((run) => run.id),
-    lastSeq: seq,
-    requests: {},
-    usage: null,
-    limits: [],
-    provider: null,
-  }
-}
-
-function threadsOf(data: string): readonly SessionThreadSummary[] | undefined {
-  try {
-    const parsed: unknown = JSON.parse(data)
-    if (!Array.isArray(parsed)) return undefined
-    return parsed.every(
-      (thread) =>
-        isRecord(thread) &&
-        isSessionThreadId(thread.id) &&
-        typeof thread.title === "string" &&
-        typeof thread.status === "string",
-    )
-      ? (parsed as readonly SessionThreadSummary[])
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function endOf(data: string): SessionFollowEnd | undefined {
-  const payload = payloadOf(data)
-  if (payload === undefined) return undefined
-  const { sessionId, outcome, reason, detail } = payload
-  if (typeof sessionId !== "string") return undefined
-  if (typeof outcome !== "string") return undefined
-  if (typeof reason !== "string") return undefined
-  if (typeof detail !== "string") return undefined
-  return {
-    sessionId,
-    outcome: outcome as SessionOutcome,
-    reason: reason as SessionEndReason,
-    detail,
-  }
 }
 
 export function createSessionFollower(options: SessionFollowerOptions): SessionFollower {
@@ -376,66 +196,16 @@ export function createSessionFollower(options: SessionFollowerOptions): SessionF
           // it parses. Nothing waits for the stream to end — a live session does not.
           answer({ ok: true })
 
-          let sequence = 0
-          let end: SessionFollowEnd | undefined
-          let rest = ""
-          let failure: string | undefined
+          const reader = createFrameReader(deliver)
 
           streamed.setEncoding("utf8")
           streamed.on("data", (chunk: string) => {
-            const parsed = parseFrames(rest + chunk)
-            rest = parsed.rest
-            for (const frame of parsed.frames) {
-              if (frame.event === "session.event") {
-                const event = eventOf(frame.data)
-                if (event === undefined) {
-                  failure ??= "the session stream carried a frame this app cannot read"
-                  continue
-                }
-                sequence += 1
-                deliver({ type: "event", sequence, event })
-                continue
-              }
-              if (frame.event === "provider.event") {
-                const event = providerEventOf(frame.data)
-                if (event === undefined) {
-                  failure ??= "the session stream carried a frame this app cannot read"
-                  continue
-                }
-                deliver({ type: "provider-event", event })
-                continue
-              }
-              if (frame.event === "provider.snapshot") {
-                const state = snapshotOf(frame.data)
-                if (state === undefined) {
-                  failure ??= "the session stream carried a snapshot this app cannot read"
-                  continue
-                }
-                deliver({ type: "provider-snapshot", state })
-                continue
-              }
-              if (frame.event === "session.threads") {
-                const threads = threadsOf(frame.data)
-                if (threads === undefined) {
-                  failure ??= "the session stream carried a thread list this app cannot read"
-                  continue
-                }
-                deliver({ type: "threads", threads })
-                continue
-              }
-              if (frame.event === "session.end") {
-                const ending = endOf(frame.data)
-                if (ending === undefined) {
-                  failure ??= "the session stream carried a session end this app cannot read"
-                  continue
-                }
-                end = ending
-              }
-            }
+            reader.read(chunk)
           })
 
           const finished = (): void => {
             if (!active) return
+            const { end, failure, sequence } = reader
             if (failure !== undefined) {
               deliver({ type: "refusal", refusal: { code: "stream_failed", message: failure } })
               stop()

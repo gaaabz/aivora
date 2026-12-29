@@ -176,7 +176,18 @@ const session = (aivora: Aivora, key?: string) =>
 
 const CLIENT = { name: "Casa Lima", initials: "CL", color: "#112233", brandNotes: "notas privadas" }
 
+const INTERFACE_ROUTES = [
+  "GET /",
+  "GET /apple-touch-icon.png",
+  "GET /icon-192.png",
+  "GET /icon-512.png",
+  "GET /icon-maskable-512.png",
+  "GET /manifest.webmanifest",
+  "GET /sw.js",
+]
 const DEVICE_ROUTES = [
+  ...INTERFACE_ROUTES,
+  "GET /assets/",
   "GET /brand",
   "GET /brand/fonts",
   "GET /clients",
@@ -201,6 +212,7 @@ const DEVICE_ROUTES = [
   "POST /library/files",
   "POST /library/photo",
   "POST /lotes",
+  "POST /media/ticket",
   "POST /memory/entries",
   "POST /publications",
   "POST /remote/pair",
@@ -218,8 +230,14 @@ const DEVICE_ROUTES = [
   "POST /tasks",
   "PUT /clients",
 ]
-const PERSON_ROUTES = ["GET /remote/session", "GET /vincular", "POST /remote/pair"]
-const PUBLIC_ROUTES = ["GET /vincular", "POST /remote/pair"]
+const PUBLIC_ROUTES = [
+  ...INTERFACE_ROUTES,
+  "GET /assets/",
+  "GET /vincular",
+  "POST /remote/pair",
+].sort()
+const PERSON_ROUTES = [...PUBLIC_ROUTES, "GET /remote/session"].sort()
+const TICKET_ROUTES = ["GET /media"]
 const CLOSED_ROUTES = [
   "GET /audit",
   "GET /providers/settings",
@@ -244,7 +262,7 @@ describe("every route, with each permission and without one", () => {
     const decided = Object.entries(ROUTE_ACCESS).flatMap(([path, rule]) =>
       Object.keys(rule).map((method) => `${method} ${path}`),
     )
-    expect(decided.sort()).toEqual([...DEVICE_ROUTES, ...CLOSED_ROUTES].sort())
+    expect(decided.sort()).toEqual([...DEVICE_ROUTES, ...TICKET_ROUTES, ...CLOSED_ROUTES].sort())
   })
 
   it("accepts only what each permission allows", async () => {
@@ -257,7 +275,7 @@ describe("every route, with each permission and without one", () => {
 
     const accepted = async (key?: string): Promise<string[]> => {
       const routes: string[] = []
-      for (const path of [...Object.keys(ROUTE_ACCESS), "/no-existe", "/__proto__", "/"]) {
+      for (const path of [...Object.keys(ROUTE_ACCESS), "/no-existe", "/__proto__"]) {
         for (const method of [...METHODS, "DELETE", "OPTIONS"]) {
           aivora.clock.now += PAIR_WINDOW_MS
           const { status } = await call(port, method, path, key === undefined ? {} : { key })

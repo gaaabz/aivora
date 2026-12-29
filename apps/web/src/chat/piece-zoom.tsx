@@ -48,7 +48,7 @@ export function PieceZoom({ piece, index, onIndex }: PieceZoomProps): JSX.Elemen
           aria-label={label}
           title="Ampliar"
           className={cn(
-            "absolute flex cursor-zoom-in items-start justify-end outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            "touch-target absolute flex cursor-zoom-in items-start justify-end outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
             video ? "top-2 right-2 rounded-md" : "inset-0 p-2",
           )}
         >
@@ -61,7 +61,7 @@ export function PieceZoom({ piece, index, onIndex }: PieceZoomProps): JSX.Elemen
         data-slot-name={ZOOM_SLOT}
         showCloseButton={false}
         onKeyDown={onKeyDown}
-        className="flex h-[92vh] w-[min(1200px,calc(100vw-2rem))] max-w-none flex-col gap-4 rounded-2xl border-line-2 bg-surface-block p-4 sm:max-w-none"
+        className="flex h-[92vh] w-[min(1200px,calc(100vw-2rem))] max-w-none flex-col gap-4 rounded-2xl border-line-2 bg-surface-block p-4 phone:h-[calc(100dvh-2rem)] phone:gap-2 phone:p-3 sm:max-w-none"
       >
         <div className="flex flex-none items-center gap-3">
           <NetworkTile network={piece.network} size={24} glyph={14} radius={7} />
@@ -77,7 +77,7 @@ export function PieceZoom({ piece, index, onIndex }: PieceZoomProps): JSX.Elemen
             </Button>
           </DialogClose>
         </div>
-        <div className="flex min-h-0 flex-1 items-center justify-center gap-4">
+        <div className="flex min-h-0 flex-1 items-center justify-center gap-4 phone:gap-2">
           {last === 0 ? null : (
             <Button
               type="button"

@@ -57,6 +57,25 @@ export function scheduleText({ days, time }: Pick<Routine, "days" | "time">): st
   return `${joined.charAt(0).toUpperCase()}${joined.slice(1)} a las ${time}`
 }
 
+export function nextSlot(
+  { days, time }: Pick<Routine, "days" | "time">,
+  now: number,
+): number | undefined {
+  const [hours = 0, minutes = 0] = time.split(":").map(Number)
+  const today = new Date(now)
+  for (let ahead = 0; ahead <= 7; ahead += 1) {
+    const slot = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() + ahead,
+      hours,
+      minutes,
+    )
+    if (slot.getTime() > now && days.includes(slot.getDay())) return slot.getTime()
+  }
+  return undefined
+}
+
 export function outcomeText({ at, result, message }: RoutineOutcome): string {
   const when = new Date(at).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" })
   switch (result) {

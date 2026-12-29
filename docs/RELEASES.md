@@ -5,8 +5,9 @@ hour. Publishing a release is what reaches the people who already have it.
 
 ## Steps
 
-1. Merge `dev` into `main`. Pull requests check the macOS installer only on Intel, so to check Apple Silicon before
-   publishing, run the **macOS installer** workflow by hand on `main`. It attaches nothing.
+1. Merge `dev` into `main`. That pull request runs all the tests on Windows, but builds no installer and
+   checks nothing on macOS. To check them before publishing, run by hand on `main` the **Windows installer** and
+   **macOS installer** workflows, and **Checks** with a Mac machine. They attach nothing.
 2. On GitHub, draft a release from `main` with a new tag `vX.Y.Z`, higher than the last one. The tag is the
    version the app shows.
 3. Write the notes as a plain list, one change per line, with the most important first. The app shows the first
@@ -23,9 +24,6 @@ The **macOS installer** workflow runs on its own at the same time. It attaches `
 Silicon) and `Aivora-X.Y.Z-mac-x64.dmg` (Intel), and last `latest-mac.yml`, which announces the version to the Macs.
 Windows never waits for it: if it fails, the Windows release is complete and the Macs say they are up to date. Run
 its failed jobs again to add the files to the same release. Both installers must pass before any of them is attached.
-
-When GitHub has no machine for a job, the **Rerun the jobs without a machine** workflow runs that job again, up to
-three times. It never repeats a job that really failed.
 
 On macOS the app only shows the notice and opens the page of the release. It reads the version number from
 `latest-mac.yml` and downloads nothing.

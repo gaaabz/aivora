@@ -67,6 +67,61 @@ describe("ConversationList", () => {
     expect(rowOf(html, "Monte Pardo")).not.toContain("sr-only")
   })
 
+  it("shows one spinning icon in the working section, folded or not", () => {
+    const section: ConversationGroup = {
+      id: "working",
+      section: "working",
+      client: { name: "Trabajando", initials: "", color: "" },
+      conversations: CONVERSATIONS.filter(
+        ({ status }) => status === "working" || status === "input",
+      ),
+    }
+    for (const folded of [[], ["working"]]) {
+      const header = rowOf(renderList(null, folded, [section]), "Trabajando")
+      expect(header.match(/lucide-loader-circle/g)).toHaveLength(1)
+      expect(header.match(/animate-aiv-spin/g)).toHaveLength(1)
+      expect(header.match(/>Trabajando</g)).toHaveLength(1)
+      expect(header.includes(">Te pregunta<")).toBe(folded.length > 0)
+    }
+    const client = rowOf(renderList(null, ["gd"]), "Gota Dulce")
+    expect(client.match(/animate-aiv-spin/g)).toHaveLength(1)
+  })
+
+  it("draws the branch of each chat of a client and ends it at the last one", () => {
+    const html = renderList("t8")
+    for (const { conversations } of GROUPS) {
+      conversations.forEach(({ title }, index) => {
+        const end = html.indexOf(`>${title}<`)
+        const item = html.slice(html.lastIndexOf("<li", end), end)
+        expect(item).toMatch(/<span aria-hidden="true" data-slot-name="client-branch"/)
+        expect(item.includes('data-slot-name="client-branch-line"')).toBe(
+          index < conversations.length - 1,
+        )
+      })
+    }
+    expect(html.match(/data-slot-name="client-branch"/g)).toHaveLength(CONVERSATIONS.length)
+    expect(renderList(null, ["gd", "ca", "mp"])).not.toContain("client-branch")
+  })
+
+  it("draws no branch in the working section nor in the list without groups", () => {
+    for (const section of ["working", "all"] as const) {
+      const html = renderList(
+        null,
+        [],
+        [
+          {
+            id: section,
+            section,
+            client: { name: "Chats", initials: "", color: "" },
+            conversations: CONVERSATIONS,
+          },
+        ],
+      )
+      expect(html).toContain(`>${CONVERSATIONS[0]?.title}<`)
+      expect(html).not.toContain("client-branch")
+    }
+  })
+
   it("offers a new chat for each group except the removed clients", () => {
     const [first] = GROUPS
     if (first === undefined) throw new Error("fixture needs a group")

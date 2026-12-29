@@ -15,6 +15,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useTouch } from "@/lib/use-media"
 import { cn } from "@/lib/utils"
 import type { ModelControl } from "./model-options"
 import { runtimeModeChoices, runtimeModeInfo } from "./runtime-modes"
@@ -104,6 +105,7 @@ export function RuntimeModeMenu({
   onOpenChange,
   children,
 }: RuntimeModeMenuProps): JSX.Element {
+  const touch = useTouch()
   const [ownOpen, setOwnOpen] = useState(false)
   const [preview, setPreview] = useState<RuntimeMode>(current)
   const open = controlledOpen ?? ownOpen
@@ -133,7 +135,8 @@ export function RuntimeModeMenu({
           onPreview={setPreview}
           onPick={(mode) => {
             onPick(mode)
-            setOpen(false)
+            if (touch) setPreview(mode)
+            else setOpen(false)
           }}
         />
       </PopoverContent>
@@ -157,10 +160,10 @@ export function RuntimeModeChip({ provider, current, onPick }: RuntimeModeChipPr
         variant="ghost"
         title={info.description}
         aria-label={`Modo de ejecución: ${info.label}`}
-        className="h-8 flex-none gap-2 rounded-[7px] px-2 text-sm font-normal text-(--ink-200) hover:bg-surface-hover"
+        className="h-8 flex-none gap-2 rounded-[7px] px-2 text-sm font-normal text-(--ink-200) hover:bg-surface-hover phone:min-w-0 phone:flex-initial"
       >
         <Icon strokeWidth={1.8} aria-hidden="true" className="size-4 text-brand" />
-        {info.label}
+        <span className="truncate">{info.label}</span>
       </Button>
     </RuntimeModeMenu>
   )
@@ -248,7 +251,7 @@ export function PickerFooter({
   return (
     <div
       data-slot-name="picker-footer"
-      className="flex h-11 flex-none items-center gap-2 border-t border-line-1 px-3"
+      className="flex h-11 flex-none items-center gap-2 border-t border-line-1 px-3 phone:h-auto phone:flex-wrap phone:py-2"
     >
       {speed === undefined ? null : <SpeedControl control={speed} onOption={onOption} />}
       {ultracode === undefined ? null : (

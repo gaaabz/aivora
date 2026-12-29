@@ -1,8 +1,10 @@
-export type RouteAccess = "closed" | "device" | "any" | "public"
+export type RouteAccess = "closed" | "device" | "any" | "ticket" | "public"
 
 export type RouteMethod = "GET" | "POST" | "PUT"
 
 type RouteRule = Readonly<Partial<Record<RouteMethod, RouteAccess>>>
+
+export const ASSETS_PATH = "/assets/"
 
 export const ROUTE_ACCESS: Readonly<Record<string, RouteRule>> = {
   "/healthz": { GET: "device" },
@@ -45,14 +47,28 @@ export const ROUTE_ACCESS: Readonly<Record<string, RouteRule>> = {
   "/remote/pair": { POST: "public" },
   "/remote/session": { GET: "any" },
   "/vincular": { GET: "public" },
+  "/": { GET: "public" },
+  "/assets/": { GET: "public" },
+  "/manifest.webmanifest": { GET: "public" },
+  "/sw.js": { GET: "public" },
+  "/icon-192.png": { GET: "public" },
+  "/icon-512.png": { GET: "public" },
+  "/icon-maskable-512.png": { GET: "public" },
+  "/apple-touch-icon.png": { GET: "public" },
+  "/media": { GET: "ticket" },
+  "/media/ticket": { POST: "device" },
+}
+
+function routeOf(path: string): string {
+  return path.startsWith(ASSETS_PATH) ? ASSETS_PATH : path
 }
 
 export function isKnownRoute(path: string): boolean {
-  return Object.hasOwn(ROUTE_ACCESS, path)
+  return Object.hasOwn(ROUTE_ACCESS, routeOf(path))
 }
 
 export function routeAccess(path: string, method: string | undefined): RouteAccess {
-  const rule = isKnownRoute(path) ? ROUTE_ACCESS[path] : undefined
+  const rule = isKnownRoute(path) ? ROUTE_ACCESS[routeOf(path)] : undefined
   if (rule === undefined || method === undefined || !Object.hasOwn(rule, method)) return "closed"
   return rule[method as RouteMethod] ?? "closed"
 }

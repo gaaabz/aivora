@@ -18,6 +18,7 @@ export interface Preferences {
   readonly accent: string
   readonly density: Density
   readonly chatWidth: ChatWidth
+  readonly clientCard: boolean
 }
 
 export interface Accent {
@@ -44,6 +45,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   accent: "#FF5A00",
   density: "medium",
   chatWidth: "comfortable",
+  clientCard: true,
 }
 
 const ALLOWED: { readonly [K in keyof Preferences]: readonly Preferences[K][] } = {
@@ -57,6 +59,7 @@ const ALLOWED: { readonly [K in keyof Preferences]: readonly Preferences[K][] } 
   accent: ACCENTS.map(({ color }) => color),
   density: ["compact", "medium", "wide"],
   chatWidth: ["narrow", "comfortable", "wide"],
+  clientCard: [true, false],
 }
 
 export const PREFERENCES_KEY = "aivora.preferences"

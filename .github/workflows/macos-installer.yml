@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - .github/actions/setup/action.yml
       - .github/workflows/macos-installer.yml
       - apps/desktop/src/app-updates.ts
       - apps/desktop/src/backend.ts
@@ -29,6 +30,8 @@ on:
 
 permissions: {}
 
+cache-mode: read
+
 concurrency:
   group: macos-installer-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -43,31 +46,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-26
-            arch: arm64
-            folder: mac-arm64
-          - os: macos-26-intel
-            arch: x64
-            folder: mac
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '[{"os":"macos-26-intel","arch":"x64","folder":"mac"}]'
+          || '[{"os":"macos-26","arch":"arm64","folder":"mac-arm64"},{"os":"macos-26-intel","arch":"x64","folder":"mac"}]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: ./.github/actions/setup
         with:
-          node-version: 22
+          cache: ${{ github.event_name != 'release' }}
       - name: Read the version from the release tag
         id: version
         if: github.event_name == 'release'
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: node scripts/release-version.mjs
-      - name: Install dependencies
-        run: |
-          npm install --global pnpm@11.20.0
-          pnpm install --frozen-lockfile
       - name: Build the installer with an ad-hoc signature
         env:
           VERSION: ${{ steps.version.outputs.version || '0.0.0' }}

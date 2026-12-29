@@ -5,7 +5,8 @@ hour. Publishing a release is what reaches the people who already have it.
 
 ## Steps
 
-1. Merge `dev` into `main`.
+1. Merge `dev` into `main`. Pull requests check the macOS installer only on Intel, so to check Apple Silicon before
+   publishing, run the **macOS installer** workflow by hand on `main`. It attaches nothing.
 2. On GitHub, draft a release from `main` with a new tag `vX.Y.Z`, higher than the last one. The tag is the
    version the app shows.
 3. Write the notes as a plain list, one change per line, with the most important first. The app shows the first
@@ -21,7 +22,10 @@ If the workflow fails nothing is attached and nobody is offered the version. Fix
 The **macOS installer** workflow runs on its own at the same time. It attaches `Aivora-X.Y.Z-mac-arm64.dmg` (Apple
 Silicon) and `Aivora-X.Y.Z-mac-x64.dmg` (Intel), and last `latest-mac.yml`, which announces the version to the Macs.
 Windows never waits for it: if it fails, the Windows release is complete and the Macs say they are up to date. Run
-its failed jobs again to add the files to the same release.
+its failed jobs again to add the files to the same release. Both installers must pass before any of them is attached.
+
+When GitHub has no machine for a job, the **Rerun the jobs without a machine** workflow runs that job again, up to
+three times. It never repeats a job that really failed.
 
 On macOS the app only shows the notice and opens the page of the release. It reads the version number from
 `latest-mac.yml` and downloads nothing.
@@ -37,6 +41,8 @@ pre-release stops new computers from getting it, and does not change the ones th
   a variable, an argument or a data file, and the workflow checks it on the package it attaches.
 - `latest.yml` and the installer come over HTTPS, and the installer must match the SHA-512 of `latest.yml`.
   A file that does not match is thrown away and the installed version keeps working.
+- The installers of a release are built without the dependency cache: everything is downloaded again and checked against
+  the lockfile and the checksums of Electron.
 - Updating replaces the program only. The data in `%APPDATA%\Aivora`, or `~/Library/Application Support/Aivora` on
   macOS, is not touched.
 

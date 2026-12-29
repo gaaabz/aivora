@@ -125,6 +125,8 @@ export interface BrowserHost {
 /** Narrowest useful panel; below this the surface would be unusable. */
 const MIN_PANEL_WIDTH = 360
 
+const STOP_LOADING_TIMEOUT_MS = 2_000
+
 const POPUP_SIZE = { width: 620, height: 720 } as const
 
 interface OpenView {
@@ -148,6 +150,22 @@ function loadErrorCode(error: unknown): string {
   return typeof code === "string" ? code : "the page did not load"
 }
 
+async function stopLoading(contents: WebContents): Promise<void> {
+  if (!contents.isLoading()) return
+  await new Promise<void>((resolve) => {
+    const settle = (): void => {
+      clearTimeout(timer)
+      contents.off("did-stop-loading", settle)
+      contents.off("destroyed", settle)
+      setImmediate(resolve)
+    }
+    const timer = setTimeout(settle, STOP_LOADING_TIMEOUT_MS)
+    contents.on("did-stop-loading", settle)
+    contents.on("destroyed", settle)
+    contents.stop()
+  })
+}
+
 export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
   const { window } = options
   const defaultProfileId = options.profileId ?? DEFAULT_BROWSER_PROFILE_ID
@@ -158,6 +176,7 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
   let current: OpenView | undefined
   /** Set by a guard that just blocked a navigation, consumed by the `open()` in flight. */
   let pendingRefusal: BrowserRefusal | undefined
+  let lastOpen = 0
   let requested: Rectangle | null | undefined
   let shownFor: unknown
 
@@ -358,6 +377,8 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
       return { ok: false, refusal: refused }
     }
 
+    lastOpen += 1
+    const thisOpen = lastOpen
     let open = current
     if (open === undefined || open.view.webContents.isDestroyed()) {
       if (open !== undefined) open.detach()
@@ -366,12 +387,18 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
       report({ type: "opened", profileId, partition: open.partition, url: recordedUrl(url) })
     }
 
-    pendingRefusal = undefined
     const contents = open.view.webContents
+    await stopLoading(contents)
+    if (thisOpen !== lastOpen || current !== open || contents.isDestroyed()) {
+      return { ok: false, refusal: loadFailureRefusal(url, "ERR_ABORTED") }
+    }
+
+    pendingRefusal = undefined
     try {
       await contents.loadURL(url)
     } catch (error) {
-      const failure = pendingRefusal ?? loadFailureRefusal(url, loadErrorCode(error))
+      const code = thisOpen === lastOpen ? loadErrorCode(error) : "ERR_ABORTED"
+      const failure = pendingRefusal ?? loadFailureRefusal(url, code)
       pendingRefusal = undefined
       return { ok: false, refusal: failure }
     }

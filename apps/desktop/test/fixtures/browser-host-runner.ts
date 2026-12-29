@@ -243,6 +243,11 @@ function serveAllowed(foreignOrigin: string): Promise<FixtureServer> {
       response.end(hangPage())
       return
     }
+    if (path.startsWith("/never")) return
+    if (path === "/broken") {
+      request.socket.destroy()
+      return
+    }
     if (path === "/inner") {
       response.setHeader("content-type", "text/html")
       response.end(innerFramePage())
@@ -1246,6 +1251,65 @@ async function clientProfilesEvidence(): Promise<Record<string, unknown>> {
   }
 }
 
+async function navigationEvidence(): Promise<Record<string, unknown>> {
+  const foreign = await serveForeign()
+  const allowed = await serveAllowed(foreign.origin)
+  const window = new BrowserWindow({ width: 960, height: 720, show: false })
+  const host = createBrowserHost({ window, allowedOrigins: [allowed.origin] })
+  const page = `${allowed.origin}/`
+  const requested = async (path: string): Promise<void> => {
+    while (allowed.hits[path] === undefined) await delay(10)
+  }
+
+  try {
+    const first = await host.open(page)
+    const contents = host.webContents
+    if (contents === undefined) throw new Error("open() created no web contents")
+    await contents.executeJavaScript(
+      "void document.body.appendChild(Object.assign(document.createElement('iframe'), { src: '/never-frame' }))",
+      true,
+    )
+    await requested("/never-frame")
+    const loadingBefore = contents.isLoading()
+    const order: string[] = []
+    contents.on("did-stop-loading", () => order.push("stop"))
+    contents.on("did-start-navigation", (details) => {
+      if (details.isMainFrame) order.push("start")
+    })
+    const second = await host.open(`${page}second`)
+
+    const replaced = host.open(`${allowed.origin}/never-replaced`)
+    await requested("/never-replaced")
+    const waiting = host.open(`${page}waiting`)
+    const newest = host.open(`${page}newest`)
+    const together = await Promise.all([replaced, waiting, newest])
+    const urlAfterTogether = contents.getURL()
+
+    const broken = await host.open(`${allowed.origin}/broken`)
+
+    const pending = host.open(`${allowed.origin}/never-closed`)
+    await requested("/never-closed")
+    const duringClose = host.open(page)
+    await host.close()
+    const closed = await Promise.all([pending, duringClose])
+    return {
+      first,
+      loadingBefore,
+      order: order.slice(0, 2),
+      second,
+      together,
+      urlAfterTogether,
+      broken,
+      closed,
+      isOpenAfterClose: host.isOpen(),
+    }
+  } finally {
+    window.destroy()
+    foreign.close()
+    allowed.close()
+  }
+}
+
 function diskEvidence(): Record<string, unknown> {
   const files = listFiles(userDataPath)
   const leaked: string[] = []
@@ -1285,7 +1349,8 @@ app.whenReady().then(
     void run()
       .then(async (report) => {
         const disk = diskEvidence()
-        const evidence = { ...report, disk, clients: await clientProfilesEvidence() }
+        const clients = await clientProfilesEvidence()
+        const evidence = { ...report, disk, clients, navigation: await navigationEvidence() }
         process.stdout.write(`[report] ${JSON.stringify(evidence)}\n`)
         clearTimeout(timeout)
         app.exit(0)

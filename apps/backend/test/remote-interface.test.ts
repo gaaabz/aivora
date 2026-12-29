@@ -1,6 +1,15 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { REMOTE_MEDIA_PATH, REMOTE_MEDIA_TICKET_PATH } from "@aivora/contracts"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { parseRange } from "../src/library/media-files.ts"
@@ -8,6 +17,7 @@ import { INTERFACE_POLICY } from "../src/remote/interface-files.ts"
 import { TICKET_LIFE_MS } from "../src/remote/remote-access.ts"
 import { launchRemote, type RemoteAivora } from "./lib/remote.ts"
 
+const PUBLIC_DIR = fileURLToPath(new URL("../../web/public", import.meta.url))
 const VIDEO = { clientId: "ca", id: "one", mime: "video/mp4" }
 const BYTES = Buffer.from("0123456789")
 
@@ -57,6 +67,36 @@ describe("the interface at the remote address", () => {
     expect(String(script.body)).toBe("run()")
   })
 
+  it("serves what a phone needs to install it, checked again on every visit", async () => {
+    cpSync(PUBLIC_DIR, interfaceDir, { recursive: true })
+    const read = async (path: string) => {
+      const answer = await aivora.call("GET", path)
+      expect(answer.status, path).toBe(200)
+      expect(answer.headers["cache-control"], path).toBe("no-cache")
+      return answer
+    }
+    const manifest = await read("/manifest.webmanifest")
+    expect(manifest.headers["content-type"]).toBe("application/manifest+json")
+    expect((await read("/sw.js")).headers["content-type"]).toContain("text/javascript")
+    const { icons, ...app } = JSON.parse(String(manifest.body)) as {
+      icons: { src: string; sizes: string; type: string; purpose?: string }[]
+    }
+    expect(app).toMatchObject({ start_url: "/", scope: "/", display: "standalone" })
+    expect(icons.map(({ sizes, purpose }) => [sizes, purpose ?? "any"])).toEqual(
+      expect.arrayContaining([
+        ["192x192", "any"],
+        ["512x512", "any"],
+        ["512x512", "maskable"],
+      ]),
+    )
+    const apple = { src: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }
+    for (const { src, sizes, type } of [...icons, apple]) {
+      const { headers, body } = await read(src)
+      expect(headers["content-type"], src).toBe(type)
+      expect(`${body.readUInt32BE(16)}x${body.readUInt32BE(20)}`, src).toBe(sizes)
+    }
+  })
+
   it("has the policy of the window, without its local connections and without framing", () => {
     const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8")
     const [, policy = ""] = /content="(default-src[^"]*)"/.exec(html) ?? []
@@ -66,7 +106,7 @@ describe("the interface at the remote address", () => {
   })
 
   it("does not exist on the port of the window", async () => {
-    for (const path of ["/", "/assets/index-1.js", REMOTE_MEDIA_PATH]) {
+    for (const path of ["/", "/sw.js", "/assets/index-1.js", REMOTE_MEDIA_PATH]) {
       const { status } = await fetch(`http://127.0.0.1:${aivora.windowPort}${path}`, {
         headers: {
           authorization: "Bearer launch-token-for-tests",

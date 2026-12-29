@@ -49,6 +49,12 @@ export const ROUTE_ACCESS: Readonly<Record<string, RouteRule>> = {
   "/vincular": { GET: "public" },
   "/": { GET: "public" },
   "/assets/": { GET: "public" },
+  "/manifest.webmanifest": { GET: "public" },
+  "/sw.js": { GET: "public" },
+  "/icon-192.png": { GET: "public" },
+  "/icon-512.png": { GET: "public" },
+  "/icon-maskable-512.png": { GET: "public" },
+  "/apple-touch-icon.png": { GET: "public" },
   "/media": { GET: "ticket" },
   "/media/ticket": { POST: "device" },
 }

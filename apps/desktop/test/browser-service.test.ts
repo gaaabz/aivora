@@ -325,13 +325,24 @@ describe("the deadline every browser operation runs under", () => {
   })
 
   it("answers the deadline's own refusal when the work never settles, and holds the bound", async () => {
-    const started = Date.now()
-    const answer = await withinDeadline(new Promise<string>(() => {}), 40, () => "timed out")
-    const elapsed = Date.now() - started
+    vi.useFakeTimers()
+    try {
+      const started = Date.now()
+      const work = withinDeadline(new Promise<string>(() => {}), 40, () => "timed out")
+      const answered = vi.fn()
+      void work.then(answered)
+      await vi.advanceTimersByTimeAsync(39)
+      expect(answered).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(answered).toHaveBeenCalledOnce()
+      const elapsed = Date.now() - started
 
-    expect(answer).toBe("timed out")
-    expect(elapsed).toBeGreaterThanOrEqual(40)
-    expect(elapsed).toBeLessThan(1_000)
+      expect(await work).toBe("timed out")
+      expect(elapsed).toBeGreaterThanOrEqual(40)
+      expect(elapsed).toBeLessThan(1_000)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("refuses a deadline that is not a positive, finite number of milliseconds", async () => {

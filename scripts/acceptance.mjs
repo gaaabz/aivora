@@ -214,10 +214,6 @@ try {
   await stack?.close().catch(() => {})
 }
 
-// S7 of `odd/tasks/agency-director.md` (T14): the director, the team, the skills, the audit, the
-// kill switch and the embedded browser, driven against a scripted peer and a real Electron view.
-// Its own lanes run after the dev stack is closed, so they start nothing on the renderer's port and
-// leave nothing behind.
 try {
   await runAgencyAcceptance({ check, log, scratch: join(artifacts, "agency") })
 } catch (error) {

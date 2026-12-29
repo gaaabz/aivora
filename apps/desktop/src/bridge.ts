@@ -1,5 +1,8 @@
 import type {
   AivoraBridge,
+  AppUpdateAction,
+  AppUpdateBridge,
+  AppUpdateState,
   BackendConfig,
   BrowserAccessAnswer,
   BrowserAccessOffer,
@@ -53,6 +56,8 @@ import {
 } from "@aivora/contracts"
 import { checkViewBounds, type ViewportSize } from "./browser-bounds.ts"
 import {
+  APP_UPDATE_CHANNEL,
+  APP_UPDATE_STATE_CHANNEL,
   BACKEND_CONFIG_CHANNEL,
   BROWSER_ACCESS_ANSWER_CHANNEL,
   BROWSER_ACCESS_CHANNEL,
@@ -162,6 +167,7 @@ export type AivoraWindowBridge = AivoraBridge &
   PublicationsBridge &
   VaultBridge &
   VideoBridge &
+  AppUpdateBridge &
   MemoryBridge &
   ProviderSetupBridge &
   MediaBridge & {
@@ -393,5 +399,13 @@ export function createBridge(
       (await invoke(VIDEO_STATUS_CHANNEL)) as VideoOutcome,
     changeVideoSuite: async (action: VideoSuiteAction): Promise<VideoOutcome> =>
       (await invoke(VIDEO_SUITE_CHANNEL, action)) as VideoOutcome,
+    appUpdate: async (): Promise<AppUpdateState> =>
+      (await invoke(APP_UPDATE_CHANNEL)) as AppUpdateState,
+    changeAppUpdate: async (action: AppUpdateAction): Promise<AppUpdateState> =>
+      (await invoke(APP_UPDATE_CHANNEL, action)) as AppUpdateState,
+    onAppUpdate: (handler: (state: AppUpdateState) => void): (() => void) =>
+      listen(APP_UPDATE_STATE_CHANNEL, (state) => {
+        handler(state as AppUpdateState)
+      }),
   })
 }

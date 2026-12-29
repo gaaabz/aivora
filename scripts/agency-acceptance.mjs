@@ -6,30 +6,6 @@ import { pathToFileURL } from "node:url"
 import { build } from "esbuild"
 import { electronSandboxArgs, ROOT } from "./lib/stack.mjs"
 
-/**
- * The agency slice's own section of the acceptance run: S7 A1–A8 of `odd/tasks/agency-director.md`,
- * as one lane of `pnpm check:acceptance`.
- *
- * It exists because `pnpm check` proves these criteria at unit level and T14 asks for one run that
- * observes them the way an operator would. Two child lanes produce the evidence and this file
- * asserts it:
- *
- *  - the **harness lane** (`agency-harness-lane.mjs`) drives the backend's real modules — the
- *    permission gate, the append-only audit, the delegation desk, the skill registry, the director,
- *    the ACP session — against the scripted peer S4 allows in place of a live model,
- *  - the **browser lane** (`agency-browser-runner.mjs`) runs the real embedded browser in a real
- *    Electron process and drives it through the backend's four browser tools.
- *
- * Both are bundled with the workspace's own esbuild into the run's artifact directory before they
- * are started, because `scripts/` has no build of its own and they import the product's TypeScript.
- * Nothing is written into the repository.
- *
- * What this lane cannot observe, and says so instead of approximating: a criterion that needs a live
- * agent (T15, T16) — the director is driven here by a scripted peer, so what is observed is what the
- * harness *permits*, never what a model does — and A5's button, which is a GUI action on a real
- * display and stays recorded as manual.
- */
-
 const HARNESS_LANE = join(ROOT, "scripts/lib/agency-harness-lane.mjs")
 const BROWSER_RUNNER = join(ROOT, "scripts/lib/agency-browser-runner.mjs")
 const BROWSER_TIMEOUT_MS = 120_000

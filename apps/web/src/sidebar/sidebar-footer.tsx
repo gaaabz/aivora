@@ -2,6 +2,7 @@ import type { JSX } from "react"
 
 import { Separator } from "@/components/ui/separator"
 
+import { UpdateButton } from "../updates/update-button"
 import type { Conversation, ConversationStatus } from "./conversation"
 
 const SUMMARY_ORDER: readonly { readonly status: ConversationStatus; readonly label: string }[] = [
@@ -34,6 +35,7 @@ export function SidebarFooter({ conversations }: SidebarFooterProps): JSX.Elemen
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[#60A5FA]" />
         )}
         <span className="min-w-0 flex-1 truncate">{summary}</span>
+        <UpdateButton />
       </div>
     </div>
   )

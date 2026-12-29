@@ -9,9 +9,12 @@ import {
   interfaceFile,
   originOf,
   withoutDevelopmentVariables,
+  withoutRedirectingSwitches,
 } from "../../apps/desktop/src/installed-app.ts"
 import { windowMay } from "../../apps/desktop/src/window-permissions.ts"
+import { RELEASES_URL } from "../../packages/contracts/src/app-update.ts"
 import { inspectPackage, ownerTerms } from "../check-package.mjs"
+import { OFFICIAL_SOURCE, publishTarget } from "../lib/release-source.mjs"
 import { releaseVersion } from "../release-version.mjs"
 
 const OWNER = "Persona Inventada"
@@ -77,12 +80,42 @@ describe("the installed app's own origin", () => {
     withoutDevelopmentVariables(env)
     expect(env).toEqual({ PATH: "kept" })
   })
+
+  it("drops the arguments that would send the official address to another server", () => {
+    const removed = []
+    withoutRedirectingSwitches({ removeSwitch: (name) => removed.push(name) })
+    expect(removed).toContain("host-resolver-rules")
+    expect(removed).toContain("ignore-certificate-errors")
+  })
+})
+
+describe("the address of the updates", () => {
+  it("is the public repository unless the package is a test one", () => {
+    const { owner, repo, provider } = publishTarget()
+    expect(provider).toBe("github")
+    expect(`https://github.com/${owner}/${repo}/releases`).toBe(RELEASES_URL)
+  })
+
+  it("can only be this computer in a test package", () => {
+    expect(publishTarget("http://127.0.0.1:47831/")).toEqual({
+      provider: "generic",
+      url: "http://127.0.0.1:47831/",
+    })
+    for (const other of ["", "https://example.com/", "http://127.0.0.1.example.com:1/"]) {
+      expect(() => publishTarget(other)).toThrow("solo puede ser")
+    }
+  })
 })
 
 describe("the content check", () => {
+  const ACCOUNT = new URL(RELEASES_URL).pathname.split("/")[1]
+  const SOURCE = "resources/app-update.yml"
+
+  beforeEach(() => write(SOURCE, OFFICIAL_SOURCE))
+
   const check = (runtime = join(folder, "no-electron")) =>
     inspectPackage(folder, {
-      owner: [OWNER, "inventada@example.com"],
+      owner: [OWNER, "inventada@example.com", ACCOUNT],
       machine: ["D:\\trabajo\\aivora"],
       runtime,
     }).findings.map(({ name, reason }) => `${name}: ${reason}`)
@@ -125,6 +158,38 @@ describe("the content check", () => {
   ])("refuses %s with %s", (name, content, reason) => {
     write(name, content)
     expect(check()).toContain(`${name}: ${reason}`)
+  })
+
+  it("accepts the account only inside the exact address of the releases", () => {
+    write("a.js", `open("${RELEASES_URL}/tag/v1.2.3"); all = "${RELEASES_URL}"`)
+    expect(check()).toEqual([])
+    for (const other of [
+      ACCOUNT,
+      ACCOUNT.toUpperCase(),
+      `https://github.com/${ACCOUNT}`,
+      `https://github.com/${ACCOUNT}/other/releases`,
+      `${RELEASES_URL}-other`,
+      RELEASES_URL.replace("https", "http"),
+      `${RELEASES_URL} ${ACCOUNT}`,
+    ]) {
+      write("a.js", `x = "${other}"`)
+      expect(check()).toContain("a.js: nombre o correo del owner")
+    }
+  })
+
+  it("refuses a package whose updates come from anywhere else", () => {
+    const refused = `${SOURCE}: origen de las actualizaciones distinto del oficial`
+    for (const other of [
+      "provider: generic\nurl: http://127.0.0.1:47831/\nupdaterCacheDirName: aivora-updater\n",
+      OFFICIAL_SOURCE.replace("repo: ", "repo: other-"),
+      `${OFFICIAL_SOURCE}host: example.com\n`,
+      "",
+    ]) {
+      write(SOURCE, other)
+      expect(check()).toContain(refused)
+    }
+    rmSync(join(folder, SOURCE))
+    expect(check()).toEqual([refused])
   })
 
   it("accepts the ffmpeg.dll that Electron needs only when it is Electron's own", () => {

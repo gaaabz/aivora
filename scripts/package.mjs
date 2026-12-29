@@ -4,10 +4,12 @@ import { Arch, Platform, build as pack } from "electron-builder"
 import { build as viteBuild } from "vite"
 import { APP_ID, APP_NAME } from "../apps/desktop/src/installed-app.ts"
 import { licenseNotices } from "./lib/license-notices.mjs"
+import { publishTarget } from "./lib/release-source.mjs"
 import { buildRuntime, ROOT } from "./lib/stack.mjs"
 
-const VERSION = process.argv[2] ?? "0.0.0"
-const WORK = "dist/installer"
+const [VERSION = "0.0.0", TEST_FEED] = process.argv.slice(2)
+const PUBLISH = publishTarget(TEST_FEED)
+const WORK = TEST_FEED === undefined ? "dist/installer" : `dist/update-test/${VERSION}`
 const APP = `${WORK}/app`
 const LICENSES = `${WORK}/licenses`
 
@@ -55,7 +57,7 @@ await pack({
     extraFiles: [{ from: LICENSES, to: "licenses" }],
     electronLanguages: ["es", "es-419", "en-US"],
     npmRebuild: false,
-    publish: null,
+    publish: PUBLISH,
     win: { icon: join(ROOT, "apps/web/src/assets/aivora-isotype.png") },
     nsis: {
       artifactName: `Aivora-Setup-${VERSION}-x64.exe`,

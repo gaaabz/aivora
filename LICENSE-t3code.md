@@ -344,6 +344,18 @@ this package is copied into the repository, so nothing here carries its bytes.
 
 ---
 
+### The update button (`apps/web/src/updates/`, `apps/desktop/src/`)
+
+| Path here | Upstream path | Kind |
+| --- | --- | --- |
+| `apps/web/src/updates/update-button.tsx` | `apps/web/src/components/sidebar/SidebarUpdatePill.tsx` | ported: the button's measures, colours by state and the notes that open on hover; provider and server updates, the manual update notice, the architecture warning, the toasts and the latched check animation dropped; the popover is this repository's `HoverCard` |
+| `apps/web/src/updates/update-icon.tsx` | `apps/web/src/components/sidebar/DesktopUpdateStatusIcon.tsx` | ported: the "everything" icon and the check animation callbacks dropped |
+| `apps/web/src/updates/update-notes.tsx` | `apps/web/src/components/sidebar/SidebarUpdateReleaseNotes.tsx` | ported: one version instead of several; intro, footer, statistics and highlights dropped |
+| `apps/web/src/updates/update-model.ts` | `apps/web/src/components/desktopUpdate.logic.ts` | ported: the action, tooltip and title of each state, in Spanish; channels, architectures and the "did not apply" case dropped |
+| `apps/web/src/updates/version-section.tsx` | `apps/web/src/components/settings/SettingsPanels.tsx` (`AboutVersionSection`), `AboutVersionTitle.tsx` | ported: the version row and its button; the update track dropped |
+| `apps/desktop/src/app-updates.ts` | `apps/desktop/src/updates/DesktopUpdates.ts`, `updateMachine.ts` | ported without `effect`: the states, the timings and the check before each download; channels and macOS/Linux dropped, and the installer starts from Electron's `quit` event |
+| `apps/desktop/src/release-notes.ts` | `apps/desktop/src/updates/releaseNotes.ts` | ported: one release, its items in the order they were written |
+
 ## Registry dependencies: `@dnd-kit/*` (`6.3.1`, `9.0.0`, `10.0.0`, `3.2.2`, MIT)
 
 The drag machinery behind the rail's threads, the panel's tabs and the card's blocks. t3code does

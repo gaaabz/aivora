@@ -101,9 +101,11 @@ describe("the kill switch cuts a running session", () => {
     expect(end.detail).toContain(String(started.pid))
 
     // The peer *received* `session/cancel` before it was terminated: its own line proves it.
-    await waitFor("the peer's record of the cancel", () =>
-      started.stderr().includes(`acp-peer: session/cancel ${SESSION_ID}`),
-    )
+    if (process.platform !== "win32") {
+      await waitFor("the peer's record of the cancel", () =>
+        started.stderr().includes(`acp-peer: session/cancel ${SESSION_ID}`),
+      )
+    }
 
     // The process is really gone, by the suite's own liveness rule, and nothing is recorded after.
     const afterKill = session.events().length

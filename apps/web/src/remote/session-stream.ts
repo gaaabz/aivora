@@ -14,6 +14,7 @@ export interface SessionStreamOptions {
   readonly onWake: OnWake
   readonly retryMs: readonly number[]
   readonly silenceMs: number
+  readonly onTrouble: () => void
 }
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {
@@ -35,7 +36,7 @@ export function followSession(
   signal: AbortSignal,
   threadId?: string,
 ): Promise<SessionSubscribeOutcome> {
-  const { origin, key, request, onWake, retryMs, silenceMs } = options
+  const { origin, key, request, onWake, retryMs, silenceMs, onTrouble } = options
   const url = new URL(SESSION_EVENTS_PATH, origin)
   if (threadId !== undefined) url.searchParams.set("thread", threadId)
   let cursor: number | undefined
@@ -114,6 +115,7 @@ export function followSession(
         clearTimeout(watchdog)
         connection.abort()
         if (outcome === undefined) {
+          if (!signal.aborted) onTrouble()
           const delay = retryMs[Math.min(failures, retryMs.length - 1)] ?? 0
           failures += 1
           await pause(delay, waiting.signal)

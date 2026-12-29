@@ -30,24 +30,30 @@ const POST_TIMEOUT_MS = 30_000
 const UPLOAD_BYTES_PER_MS = 50
 const POST_RETRIES = 3
 const STILL_WORKING = 202
-const UNANSWERED = [502, 503, 504]
+export const UNANSWERED = [502, 503, 504]
 
 export interface NetworkBridgeOptions {
   readonly origin: string
   readonly key: string
   readonly onUnauthorized: () => void
   readonly onWake?: OnWake
+  readonly onTrouble?: () => void
   readonly fetch?: typeof fetch
   readonly retryMs?: readonly number[]
 }
 
 export function createNetworkBridge(options: NetworkBridgeOptions): AivoraWindowBridge {
   const { origin, key, onUnauthorized, onWake = () => () => undefined } = options
+  const { onTrouble = () => undefined } = options
   const retryMs = options.retryMs ?? RETRY_MS
   const doFetch = options.fetch ?? ((input, init) => fetch(input, init))
   const request: typeof fetch = async (input, init) => {
-    const response = await doFetch(input, init)
+    const response = await doFetch(input, init).catch((error: unknown) => {
+      if (!(error instanceof DOMException && error.name === "AbortError")) onTrouble()
+      throw error
+    })
     if (response.status === 401) onUnauthorized()
+    if (UNANSWERED.includes(response.status)) onTrouble()
     return response
   }
   const client = { baseUrl: () => origin, token: () => key, origin: () => origin, fetch: request }
@@ -110,7 +116,7 @@ export function createNetworkBridge(options: NetworkBridgeOptions): AivoraWindow
       }
     }
     return followSession(
-      { origin, key, request, onWake, retryMs, silenceMs: SILENCE_MS },
+      { origin, key, request, onWake, retryMs, silenceMs: SILENCE_MS, onTrouble },
       deliver,
       lifetime.signal,
       thread,

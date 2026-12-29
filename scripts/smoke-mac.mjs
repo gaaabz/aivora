@@ -17,6 +17,7 @@ const [image, version] = process.argv.slice(2)
 const INSTALLED = "/Applications/Aivora.app"
 const PROGRAM = join(INSTALLED, "Contents/MacOS/Aivora")
 const DATA = join(homedir(), "Library/Application Support/Aivora")
+const INSPECTOR = "127.0.0.1:9229"
 const CLIENT = "Panadería de ejemplo"
 let app
 
@@ -47,7 +48,7 @@ function install() {
 }
 
 async function open() {
-  const child = spawn(PROGRAM, debuggingArgs(), {
+  const child = spawn(PROGRAM, [...debuggingArgs(), `--inspect=${INSPECTOR}`], {
     cwd: tmpdir(),
     env: { ...process.env, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
     stdio: ["ignore", "pipe", "pipe"],
@@ -64,6 +65,23 @@ async function open() {
     window.run("Boolean(document.querySelector('#root')?.innerText)").catch(() => false),
   )
   return window
+}
+
+async function pressCloseButton() {
+  const [target] = await (await fetch(`http://${INSPECTOR}/json/list`)).json()
+  const socket = new WebSocket(target.webSocketDebuggerUrl)
+  const heard = (event) =>
+    new Promise((done, failed) => {
+      socket.addEventListener(event, done, { once: true })
+      socket.addEventListener("error", failed, { once: true })
+    })
+  await heard("open")
+  const answer = heard("message")
+  const expression = `process.mainModule.require("electron").BrowserWindow.getAllWindows()[0].close()`
+  socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression } }))
+  const { result } = JSON.parse((await answer).data)
+  socket.close()
+  expect(result.exceptionDetails === undefined, "se pulsa cerrar en la ventana", result)
 }
 
 async function quit(window) {
@@ -101,7 +119,7 @@ async function firstOpening() {
   )
   await capture(window, "primera-apertura")
 
-  await window.run("window.close()")
+  await pressCloseButton()
   await until("que la ventana se oculte", async () => !(await visible(window)))
   expect(app.child.exitCode === null, "al cerrar la ventana, la app sigue en el Dock")
   command("open", "-a", INSTALLED)

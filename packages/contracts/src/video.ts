@@ -51,9 +51,9 @@ export const SUITE_PARTS = ["video", "browser", "ffmpeg", "speech"] as const
 export type SuitePart = (typeof SUITE_PARTS)[number]
 
 export const PART_SYSTEMS: Readonly<Record<SuitePart, string>> = {
-  video: "Windows de 64 bits",
+  video: "Windows de 64 bits y macOS 13 o posterior",
   browser: "Windows de 64 bits y macOS 13 o posterior",
-  ffmpeg: "Windows de 64 bits",
+  ffmpeg: "Windows de 64 bits y macOS 13 o posterior",
   speech: "Windows de 64 bits",
 }
 

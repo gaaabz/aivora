@@ -125,17 +125,16 @@ describe("the video settings", () => {
     expect(html).not.toContain("winget")
   })
 
-  it("offers on a Mac only the browser for images and explains the rest", () => {
+  it("offers on a Mac everything but the subtitles and explains it", () => {
     const missing = { supported: false, install: { state: "absent" }, downloads: [] } as const
+    const absent = { install: { state: "absent" } } as const
     const mac = draw({
-      ...missing,
-      browser: { ...STATUS.browser, install: { state: "absent" } },
-      ffmpeg: { ...STATUS.ffmpeg, ...missing },
+      browser: { ...STATUS.browser, ...absent },
+      ffmpeg: { ...STATUS.ffmpeg, ...absent },
       speech: { ...STATUS.speech, ...missing },
     })
-    expect(mac).toContain("Descarga 133 MB y ocupa 304 MB")
-    expect(mac.match(/Descargar e instalar/g)).toHaveLength(1)
-    expect(mac.match(/Solo funciona en Windows de 64 bits\./g)).toHaveLength(3)
+    expect(mac.match(/Descargar e instalar/g)).toHaveLength(3)
+    expect(mac.match(/Solo funciona en Windows de 64 bits\./g)).toHaveLength(1)
   })
 
   it("explains an unsupported computer", () => {

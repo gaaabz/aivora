@@ -569,22 +569,33 @@ describe("listening to a video", () => {
 
 describe("the HyperFrames process", () => {
   it("gets its own folders, no telemetry and none of the user's variables", () => {
-    const env = renderEnvironment(
-      {
-        job: dir,
-        project: join(dir, "project"),
-        tools: {
-          cli: "cli",
-          gsap: "gsap",
-          browser: "browser",
-          ffmpeg: "ffmpeg",
-          ffprobe: "ffprobe",
+    const environment = (grouped: boolean) =>
+      renderEnvironment(
+        {
+          job: dir,
+          project: join(dir, "project"),
+          tools: {
+            cli: "cli",
+            gsap: "gsap",
+            browser: "browser",
+            ffmpeg: "ffmpeg",
+            ffprobe: "ffprobe",
+          },
+          scripted: true,
         },
-        scripted: true,
-      },
-      join(dir, "offline.cjs"),
-      { Path: "bin", USERPROFILE: "C:/Users/me", ANTHROPIC_API_KEY: "secret", NODE_OPTIONS: "-x" },
-    )
+        join(dir, "offline.cjs"),
+        {
+          Path: "bin",
+          USERPROFILE: "C:/Users/me",
+          ANTHROPIC_API_KEY: "secret",
+          NODE_OPTIONS: "-x",
+        },
+        grouped,
+      )
+    const env = environment(false)
+    expect(env).not.toHaveProperty("AIVORA_GROUP_LEADER")
+    expect(environment(true)).toMatchObject({ AIVORA_GROUP_LEADER: "1" })
+    expect(environment(true)).not.toHaveProperty("AIVORA_MEMORY_LIMIT_MB")
     expect(env).toMatchObject({
       Path: "bin",
       HYPERFRAMES_NO_TELEMETRY: "1",

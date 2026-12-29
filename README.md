@@ -23,11 +23,15 @@ ya tienes en tu equipo.
 - Para crear imágenes: Codex con un plan de pago de ChatGPT.
 - Para publicar: Claude Code.
 
-En macOS todavía no funcionan los vídeos, los subtítulos ni el dictado. Las imágenes diseñadas sí funcionan, desde
-macOS 13. Aivora indica en **Ajustes** qué puede instalar en tu equipo.
+En macOS todavía no funcionan los subtítulos ni el dictado. Las imágenes diseñadas y crear, convertir y editar vídeos
+sí funcionan, desde macOS 13. Aivora indica en **Ajustes** qué puede instalar en tu equipo.
 
 Las imágenes diseñadas, los vídeos, el dictado y la memoria usan programas adicionales. Aivora muestra qué va a
 descargar y lo instala solo si lo aceptas.
+
+Para los vídeos, Aivora descarga FFmpeg 9.1 (licencia GPLv3). En macOS lo compila
+[Martin Riedl](https://ffmpeg.martin-riedl.de), con su [código fuente](https://git.martin-riedl.de/ffmpeg/build-script),
+y en Windows, [Gyan Doshi](https://www.gyan.dev/ffmpeg/builds/).
 
 ## Instalación
 

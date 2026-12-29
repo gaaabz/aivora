@@ -86,6 +86,7 @@ export interface ProviderSetupCardProps {
   readonly auth?: ProviderAuthStatus
   readonly installed?: ProviderStatus["installed"]
   readonly ownPath?: boolean
+  readonly secondary?: boolean
   readonly onChange: OnProviderSetup
 }
 
@@ -95,6 +96,7 @@ export function ProviderSetupCard({
   auth,
   installed = false,
   ownPath = false,
+  secondary = false,
   onChange,
 }: ProviderSetupCardProps): JSX.Element | null {
   const { driver, state, task, percent, latest, signInUrl } = setup
@@ -148,7 +150,7 @@ export function ProviderSetupCard({
               href={signInUrl}
               target="_blank"
               rel="noreferrer"
-              className="flex min-h-8 w-fit items-center text-xs text-[#F2703A] underline underline-offset-2"
+              className="flex min-h-8 w-fit items-center text-xs text-brand underline underline-offset-2"
             >
               ¿No se abrió el navegador? Abrir la página
             </a>
@@ -175,7 +177,12 @@ export function ProviderSetupCard({
         title={`${name} no está instalado`}
         desc={`${size === undefined ? "Descarga" : `Descarga de ${megabytes(size)}`} oficial desde ${setup.source}. Aivora la comprueba antes de usarla.`}
       >
-        <Button type="button" size="sm" onClick={() => onChange({ action: "install", driver })}>
+        <Button
+          type="button"
+          variant={secondary ? "outline" : "default"}
+          size="sm"
+          onClick={() => onChange({ action: "install", driver })}
+        >
           {setup.error === undefined ? "Instalar" : "Reintentar"}
         </Button>
       </Step>,
@@ -190,6 +197,7 @@ export function ProviderSetupCard({
         >
           <Button
             type="button"
+            variant={secondary ? "outline" : "default"}
             size="sm"
             onClick={() => onChange({ action: "sign-in", driver, instanceId })}
           >
@@ -218,7 +226,12 @@ export function ProviderSetupCard({
           }
         >
           {setup.canUpdate ? (
-            <Button type="button" size="sm" onClick={() => onChange({ action: "update", driver })}>
+            <Button
+              type="button"
+              variant={secondary || steps.length > 0 ? "outline" : "default"}
+              size="sm"
+              onClick={() => onChange({ action: "update", driver })}
+            >
               Actualizar
             </Button>
           ) : null}

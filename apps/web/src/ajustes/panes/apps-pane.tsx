@@ -109,6 +109,7 @@ export function NetworkRows({
             <DialogClose asChild>
               <Button
                 type="button"
+                variant="outline"
                 size="sm"
                 disabled={disabled || publishing}
                 aria-label={`Abrir ${name}`}

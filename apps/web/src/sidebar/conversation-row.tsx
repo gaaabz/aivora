@@ -31,8 +31,9 @@ export function ConversationRow({
       data-selected={selected ? "true" : undefined}
       onClick={() => onSelect(conversation.id)}
       className={cn(
-        "flex w-full flex-col gap-1 rounded-lg py-(--list-pad) pr-3 pl-10 text-left outline-none hover:bg-surface-card focus-visible:ring-2 focus-visible:ring-line-strong",
-        selected && "bg-surface-selected hover:bg-surface-selected",
+        "flex w-full flex-col gap-1 rounded-lg py-(--list-pad) pr-3 pl-10 text-left outline-none hover:bg-surface-card focus-visible:ring-2 focus-visible:ring-ring",
+        selected &&
+          "relative bg-brand-tint before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-brand hover:bg-brand-tint",
       )}
     >
       <span className="flex w-full items-center gap-2">

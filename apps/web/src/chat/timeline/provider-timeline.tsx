@@ -58,7 +58,7 @@ function Activity({ active }: { readonly active: boolean }): JSX.Element | null 
       data-slot-name="activity"
       aria-label="En curso"
       strokeWidth={1.7}
-      className="size-3 animate-spin text-brand"
+      className="size-3 animate-spin"
     />
   )
 }

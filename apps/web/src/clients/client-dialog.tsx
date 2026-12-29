@@ -192,11 +192,7 @@ export function ClientForm({ client, onSave, onClose }: ClientFormProps): JSX.El
         >
           Cancelar
         </Button>
-        <Button
-          type="submit"
-          disabled={saving}
-          className="h-8 rounded-lg bg-[#F2703A] px-3 font-medium text-white hover:bg-[#F2703A]/90"
-        >
+        <Button type="submit" disabled={saving} className="h-8 rounded-lg px-3">
           Guardar
         </Button>
       </div>

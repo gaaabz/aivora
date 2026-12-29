@@ -69,6 +69,7 @@ export function ObsidianNotes({ status, onFolder }: ObsidianNotesProps): JSX.Ele
               />
               <Button
                 type="submit"
+                variant="outline"
                 size="sm"
                 disabled={saving || folder.trim() === "" || folder.trim() === obsidianFolder}
               >

@@ -124,7 +124,7 @@ function SingleOptions({
               className={cn(
                 "flex size-4 items-center justify-center rounded-full border",
                 selected === index
-                  ? "border-brand bg-brand text-(--ink-950)"
+                  ? "border-primary bg-primary text-primary-foreground"
                   : "border-(--ink-300)",
               )}
             >
@@ -173,7 +173,7 @@ function MultiOptions({
                 onFocus={() => onFocusOption(index)}
                 onBlur={() => onFocusOption(null)}
                 aria-label={option.label}
-                className="size-4 rounded-xs border-(--ink-300) bg-transparent shadow-none data-[state=checked]:border-brand data-[state=checked]:bg-brand data-[state=checked]:text-(--ink-950) dark:bg-transparent dark:data-[state=checked]:bg-brand"
+                className="size-4 rounded-xs border-(--ink-300) bg-transparent shadow-none dark:bg-transparent"
               />
             </OptionBody>
           </Label>

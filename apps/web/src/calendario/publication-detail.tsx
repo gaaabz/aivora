@@ -168,11 +168,7 @@ export function PublicationDetailBody({
           </Button>
         )}
         {approve !== undefined ? (
-          <Button
-            className="h-8 flex-1 rounded-lg bg-[#EDEDEF] font-medium text-[#0A0A0B] hover:bg-[#EDEDEF]/90"
-            disabled={busy}
-            onClick={onApprove}
-          >
+          <Button className="h-8 flex-1 rounded-lg" disabled={busy} onClick={onApprove}>
             {busy ? "Guardando…" : approve}
           </Button>
         ) : null}

@@ -120,8 +120,8 @@ export function PlanCard({ markdown, streaming }: PlanCardProps): JSX.Element {
 
 const TODO_ICONS: Readonly<Record<TodoStepStatus, { Icon: LucideIcon; className: string }>> = {
   pending: { Icon: CircleIcon, className: "text-muted-foreground" },
-  running: { Icon: LoaderCircleIcon, className: "text-brand animate-spin" },
-  completed: { Icon: CheckIcon, className: "text-primary" },
+  running: { Icon: LoaderCircleIcon, className: "animate-spin" },
+  completed: { Icon: CheckIcon, className: "text-foreground" },
 }
 
 export interface TodoListCardProps {

@@ -139,7 +139,7 @@ export function BrandCaptureBar({
         </ToggleGroup>
         <div className="ml-auto flex items-center gap-2">
           {choice === null ? (
-            <Button type="button" size="sm" disabled={busy} onClick={onCapture}>
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onCapture}>
               <BookmarkPlus aria-hidden="true" className="size-4" />
               {busy ? "Guardando…" : "Guardar en la marca"}
             </Button>
@@ -258,7 +258,9 @@ export function BrandCaptureChoice({
                   aria-hidden="true"
                   className={cn(
                     "absolute top-2 right-2 flex size-6 items-center justify-center rounded-md border",
-                    chosen ? "border-brand bg-brand text-(--ink-950)" : "border-white bg-black/60",
+                    chosen
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-white bg-black/60",
                   )}
                 >
                   {chosen ? <Check className="size-4" /> : null}

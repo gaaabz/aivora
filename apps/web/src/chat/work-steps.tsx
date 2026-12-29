@@ -37,7 +37,7 @@ const STATUS: Readonly<Record<WorkState, { label: string; Icon: LucideIcon; clas
     updated: {
       label: "En curso",
       Icon: LoaderCircleIcon,
-      className: "text-brand [&>svg]:animate-spin",
+      className: "[&>svg]:animate-spin",
     },
     completed: { label: "Completado", Icon: CheckIcon, className: "text-success" },
     failed: { label: "Falló", Icon: XIcon, className: "text-danger" },

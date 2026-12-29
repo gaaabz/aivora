@@ -20,7 +20,7 @@ const DEFAULT_TIME = TIMES[0]
 const WEEKDAY_INITIALS = ["D", "L", "M", "X", "J", "V", "S"] as const
 
 const OPTION =
-  "rounded-[8px] border border-line-1 bg-[#17171A] text-[#D4D4D8] hover:border-white/20 hover:bg-[#17171A] hover:text-[#D4D4D8] data-[state=on]:border-[#EDEDEF] data-[state=on]:bg-[#EDEDEF] data-[state=on]:text-[#0A0A0B]"
+  "rounded-[8px] border border-line-1 bg-[#17171A] text-[#D4D4D8] hover:border-white/20 hover:bg-[#17171A] hover:text-[#D4D4D8] data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
 
 const NAV =
   "flex size-8 items-center justify-center rounded-[7px] text-[#A1A1AA] hover:bg-[#1C1C1F] hover:text-[#A1A1AA] aria-disabled:text-(--ink-350) aria-disabled:opacity-100 disabled:text-(--ink-350) disabled:opacity-100 [&_svg]:size-4"
@@ -38,7 +38,7 @@ const CALENDAR_CLASSES = {
   today: "bg-transparent",
   disabled: "opacity-100",
   day_button:
-    "h-8 rounded-[7px] text-sm text-[#D4D4D8] hover:bg-[#1C1C1F] hover:text-[#D4D4D8] group-data-[today=true]/day:font-semibold group-data-[today=true]/day:text-brand disabled:text-(--ink-350) disabled:opacity-100 data-[selected-single=true]:bg-[#EDEDEF] data-[selected-single=true]:font-semibold data-[selected-single=true]:text-[#0A0A0B] data-[selected-single=true]:hover:bg-[#EDEDEF]",
+    "h-8 rounded-[7px] text-sm text-[#D4D4D8] hover:bg-[#1C1C1F] hover:text-[#D4D4D8] group-data-[today=true]/day:font-semibold group-data-[today=true]/day:text-brand disabled:text-(--ink-350) disabled:opacity-100 data-[selected-single=true]:font-semibold data-[selected-single=true]:text-primary-foreground! data-[selected-single=true]:hover:bg-primary",
 }
 
 export function scheduleLabel(date: string, time: string): string {
@@ -137,7 +137,7 @@ export function LoteSchedule({
               className={cn(
                 "flex h-14 flex-col gap-0 rounded-[8px] border px-0 font-normal hover:border-white/20",
                 other
-                  ? "border-[#EDEDEF] bg-[#EDEDEF] text-[#0A0A0B] hover:bg-[#EDEDEF] hover:text-[#0A0A0B]"
+                  ? "border-primary bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground dark:hover:bg-primary"
                   : "border-line-1 bg-[#17171A] text-[#D4D4D8] hover:bg-[#17171A] hover:text-[#D4D4D8]",
               )}
             >
@@ -199,7 +199,7 @@ export function LoteSchedule({
           <div
             className={cn(
               "flex h-10 items-center gap-2 rounded-[8px] border bg-[#17171A] pr-1 pl-3",
-              custom ? "border-[#EDEDEF]" : "border-line-1",
+              custom ? "border-brand" : "border-line-1",
             )}
           >
             <ClockIcon aria-hidden="true" strokeWidth={2} className="size-4 text-(--ink-250)" />

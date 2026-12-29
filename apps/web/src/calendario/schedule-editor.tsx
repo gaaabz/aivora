@@ -84,6 +84,7 @@ export function ScheduleEditor({
           Cancelar
         </Button>
         <Button
+          variant="secondary"
           size="sm"
           className="flex-1"
           disabled={busy || !complete || !changed}

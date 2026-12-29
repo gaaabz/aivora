@@ -33,11 +33,11 @@
   --line-3: rgba(255, 255, 255, 0.1);
   --line-strong: rgba(255, 255, 255, 0.2);
 
-  --brand: #f2703a;
-  --brand-hover: #ff8a57;
-  --brand-soft: #f59e6b;
-  --brand-tint: rgba(242, 112, 58, 0.08);
-  --brand-ring: rgba(242, 112, 58, 0.45);
+  --brand: #ff5a00;
+  --brand-solid: #d14700;
+  --brand-foreground: #ffffff;
+  --brand-tint: color-mix(in srgb, var(--brand) 12%, transparent);
+  --brand-ring: color-mix(in srgb, var(--brand) 45%, transparent);
   --info: #60a5fa;
   --info-soft: #93c5fd;
   --info-tint: rgba(96, 165, 250, 0.12);
@@ -80,8 +80,8 @@
   --card-foreground: var(--ink-50);
   --popover: var(--ink-775);
   --popover-foreground: var(--ink-50);
-  --primary: var(--ink-50);
-  --primary-foreground: var(--ink-950);
+  --primary: var(--brand-solid);
+  --primary-foreground: var(--brand-foreground);
   --secondary: var(--ink-700);
   --secondary-foreground: var(--ink-50);
   --muted: var(--ink-800);
@@ -192,8 +192,6 @@
   --color-sidebar-ring: var(--sidebar-ring);
 
   --color-brand: var(--brand);
-  --color-brand-hover: var(--brand-hover);
-  --color-brand-soft: var(--brand-soft);
   --color-brand-tint: var(--brand-tint);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
@@ -292,6 +290,11 @@
 [data-slot="button"][data-size="xs"] {
   font-size: var(--type-secondary);
   line-height: 16px;
+}
+
+[data-slot="button"][data-variant="link"],
+[data-slot="progress"] {
+  --primary: var(--ink-50);
 }
 
 [data-slot="checkbox"],

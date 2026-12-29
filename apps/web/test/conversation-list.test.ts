@@ -78,6 +78,7 @@ describe("ConversationList", () => {
     const html = renderList("t5")
     expect(html.match(/aria-current="true"/g)).toHaveLength(1)
     expect(rowOf(html, "Copys para campaña de Navidad")).toContain('aria-current="true"')
+    expect(html.match(/before:bg-brand/g)).toHaveLength(1)
     expect(renderList()).not.toContain("aria-current")
   })
 })

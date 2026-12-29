@@ -22,8 +22,8 @@ export const STATUS: Record<ConversationStatus, StatusStyle> = {
   working: {
     label: "Trabajando",
     icon: LoaderCircle,
-    iconClass: "animate-aiv-spin text-[#60A5FA]",
-    textClass: "text-[#93C5FD]",
+    iconClass: "animate-aiv-spin",
+    textClass: "",
   },
   waiting: {
     label: "En espera",
@@ -35,7 +35,7 @@ export const STATUS: Record<ConversationStatus, StatusStyle> = {
     label: "Te pregunta",
     icon: MessageCircleQuestion,
     iconClass: "text-brand",
-    textClass: "text-[#F59E6B]",
+    textClass: "text-brand",
   },
   done: {
     label: "Listo",

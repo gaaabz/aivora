@@ -23,13 +23,14 @@ export interface Preferences {
 export interface Accent {
   readonly name: string
   readonly color: string
+  readonly solid: string
 }
 
 export const ACCENTS: readonly Accent[] = [
-  { name: "Ámbar Aivora", color: "#F2703A" },
-  { name: "Océano", color: "#3B9EE8" },
-  { name: "Bosque", color: "#3FB27F" },
-  { name: "Iris", color: "#8B7CF6" },
+  { name: "Ámbar Aivora", color: "#FF5A00", solid: "#D14700" },
+  { name: "Océano", color: "#3B9EE8", solid: "#1779C2" },
+  { name: "Bosque", color: "#3FB27F", solid: "#2E835D" },
+  { name: "Iris", color: "#8B7CF6", solid: "#705DF4" },
 ]
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -40,7 +41,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   workingSection: true,
   confirmArchive: false,
   confirmDelete: true,
-  accent: "#F2703A",
+  accent: "#FF5A00",
   density: "medium",
   chatWidth: "comfortable",
 }
@@ -76,6 +77,15 @@ export function parsePreferences(raw: string | null | undefined): Preferences {
   return { ...DEFAULT_PREFERENCES, ...Object.fromEntries(valid) }
 }
 
+export function textOn(background: string): "#FFFFFF" | "#000000" {
+  const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((start) => {
+    const value = Number.parseInt(background.slice(start, start + 2), 16) / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+  return 1.05 / (luminance + 0.05) >= 4.5 ? "#FFFFFF" : "#000000"
+}
+
 export interface AppearanceTarget {
   readonly style: { setProperty(name: string, value: string): void }
   readonly dataset: Record<string, string | undefined>
@@ -85,7 +95,10 @@ export function applyAppearance(
   { accent, density, chatWidth }: Preferences,
   target: AppearanceTarget,
 ): void {
+  const solid = ACCENTS.find(({ color }) => color === accent)?.solid ?? accent
   target.style.setProperty("--brand", accent)
+  target.style.setProperty("--brand-solid", solid)
+  target.style.setProperty("--brand-foreground", textOn(solid))
   target.dataset.density = density
   target.dataset.chatWidth = chatWidth
 }

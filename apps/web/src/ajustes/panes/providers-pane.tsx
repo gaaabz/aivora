@@ -43,7 +43,7 @@ import { ProviderAccentColorPicker } from "./provider-accent-color-picker"
 import { type OnProviderSetup, ProviderSetupCard, setupLabel } from "./provider-setup-card"
 
 const SWITCH_CLASS =
-  "cursor-pointer data-[state=checked]:bg-[#F2703A] data-[state=unchecked]:bg-[#3F3F46] dark:data-[state=unchecked]:bg-[#3F3F46]"
+  "cursor-pointer data-[state=unchecked]:bg-[#3F3F46] dark:data-[state=unchecked]:bg-[#3F3F46]"
 
 const FIELD_CLASS = "h-8 rounded-lg border-white/10 bg-[#141416] px-3 text-[#EDEDEF]"
 
@@ -656,6 +656,7 @@ export function ProvidersView(props: ProvidersViewProps): JSX.Element {
                       {on && canInstall(view) && onSetup !== undefined ? (
                         <Button
                           type="button"
+                          variant="outline"
                           size="sm"
                           aria-label={`Instalar ${view.displayName}`}
                           onClick={() => {

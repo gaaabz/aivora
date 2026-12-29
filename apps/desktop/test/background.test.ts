@@ -41,6 +41,13 @@ function open(change: Partial<BackgroundOptions> = {}) {
   })
   const window = Object.assign(new EventEmitter(), {
     hidden: false,
+    fullScreen: false,
+    isFullScreen() {
+      return this.fullScreen
+    },
+    setFullScreen(on: boolean) {
+      this.fullScreen = on
+    },
     hide() {
       this.hidden = true
     },
@@ -107,6 +114,26 @@ describe("background", () => {
       },
     })
     expect(broken.close()).toBe("closed")
+  })
+
+  it("stays in the Dock of macOS until the app quits", () => {
+    const { background, close, window } = open({ createTray: undefined, staysInDock: true })
+    expect(close()).toBe("hidden")
+
+    let prevented = false
+    window.hidden = false
+    window.fullScreen = true
+    window.emit("close", {
+      preventDefault: () => {
+        prevented = true
+      },
+    })
+    expect([prevented, window.fullScreen, window.hidden]).toEqual([true, false, false])
+    window.emit("leave-full-screen")
+    expect(window.hidden).toBe(true)
+
+    background.leave()
+    expect(close()).toBe("closed")
   })
 
   it("keeps the computer awake only while the setting is on", () => {

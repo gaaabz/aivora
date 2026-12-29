@@ -47,6 +47,7 @@ import { DictationButton } from "./dictation/dictation-button"
 import { appended } from "./dictation/transcribe"
 import { useDictation } from "./dictation/use-dictation"
 import {
+  currentPlatform,
   type DispatchMode,
   hasDispatchModifier,
   modifierLabel,
@@ -183,10 +184,6 @@ export interface ComposerTurnProps {
   readonly onStop: () => void
   readonly onResume: () => void
   readonly meter?: JSX.Element | null
-}
-
-export function currentPlatform(): string | undefined {
-  return typeof navigator === "undefined" ? undefined : navigator.platform
 }
 
 const NOT_SENT = "the message was not sent"

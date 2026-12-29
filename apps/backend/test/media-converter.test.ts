@@ -164,6 +164,11 @@ describe("the converter", () => {
       code: "converter_missing",
       message: expect.stringContaining("editar vídeos"),
     })
+    const unsupported = createMediaConverter({ tools: () => undefined, supported: false })
+    await expect(unsupported.work(signal, async () => 1)).rejects.toMatchObject({
+      code: "library_failed",
+      message: expect.stringContaining("Windows de 64 bits"),
+    })
     const converter = createMediaConverter({ tools: () => ({ ffmpeg: "a", ffprobe: "b" }) })
     const order: string[] = []
     const job = (name: string) =>

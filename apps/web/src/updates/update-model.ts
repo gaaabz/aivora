@@ -23,8 +23,11 @@ export function nextUpdateAction({ status }: AppUpdateState): AppUpdateAction | 
 }
 
 export function updateTooltip(state: AppUpdateState): string {
-  const { status, version, downloadPercent, message } = state
+  const { status, version, downloadPercent, message, opensDownloadPage } = state
   if (status === "available") {
+    if (opensDownloadPage) {
+      return `Versión ${version} disponible. Pulsa para abrir la página de descarga.`
+    }
     return message === null
       ? `Actualización ${version} lista para descargar`
       : `La descarga de ${version} falló. Pulsa para reintentar.`
@@ -47,13 +50,15 @@ export function updateLabel(state: AppUpdateState): string {
 
 export function updateCardTitle(state: AppUpdateState): string {
   if (state.status === "available" && state.message === null) {
-    return "Actualización lista para descargar"
+    return state.opensDownloadPage
+      ? "Versión nueva disponible"
+      : "Actualización lista para descargar"
   }
   return state.status === "downloaded" ? "Actualización lista para instalar" : updateTooltip(state)
 }
 
-export function updateButtonLabel({ status }: AppUpdateState): string {
-  if (status === "available") return "Descargar"
+export function updateButtonLabel({ status, opensDownloadPage }: AppUpdateState): string {
+  if (status === "available") return opensDownloadPage ? "Abrir la descarga" : "Descargar"
   if (status === "downloaded") return "Instalar"
   if (status === "checking") return "Buscando…"
   if (status === "downloading") return "Descargando…"

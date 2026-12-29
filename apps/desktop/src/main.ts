@@ -19,7 +19,7 @@ import {
   Tray,
   type WebContents,
 } from "electron"
-import { NsisUpdater } from "electron-updater"
+import { MacUpdater, NsisUpdater } from "electron-updater"
 import { type AppUpdates, createAppUpdates } from "./app-updates.ts"
 import { type BackendHandle, createQuitGuard, routeMainFailure, startBackend } from "./backend.ts"
 import { type BackendSupervisor, createBackendSupervisor } from "./backend-supervisor.ts"
@@ -103,6 +103,7 @@ import {
   withoutRedirectingSwitches,
 } from "./installed-app.ts"
 import { createLotesClient } from "./lotes.ts"
+import { macMenu } from "./mac-menu.ts"
 import { readMedia } from "./media.ts"
 import { createMemoryClient } from "./memory.ts"
 import { pieceFiles } from "./piece-files.ts"
@@ -146,6 +147,7 @@ if (app.isPackaged) {
 
 /** Time the page gets to settle before a screenshot, so the status text is painted. */
 const SHOT_SETTLE_MS = 1_200
+const MAC = process.platform === "darwin"
 
 let mainWindow: BrowserWindow | undefined
 let backend: BackendSupervisor | undefined
@@ -349,8 +351,8 @@ function serveInterface(): void {
   })
 }
 
-function createUpdater(): NsisUpdater {
-  const updater = new NsisUpdater()
+function createUpdater(): MacUpdater | NsisUpdater {
+  const updater = MAC ? new MacUpdater() : new NsisUpdater()
   updater.autoDownload = false
   updater.autoInstallOnAppQuit = false
   updater.disableWebInstaller = true
@@ -715,6 +717,7 @@ async function start(): Promise<void> {
   const keeper = createBackground({
     filePath: join(app.getPath("userData"), "background-settings.json"),
     createTray: await trayFactory(),
+    staysInDock: MAC,
     sleepBlocker: powerSaveBlocker,
     onLog: log,
   })
@@ -724,6 +727,7 @@ async function start(): Promise<void> {
     keeper.change(change),
   )
 
+  if (MAC) Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu()))
   const window = createWindow(rendererUrl)
   mainWindow = window
   keeper.attach(window)
@@ -736,6 +740,7 @@ async function start(): Promise<void> {
     },
     quit: () => app.quit(),
     relaunch: () => app.relaunch(),
+    ...(MAC ? { openPage: openExternalLink } : {}),
     onLog: log,
   })
   updates = appUpdates
@@ -883,6 +888,8 @@ app.on("before-quit", (event) => {
 })
 
 app.on("quit", () => updates?.installOnQuit())
+
+app.on("activate", revealWindow)
 
 app.on("second-instance", () => {
   if (mainWindow?.isDestroyed()) app.relaunch()

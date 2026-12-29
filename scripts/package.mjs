@@ -12,6 +12,9 @@ const PUBLISH = publishTarget(TEST_FEED)
 const WORK = TEST_FEED === undefined ? "dist/installer" : `dist/update-test/${VERSION}`
 const APP = `${WORK}/app`
 const LICENSES = `${WORK}/licenses`
+const MAC = process.platform === "darwin"
+const ICON = join(ROOT, "apps/web/src/assets/aivora-isotype.png")
+const NOTICES = [{ from: LICENSES, to: "licenses" }]
 
 rmSync(join(ROOT, WORK), { recursive: true, force: true })
 mkdirSync(join(ROOT, LICENSES), { recursive: true })
@@ -47,18 +50,27 @@ writeFileSync(
 
 await pack({
   projectDir: ROOT,
-  targets: Platform.WINDOWS.createTarget("nsis", Arch.x64),
+  targets: MAC
+    ? Platform.MAC.createTarget("dmg", Arch[process.arch])
+    : Platform.WINDOWS.createTarget("nsis", Arch.x64),
   publish: "never",
   config: {
     appId: APP_ID,
     productName: APP_NAME,
     directories: { app: APP, output: `${WORK}/out` },
     files: ["**/*", "!**/node_modules/**"],
-    extraFiles: [{ from: LICENSES, to: "licenses" }],
+    ...(MAC ? { extraResources: NOTICES } : { extraFiles: NOTICES }),
     electronLanguages: ["es", "es-419", "en-US"],
     npmRebuild: false,
     publish: PUBLISH,
-    win: { icon: join(ROOT, "apps/web/src/assets/aivora-isotype.png") },
+    win: { icon: ICON },
+    mac: {
+      icon: ICON,
+      category: "public.app-category.productivity",
+      identity: "-",
+      notarize: false,
+    },
+    dmg: { artifactName: `Aivora-${VERSION}-mac-${process.arch}.dmg` },
     nsis: {
       artifactName: `Aivora-Setup-${VERSION}-x64.exe`,
       oneClick: true,

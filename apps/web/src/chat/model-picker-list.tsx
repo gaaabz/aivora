@@ -9,6 +9,7 @@ import {
 } from "@/components/ai-elements/model-selector"
 import { Command } from "@/components/ui/command"
 import { cn } from "@/lib/utils"
+import { currentPlatform, isMacPlatform } from "./dispatch-mode"
 import type { ChatSelection, ModelTabId, PickerModel, PickerSection } from "./model-picker"
 import { favoriteKeyFor, SHORTCUT_COUNT } from "./model-picker"
 import { Logo } from "./model-picker-rail"
@@ -144,6 +145,7 @@ export function ModelPickerList({
   onModel,
   onFavorite,
 }: ModelPickerListProps): JSX.Element {
+  const shortcutPrefix = isMacPlatform(currentPlatform()) ? "⌘" : "Ctrl+"
   const searching = query.trim() !== ""
   const shownNotice = searching ? undefined : notice
   const grouped = sections !== undefined && sections.length > 0
@@ -207,7 +209,7 @@ export function ModelPickerList({
           )}
           {disabled || index >= SHORTCUT_COUNT ? null : (
             <ModelSelectorShortcut className="ml-0 inline-flex h-5 min-w-5 flex-none items-center justify-center rounded-xs bg-surface-hover px-1 text-xs font-medium tracking-normal text-(--ink-200)">
-              {`Ctrl+${String(index + 1)}`}
+              {`${shortcutPrefix}${String(index + 1)}`}
             </ModelSelectorShortcut>
           )}
         </ModelSelectorItem>

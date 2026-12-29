@@ -5,6 +5,7 @@ import type { BrowserWindow, PowerSaveBlocker } from "electron"
 export interface BackgroundOptions {
   readonly filePath: string
   readonly createTray: (() => { destroy(): void }) | undefined
+  readonly staysInDock?: boolean
   readonly sleepBlocker: Pick<PowerSaveBlocker, "start" | "stop">
   readonly onLog: (line: string) => void
 }
@@ -12,7 +13,9 @@ export interface BackgroundOptions {
 export interface Background {
   state(): BackgroundState
   change(change: unknown): BackgroundState
-  attach(window: Pick<BrowserWindow, "on" | "hide">): void
+  attach(
+    window: Pick<BrowserWindow, "on" | "once" | "hide" | "isFullScreen" | "setFullScreen">,
+  ): void
   leave(): void
 }
 
@@ -35,7 +38,7 @@ function readSettings(filePath: string): BackgroundSettings {
 }
 
 export function createBackground(options: BackgroundOptions): Background {
-  const { filePath, createTray, sleepBlocker, onLog } = options
+  const { filePath, createTray, staysInDock = false, sleepBlocker, onLog } = options
   let settings = readSettings(filePath)
   let tray: { destroy(): void } | undefined
   let blocker: number | undefined
@@ -80,8 +83,13 @@ export function createBackground(options: BackgroundOptions): Background {
         leaving = true
       })
       window.on("close", (event) => {
-        if (leaving || tray === undefined) return
+        if (leaving || (tray === undefined && !staysInDock)) return
         event.preventDefault()
+        if (staysInDock && window.isFullScreen()) {
+          window.once("leave-full-screen", () => window.hide())
+          window.setFullScreen(false)
+          return
+        }
         window.hide()
       })
     },

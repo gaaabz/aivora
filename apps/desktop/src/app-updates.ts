@@ -1,6 +1,11 @@
 import { existsSync } from "node:fs"
-import { type AppUpdateAction, type AppUpdateState, isAppUpdateAction } from "@aivora/contracts"
-import type { NsisUpdater, UpdateCheckResult } from "electron-updater"
+import {
+  type AppUpdateAction,
+  type AppUpdateState,
+  isAppUpdateAction,
+  RELEASES_URL,
+} from "@aivora/contracts"
+import type { AppUpdater, NsisUpdater, UpdateCheckResult } from "electron-updater"
 import { releaseNotes } from "./release-notes.ts"
 
 export const FIRST_CHECK_MS = 15_000
@@ -11,10 +16,8 @@ export const STALL_TIMEOUT_MS = 60_000
 const FILES_NOT_READY = "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND"
 const NO_NOTES = { items: [], totalItems: 0 }
 
-export type Updater = Pick<
-  NsisUpdater,
-  "checkForUpdates" | "downloadUpdate" | "install" | "on" | "once"
->
+export type Updater = Pick<AppUpdater, "checkForUpdates" | "downloadUpdate" | "on" | "once"> &
+  Partial<Pick<NsisUpdater, "install">>
 
 export interface AppUpdatesOptions {
   readonly currentVersion: string
@@ -22,6 +25,7 @@ export interface AppUpdatesOptions {
   readonly onState: (state: AppUpdateState) => void
   readonly quit: () => void
   readonly relaunch: () => void
+  readonly openPage?: (url: string) => void
   readonly onLog?: (line: string) => void
 }
 
@@ -68,6 +72,7 @@ export function createAppUpdates(options: AppUpdatesOptions): AppUpdates {
     notes: NO_NOTES,
     downloadPercent: null,
     message: null,
+    opensDownloadPage: options.openPage !== undefined,
   }
   if (options.updater === undefined) {
     state = {
@@ -134,6 +139,10 @@ export function createAppUpdates(options: AppUpdatesOptions): AppUpdates {
 
   async function download(): Promise<void> {
     if (state.status !== "available") return
+    if (options.openPage !== undefined) {
+      options.openPage(`${RELEASES_URL}/tag/v${encodeURIComponent(state.version ?? "")}`)
+      return
+    }
     await ask().catch((error: unknown) => log(`update check failed: ${String(error)}`))
     if (state.status !== "available") return
     set({ status: "downloading", downloadPercent: 0, message: null })
@@ -196,7 +205,7 @@ export function createAppUpdates(options: AppUpdatesOptions): AppUpdates {
       if (!installing) return
       updater.once("error", () => options.relaunch())
       log("starting the installer")
-      updater.install(true, true)
+      updater.install?.(true, true)
     },
   }
 }

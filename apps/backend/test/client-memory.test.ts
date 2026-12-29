@@ -335,15 +335,27 @@ describe("the approval of lessons", () => {
   })
 
   it("never offers a message, another client's lesson or a chat without a client", async () => {
-    await saveFor("luna", "Ajena")
-    await saveFor(undefined, "Sin cliente")
+    const other = await saveFor("luna", "Ajena")
+    const loose = await saveFor(undefined, "Sin cliente")
     await createMemories(serviceWith()).of("a").recall("sol", "Un mensaje de la persona")
-    const outcome = await review({ approve: { id: 1, revision: 1 } })
-    expect(outcome).toMatchObject({ refusal: expect.any(String), total: 1 })
-    expect(outcome.ok && outcome.entries).toEqual([
-      { kind: "message", id: 1, text: "Un mensaje de la persona", at: expect.any(String) },
-    ])
-    expect(approvals.list(project)).toEqual([])
+    const message = prompts.find((prompt) => prompt.project === project)
+    const listed = {
+      kind: "message",
+      id: message?.id,
+      text: "Un mensaje de la persona",
+      at: "2026-12-22T10:00:00Z",
+    }
+    for (const id of [Number(message?.id), other.id, loose.id]) {
+      expect(await review({ approve: { id, revision: 1 } })).toEqual({
+        ok: true,
+        entries: [listed],
+        total: 1,
+        refusal: expect.stringContaining("cambió"),
+      })
+    }
+    for (const owner of [project, memoryProject("luna"), memoryProject(undefined)]) {
+      expect(approvals.list(owner)).toEqual([])
+    }
     const general = await memoryEntries(serviceWith(), approvals, {})
     expect(general).toMatchObject({ total: 2 })
     expect(general.ok && general.entries.some((entry) => "lesson" in entry)).toBe(false)

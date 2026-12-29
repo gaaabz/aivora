@@ -69,18 +69,18 @@ describe("the memory route", () => {
         message: "La memoria no está disponible ahora.",
       })
       const approval = JSON.stringify({ clientId: "sol", approve: { id: 1, revision: 1 } })
-      for (const reachable of [
-        {},
-        origin,
-        { authorization: "Bearer launch" },
-        { ...origin, authorization: "Bearer private" },
-      ]) {
+      for (const [reachable, status] of [
+        [{}, 401],
+        [origin, 401],
+        [{ ...origin, authorization: "Bearer private" }, 401],
+        [{ authorization: "Bearer launch" }, 403],
+      ] as const) {
         const refused = await fetch(`${url}/entries`, {
           method: "POST",
           headers: reachable,
           body: approval,
         })
-        expect(refused.status).toBe(401)
+        expect(refused.status).toBe(status)
       }
       expect(cliEnvironment({ [BACKEND_TOKEN_ENV]: "launch" })).toEqual({})
       expect((await send("obsidian", "PUT", { folder: 3 })).status).toBe(400)

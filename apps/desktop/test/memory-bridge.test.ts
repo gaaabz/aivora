@@ -66,6 +66,11 @@ describe("the memory bridge", () => {
       url: "http://127.0.0.1:1/memory/entries",
       init: { method: "POST", body: '{"forget":"all"}' },
     })
+    const approve = { id: 1, revision: 2 }
+    await expect(client.entries({ approve })).resolves.toMatchObject({ ok: false })
+    expect(requests).toHaveLength(1)
+    await client.entries({ clientId: "sol", approve })
+    expect(requests[1]?.init?.body).toBe(JSON.stringify({ clientId: "sol", approve }))
     const refused = clientWith(() => Response.json({ message: "No existe." }, { status: 400 }))
     await expect(refused.client.setObsidianFolder("C:/no")).resolves.toEqual({
       ok: false,

@@ -12,6 +12,8 @@ Cualquiera puede abrir un issue, hacer un fork y proponer un cambio.
 
 No incluyas claves, datos de clientes ni rutas de tu equipo en el código, los mensajes ni las capturas.
 
+Las contribuciones se aceptan con la misma licencia del proyecto, [MIT](LICENSE).
+
 ## Comprobaciones
 
 Cada PR ejecuta el formato, los tipos y todas las pruebas en Linux y Windows. El resultado final es

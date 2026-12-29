@@ -1,17 +1,22 @@
 import {
   MAX_MEMORY_QUERY_LENGTH,
+  MEMORY_LESSON_LIMITS,
   type MemoryBridge,
   type MemoryEntriesOutcome,
   type MemoryEntriesRequest,
   type MemoryEntry,
   type MemoryEntryRef,
+  type MemoryLesson,
+  type MemoryLessonEdit,
+  type MemoryLessonRef,
 } from "@aivora/contracts"
-import { Trash2 } from "lucide-react"
-import type { JSX } from "react"
+import { Check, Pencil, Trash2 } from "lucide-react"
+import type { FormEvent, JSX } from "react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 
 import { NO_MEMORY_BRIDGE_MESSAGE, readMemoryBridge } from "./memory-status"
 
@@ -19,7 +24,36 @@ const SEARCH_DELAY_MS = 250
 const FORGET_ALL_TEXT =
   "Se borrará de la memoria todo lo de esta lista, también la copia guardada de la última actualización. No se puede deshacer. Lo escrito en los chats sigue en esos chats."
 
+const LESSONS_TEXT =
+  "Aprobar una lección decide si se podrá compartir. Aivora recuerda también las pendientes."
+const FIELD_CLASS = "rounded-lg border-white/10 bg-[#141416] px-3 text-sm text-[#EDEDEF]"
+
 export type Forgettable = MemoryEntryRef | "all"
+
+export type MemoryChange = Pick<MemoryEntriesRequest, "forget" | "approve" | "edit">
+
+function dateOf(at: string): string {
+  return new Date(at).toLocaleDateString("es", { dateStyle: "medium" })
+}
+
+export function lessonStatus({ state, approved }: MemoryLesson): string {
+  if (approved === undefined) return "Pendiente"
+  const approval = `${approved.author}, ${dateOf(approved.at)}`
+  return state === "approved"
+    ? `Aprobada · ${approval}`
+    : `Pendiente · Se conserva la versión aprobada (${approval})`
+}
+
+export function afterChange(
+  previous: MemoryEntriesOutcome | undefined,
+  answer: MemoryEntriesOutcome,
+  change: MemoryChange,
+): MemoryEntriesOutcome {
+  const reviewing = change.approve !== undefined || change.edit !== undefined
+  return reviewing && !answer.ok && previous?.ok === true
+    ? { ...previous, refusal: answer.message }
+    : answer
+}
 
 export async function askEntries(
   bridge: MemoryBridge | undefined,
@@ -33,17 +67,97 @@ export async function askEntries(
   }
 }
 
+function LessonForm({
+  edit,
+  approved,
+  disabled,
+  onEditing,
+  onEdit,
+}: {
+  readonly edit: MemoryLessonEdit
+  readonly approved: boolean
+  readonly disabled: boolean
+  readonly onEditing: (edit: MemoryLessonEdit | undefined) => void
+  readonly onEdit: (edit: MemoryLessonEdit) => void
+}): JSX.Element {
+  const submit = (event: FormEvent): void => {
+    event.preventDefault()
+    onEdit(edit)
+  }
+  return (
+    <li className="border-t border-white/5 p-3 first:border-t-0">
+      <form onSubmit={submit} className="flex flex-col gap-2">
+        <Input
+          value={edit.title}
+          autoFocus
+          maxLength={MEMORY_LESSON_LIMITS.titleLength}
+          aria-label="Título de la lección"
+          onChange={(event) => onEditing({ ...edit, title: event.target.value })}
+          className={FIELD_CLASS}
+        />
+        <Textarea
+          value={edit.text}
+          maxLength={MEMORY_LESSON_LIMITS.textLength}
+          aria-label="Texto de la lección"
+          onChange={(event) => onEditing({ ...edit, text: event.target.value })}
+          className={`${FIELD_CLASS} max-h-60 min-h-28`}
+        />
+        {approved ? (
+          <p className="text-xs text-[#A1A1AA]">Si la cambias, tendrás que aprobarla otra vez.</p>
+        ) : null}
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={disabled}
+            className="h-8 rounded-lg px-3 text-[#D4D4D8]"
+            onClick={() => onEditing(undefined)}
+          >
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            disabled={disabled || edit.title.trim() === "" || edit.text.trim() === ""}
+            className="h-8 rounded-lg px-3"
+          >
+            Guardar
+          </Button>
+        </div>
+      </form>
+    </li>
+  )
+}
+
 function Entry({
   entry,
   disabled,
+  editing,
   onForget,
+  onApprove,
+  onEditing,
+  onEdit,
 }: {
   readonly entry: MemoryEntry
   readonly disabled: boolean
+  readonly editing: MemoryLessonEdit | undefined
   readonly onForget: () => void
+  readonly onApprove: (lesson: MemoryLessonRef) => void
+  readonly onEditing: (edit: MemoryLessonEdit | undefined) => void
+  readonly onEdit: (edit: MemoryLessonEdit) => void
 }): JSX.Element {
-  const { kind, title, text, at } = entry
-  const date = new Date(at).toLocaleDateString("es", { dateStyle: "medium" })
+  const { kind, id, title, text, at, lesson } = entry
+  const name = (title ?? text).slice(0, 60)
+  if (lesson !== undefined && editing?.id === id) {
+    return (
+      <LessonForm
+        edit={editing}
+        approved={lesson.state === "approved"}
+        disabled={disabled}
+        onEditing={onEditing}
+        onEdit={onEdit}
+      />
+    )
+  }
   return (
     <li className="flex items-start gap-2 border-t border-white/5 py-3 pr-2 pl-3 first:border-t-0">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -52,15 +166,49 @@ function Entry({
         )}
         <span className="text-sm whitespace-pre-wrap wrap-anywhere text-[#D4D4D8]">{text}</span>
         <span className="text-xs text-[#A1A1AA]">
-          {`${kind === "memory" ? "Recuerdo" : "Mensaje tuyo"} · ${date}`}
+          {`${kind === "memory" ? "Recuerdo" : "Mensaje tuyo"} · ${dateOf(at)}`}
         </span>
+        {lesson === undefined ? null : (
+          <span
+            className={`text-xs ${lesson.state === "approved" ? "text-[#4ADE80]" : "text-[#FCD34D]"}`}
+          >
+            {lessonStatus(lesson)}
+          </span>
+        )}
       </div>
+      {lesson?.state === "pending" ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          aria-label={`Aprobar: ${name}`}
+          onClick={() => onApprove({ id, revision: lesson.revision })}
+          className="flex-none border-white/9 bg-transparent text-[#D4D4D8]"
+        >
+          <Check aria-hidden="true" className="size-4" />
+          Aprobar
+        </Button>
+      ) : null}
+      {lesson === undefined ? null : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          disabled={disabled}
+          aria-label={`Editar: ${name}`}
+          onClick={() => onEditing({ id, revision: lesson.revision, title: title ?? "", text })}
+          className="flex-none text-[#A1A1AA]"
+        >
+          <Pencil aria-hidden="true" className="size-4" />
+        </Button>
+      )}
       <Button
         type="button"
         variant="ghost"
         size="icon-sm"
         disabled={disabled}
-        aria-label={`Borrar: ${(title ?? text).slice(0, 60)}`}
+        aria-label={`${lesson === undefined ? "Borrar" : "Descartar"}: ${name}`}
         onClick={onForget}
         className="flex-none text-[#A1A1AA]"
       >
@@ -77,9 +225,13 @@ export interface ClientMemoryViewProps {
   readonly query: string
   readonly confirming: boolean
   readonly busy: boolean
+  readonly editing: MemoryLessonEdit | undefined
   readonly onQuery: (query: string) => void
   readonly onConfirming: (confirming: boolean) => void
   readonly onForget: (what: Forgettable) => void
+  readonly onApprove: (lesson: MemoryLessonRef) => void
+  readonly onEditing: (edit: MemoryLessonEdit | undefined) => void
+  readonly onEdit: (edit: MemoryLessonEdit) => void
 }
 
 export function ClientMemoryView({
@@ -89,9 +241,13 @@ export function ClientMemoryView({
   query,
   confirming,
   busy,
+  editing,
   onQuery,
   onConfirming,
   onForget,
+  onApprove,
+  onEditing,
+  onEdit,
 }: ClientMemoryViewProps): JSX.Element {
   const id = useId()
   const entries = outcome?.ok === true ? outcome.entries : []
@@ -108,6 +264,9 @@ export function ClientMemoryView({
           {title}
         </h3>
         <p className="text-xs text-[#A1A1AA]">{desc}</p>
+        {entries.some(({ lesson }) => lesson !== undefined) ? (
+          <p className="text-xs text-[#A1A1AA]">{LESSONS_TEXT}</p>
+        ) : null}
       </div>
       {outcome?.ok === false ? (
         <p role="alert" className="text-sm text-[#FCA5A5]">
@@ -119,6 +278,11 @@ export function ClientMemoryView({
           {outcome.remains}
         </p>
       ) : null}
+      {outcome?.ok === true && outcome.refusal !== undefined ? (
+        <p role="alert" className="text-sm text-[#FCA5A5]">
+          {outcome.refusal}
+        </p>
+      ) : null}
       {outcome?.ok === true && (total > 0 || searching) ? (
         <Input
           type="search"
@@ -127,7 +291,7 @@ export function ClientMemoryView({
           aria-label={`Buscar en: ${title}`}
           placeholder="Buscar"
           onChange={(event) => onQuery(event.target.value)}
-          className="rounded-lg border-white/10 bg-[#141416] px-3 text-sm text-[#EDEDEF]"
+          className={FIELD_CLASS}
         />
       ) : null}
       {outcome?.ok === true && total === 0 ? (
@@ -145,7 +309,11 @@ export function ClientMemoryView({
               key={`${entry.kind}-${entry.id}`}
               entry={entry}
               disabled={busy}
+              editing={editing}
               onForget={() => onForget({ kind: entry.kind, id: entry.id })}
+              onApprove={onApprove}
+              onEditing={onEditing}
+              onEdit={onEdit}
             />
           ))}
         </ul>
@@ -212,10 +380,11 @@ export function ClientMemory({ clientId, title, desc }: ClientMemoryProps): JSX.
   const [query, setQuery] = useState("")
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState<MemoryLessonEdit>()
   const latest = useRef(0)
 
   const ask = useCallback(
-    async (text: string, forget?: Forgettable) => {
+    async (text: string, change: MemoryChange = {}) => {
       latest.current += 1
       const turn = latest.current
       const answer = await askEntries(
@@ -223,10 +392,11 @@ export function ClientMemory({ clientId, title, desc }: ClientMemoryProps): JSX.
         {
           ...(clientId === undefined ? {} : { clientId }),
           query: text,
-          ...(forget === undefined ? {} : { forget }),
+          ...change,
         },
       )
-      if (turn === latest.current) setOutcome(answer)
+      if (turn === latest.current) setOutcome((previous) => afterChange(previous, answer, change))
+      return answer.ok && answer.refusal === undefined
     },
     [clientId],
   )
@@ -236,11 +406,12 @@ export function ClientMemory({ clientId, title, desc }: ClientMemoryProps): JSX.
     return () => clearTimeout(timer)
   }, [ask, query])
 
-  const forget = async (what: Forgettable): Promise<void> => {
+  const apply = async (change: MemoryChange): Promise<void> => {
     setBusy(true)
-    await ask(query, what)
+    const done = await ask(query, change)
     setBusy(false)
     setConfirming(false)
+    if (done && change.edit !== undefined) setEditing(undefined)
   }
 
   return (
@@ -251,9 +422,13 @@ export function ClientMemory({ clientId, title, desc }: ClientMemoryProps): JSX.
       query={query}
       confirming={confirming}
       busy={busy}
+      editing={editing}
       onQuery={setQuery}
       onConfirming={setConfirming}
-      onForget={(what) => void forget(what)}
+      onForget={(forget) => void apply({ forget })}
+      onApprove={(approve) => void apply({ approve })}
+      onEditing={setEditing}
+      onEdit={(edit) => void apply({ edit })}
     />
   )
 }

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { MAX_MEMORY_QUERY_LENGTH, parseMemoryEntriesRequest } from "../src/memory.ts"
+import {
+  MAX_MEMORY_QUERY_LENGTH,
+  MEMORY_LESSON_LIMITS,
+  parseMemoryEntriesRequest,
+} from "../src/memory.ts"
+
+const EDIT = { id: 3, revision: 2, title: "Tono", text: "Cercano" }
 
 describe("the request for what is remembered", () => {
   it("keeps only the known fields", () => {
@@ -11,7 +17,25 @@ describe("the request for what is remembered", () => {
     })
   })
 
+  it("keeps the review of one lesson of a client", () => {
+    const approve = { id: 3, revision: 2 }
+    expect(
+      parseMemoryEntriesRequest({ clientId: "sol", approve: { ...approve, author: "Otro" } }),
+    ).toEqual({ clientId: "sol", approve })
+    expect(
+      parseMemoryEntriesRequest({ clientId: "sol", edit: { ...EDIT, title: " Tono " } }),
+    ).toEqual({ clientId: "sol", edit: EDIT })
+  })
+
   it.each([
+    { approve: { id: 3, revision: 2 } },
+    { edit: EDIT },
+    { clientId: "sol", approve: { id: 3 } },
+    { clientId: "sol", approve: null },
+    { clientId: "sol", approve: { id: 3, revision: 2 }, edit: EDIT },
+    { clientId: "sol", approve: { id: 3, revision: 2 }, forget: "all" },
+    { clientId: "sol", edit: { ...EDIT, title: " " } },
+    { clientId: "sol", edit: { ...EDIT, text: "x".repeat(MEMORY_LESSON_LIMITS.textLength + 1) } },
     null,
     "all",
     { clientId: "../otro" },

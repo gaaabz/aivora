@@ -130,6 +130,19 @@ async function drive() {
   const atNotice = backends.length
   await until("the retried backend", () => backends.length > 4)
 
+  const alive = () =>
+    run(`(async () => {
+      const { baseUrl, token } = await window.aivora.getBackendConfig()
+      return (await fetch(baseUrl + "/healthz", { headers: { authorization: "Bearer " + token } })).status
+    })().catch(() => 0)`)
+  await until("the retried backend to answer", async () => (await alive()) === 200)
+  await run("window.aivora.changeBackgroundSettings({ keepInTray: true })")
+  window.close()
+  await until("the hidden window", () => window.isDestroyed() || !window.isVisible())
+  const inTray = { destroyed: window.isDestroyed(), backend: await alive() }
+  app.emit("second-instance")
+  const reopened = window.isVisible()
+
   write(
     `[report] ${JSON.stringify({
       userData: app.getPath("userData"),
@@ -139,6 +152,8 @@ async function drive() {
       opened,
       dialogs,
       atNotice,
+      inTray,
+      reopened,
       live,
       clients: [savedBefore, listed, savedAfter].map((outcome) =>
         outcome.ok ? outcome.clients.map(({ name }) => name).sort() : outcome.refusal.code,

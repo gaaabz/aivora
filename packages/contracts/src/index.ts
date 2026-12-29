@@ -160,6 +160,11 @@ export type {
   ToolCallResultStatus,
 } from "./audit.ts"
 export type {
+  BackgroundBridge,
+  BackgroundSettings,
+  BackgroundState,
+} from "./background-settings.ts"
+export type {
   BrandAction,
   BrandCommand,
   BrandDraft,

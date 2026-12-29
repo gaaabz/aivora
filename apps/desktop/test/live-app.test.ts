@@ -231,6 +231,8 @@ describe.skipIf(process.platform !== "win32")("the real app on temporary data", 
       ])
       expect(report.dialogs).toEqual(["El servicio de Aivora se detuvo"])
       expect(report.atNotice).toBe(4)
+      expect(report.inTray).toEqual({ destroyed: false, backend: 200 })
+      expect(report.reopened).toBe(true)
 
       expect(code).toBe(0)
       expect(output).toContain("shutting down (ipc-disconnect)")

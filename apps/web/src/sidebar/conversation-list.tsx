@@ -5,6 +5,7 @@ import { ClientAvatar } from "@/clients/client-avatar"
 import { MISSING_CLIENT } from "@/clients/client-choice"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { cn } from "@/lib/utils"
 
 import type { ConversationGroup, ConversationStatus } from "./conversation"
 import type { ConversationMenuActions } from "./conversation-menu"
@@ -78,6 +79,33 @@ function GroupHeader({
   )
 }
 
+function ClientBranch({
+  first,
+  last,
+}: {
+  readonly first: boolean
+  readonly last: boolean
+}): JSX.Element {
+  return (
+    <span
+      aria-hidden="true"
+      data-slot-name="client-branch"
+      className={cn(
+        "pointer-events-none absolute -top-(--branch-reach) bottom-0 left-5.5 w-2 text-white opacity-20",
+        first ? "[--branch-reach:8px] touch:[--branch-reach:12px]" : "[--branch-reach:4px]",
+      )}
+    >
+      {last ? null : (
+        <span
+          data-slot-name="client-branch-line"
+          className="absolute inset-y-0 left-0 border-l border-current"
+        />
+      )}
+      <span className="absolute top-0 left-0 h-[calc(var(--branch-reach)+var(--list-pad)+10px)] w-full rounded-bl border-b border-l border-current" />
+    </span>
+  )
+}
+
 export function ConversationList({
   groups,
   folded,
@@ -95,6 +123,7 @@ export function ConversationList({
       <ul aria-label="Chats" className="m-0 flex list-none flex-col gap-3 px-2 pt-1 pb-3">
         {groups.map((group) => {
           const flat = group.section === "all"
+          const nested = group.section === undefined
           const isFolded = !flat && folded.includes(group.id)
           return (
             <li key={group.id}>
@@ -107,11 +136,18 @@ export function ConversationList({
                     aria-label={`Chats: ${group.client.name}`}
                     className="m-0 flex list-none flex-col gap-1 p-0"
                   >
-                    {group.conversations.map((conversation) => (
-                      <li key={conversation.id}>
+                    {group.conversations.map((conversation, index) => (
+                      <li key={conversation.id} className={nested ? "relative pl-7.5" : undefined}>
+                        {nested ? (
+                          <ClientBranch
+                            first={index === 0}
+                            last={index === group.conversations.length - 1}
+                          />
+                        ) : null}
                         <ConversationRow
                           conversation={conversation}
                           selected={conversation.id === activeId}
+                          nested={nested}
                           onSelect={onSelect}
                           menu={menu}
                         />

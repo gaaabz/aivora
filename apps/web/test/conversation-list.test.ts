@@ -67,6 +67,26 @@ describe("ConversationList", () => {
     expect(rowOf(html, "Monte Pardo")).not.toContain("sr-only")
   })
 
+  it("shows one spinning icon in the working section, folded or not", () => {
+    const section: ConversationGroup = {
+      id: "working",
+      section: "working",
+      client: { name: "Trabajando", initials: "", color: "" },
+      conversations: CONVERSATIONS.filter(
+        ({ status }) => status === "working" || status === "input",
+      ),
+    }
+    for (const folded of [[], ["working"]]) {
+      const header = rowOf(renderList(null, folded, [section]), "Trabajando")
+      expect(header.match(/lucide-loader-circle/g)).toHaveLength(1)
+      expect(header.match(/animate-aiv-spin/g)).toHaveLength(1)
+      expect(header.match(/>Trabajando</g)).toHaveLength(1)
+      expect(header.includes(">Te pregunta<")).toBe(folded.length > 0)
+    }
+    const client = rowOf(renderList(null, ["gd"]), "Gota Dulce")
+    expect(client.match(/animate-aiv-spin/g)).toHaveLength(1)
+  })
+
   it("offers a new chat for each group except the removed clients", () => {
     const [first] = GROUPS
     if (first === undefined) throw new Error("fixture needs a group")

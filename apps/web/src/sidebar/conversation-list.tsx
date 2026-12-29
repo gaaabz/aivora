@@ -41,7 +41,7 @@ function GroupHeader({
     <div className="group/header relative">
       <CollapsibleTrigger
         title={client.name}
-        className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left outline-none hover:bg-surface-card focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-9 w-full items-center gap-2 rounded-lg px-3 touch:h-11 text-left outline-none hover:bg-surface-card focus-visible:ring-2 focus-visible:ring-ring"
       >
         {section === undefined ? (
           <ClientAvatar client={client} className="size-5" />
@@ -67,7 +67,7 @@ function GroupHeader({
         <SidebarIconButton
           label={`Nuevo chat: ${client.name}`}
           onClick={() => onNewChat(id)}
-          className="absolute top-0.5 right-8 opacity-0 group-focus-within/header:opacity-100 group-hover/header:opacity-100"
+          className="absolute top-0.5 right-8 touch:top-1.5 opacity-0 group-focus-within/header:opacity-100 group-hover/header:opacity-100 touch:opacity-100"
         >
           <SquarePen strokeWidth={1.8} aria-hidden="true" />
         </SidebarIconButton>

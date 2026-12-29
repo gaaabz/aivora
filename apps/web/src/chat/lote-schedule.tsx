@@ -104,7 +104,7 @@ export function LoteSchedule({
       <CollapsibleContent className="flex flex-col gap-3 border-t border-line-1 p-3">
         <div className="flex flex-col gap-2">
           <span className="text-xs text-(--ink-250)">Día</span>
-          <div className="grid grid-cols-8 gap-1">
+          <div className="grid grid-cols-8 gap-1 phone:grid-cols-4">
             <ToggleGroup
               type="single"
               spacing={1}
@@ -113,7 +113,7 @@ export function LoteSchedule({
               onValueChange={(value) => {
                 if (value !== "") pickDay(value)
               }}
-              className="col-span-7 grid w-full grid-cols-7 gap-1"
+              className="col-span-7 grid w-full grid-cols-7 gap-1 phone:contents"
             >
               {days.map((day) => (
                 <ToggleGroupItem
@@ -150,7 +150,7 @@ export function LoteSchedule({
           {calendarOpen ? (
             <div
               data-slot-name="lote-calendar"
-              className="rounded-[10px] border border-white/6 bg-[#0F0F11] p-3"
+              className="rounded-[10px] border border-white/6 bg-[#0F0F11] p-3 phone:border-0 phone:p-0"
             >
               <Calendar
                 mode="single"
@@ -168,7 +168,7 @@ export function LoteSchedule({
                   formatCaption: (month) => periodLabel("month", month),
                   formatWeekdayName: (day) => WEEKDAY_INITIALS[day.getDay()] ?? "",
                 }}
-                className="w-full bg-transparent p-0 [--cell-size:32px]"
+                className="w-full bg-transparent p-0 [--cell-size:32px] touch:[--cell-size:42px]"
                 classNames={CALENDAR_CLASSES}
               />
             </div>
@@ -198,7 +198,7 @@ export function LoteSchedule({
           </ToggleGroup>
           <div
             className={cn(
-              "flex h-10 items-center gap-2 rounded-[8px] border bg-[#17171A] pr-1 pl-3",
+              "flex h-10 items-center gap-2 rounded-[8px] touch:h-auto border bg-[#17171A] pr-1 pl-3",
               custom ? "border-brand" : "border-line-1",
             )}
           >

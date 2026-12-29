@@ -100,7 +100,7 @@ export function LoteFix({
                 key={mediaId}
                 value={String(index + 1)}
                 aria-label={`Diapositiva ${index + 1}`}
-                className="size-8 rounded-md border border-line-1 text-sm data-[state=on]:border-brand"
+                className="size-8 rounded-md border border-line-1 touch:size-11 text-sm data-[state=on]:border-brand"
               >
                 {index + 1}
               </ToggleGroupItem>

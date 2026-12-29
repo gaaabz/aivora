@@ -49,7 +49,7 @@ export function ConversationMenu({
           variant="ghost"
           size="icon-xs"
           aria-label={`Opciones: ${conversation.title}`}
-          className="absolute top-1 right-2 rounded-md text-(--ink-200) opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-surface-hover hover:text-foreground data-[state=open]:opacity-100"
+          className="absolute top-1 right-2 rounded-md text-(--ink-200) opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-surface-hover hover:text-foreground data-[state=open]:opacity-100 touch:opacity-100"
         >
           <Ellipsis strokeWidth={1.8} aria-hidden="true" />
         </Button>

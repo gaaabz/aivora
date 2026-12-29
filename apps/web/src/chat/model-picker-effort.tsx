@@ -13,6 +13,7 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { useTouch } from "@/lib/use-media"
 import { cn } from "@/lib/utils"
 import { type ModelControl, shortModelName } from "./model-options"
 
@@ -40,6 +41,7 @@ function EffortRow({
   readonly choice: SelectControl["choices"][number]
 }): JSX.Element {
   const checked = choice.id === control.value
+  const touch = useTouch()
   const row = (
     <ToggleGroupItem
       value={choice.id}
@@ -63,6 +65,14 @@ function EffortRow({
     </ToggleGroupItem>
   )
   if (choice.description === undefined) return row
+  if (touch) {
+    return (
+      <>
+        {row}
+        <p className="m-0 px-2 pb-1 text-xs text-(--ink-250)">{choice.description}</p>
+      </>
+    )
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>{row}</TooltipTrigger>
@@ -94,7 +104,7 @@ function MenuRow({
             event.stopPropagation()
             setOpen(true)
           }}
-          className="flex w-full items-center min-h-8 gap-2 rounded-sm px-2 py-1 text-left outline-none hover:bg-surface-hover focus-visible:bg-surface-hover"
+          className="touch-target flex w-full items-center min-h-8 gap-2 rounded-sm px-2 py-1 text-left outline-none hover:bg-surface-hover focus-visible:bg-surface-hover"
         >
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-xs text-(--ink-200)">{control.label}</span>

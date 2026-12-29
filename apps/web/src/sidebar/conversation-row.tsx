@@ -48,7 +48,8 @@ export function ConversationRow({
         <span
           className={cn(
             "shrink-0 text-xs whitespace-nowrap text-(--ink-250)",
-            menu !== undefined && "group-focus-within/row:opacity-0 group-hover/row:opacity-0",
+            menu !== undefined &&
+              "group-focus-within/row:opacity-0 group-hover/row:opacity-0 touch:mr-8 touch:opacity-100",
             menuOpen && "opacity-0",
           )}
         >

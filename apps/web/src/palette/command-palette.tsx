@@ -80,7 +80,7 @@ export function PaletteBody({
           placeholder="Busca un cliente, una conversación o una sección…"
           className="h-11 py-0 pr-10 text-sm text-foreground placeholder:text-(--ink-250)"
         />
-        <kbd className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 rounded-sm border border-line-2 bg-surface-control px-1 py-1 font-mono text-xs text-(--ink-250)">
+        <kbd className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 rounded-sm border border-line-2 bg-surface-control px-1 py-1 font-mono text-xs text-(--ink-250) touch:hidden">
           Esc
         </kbd>
       </div>
@@ -109,7 +109,7 @@ export function PaletteBody({
           </CommandGroup>
         ))}
       </CommandList>
-      <div className="flex flex-none items-center gap-4 border-t border-line-1 px-4 py-2 text-xs text-(--ink-250)">
+      <div className="flex flex-none items-center gap-4 border-t border-line-1 px-4 py-2 text-xs text-(--ink-250) touch:hidden">
         <span>↑↓ navegar</span>
         <span>↵ abrir</span>
         <span>Esc cerrar</span>

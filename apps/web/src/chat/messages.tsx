@@ -48,7 +48,7 @@ import { WorkSteps } from "./work-steps"
 import { WorkingRow } from "./working-row"
 
 const CONTENT_COLUMN =
-  "mx-auto max-w-[calc(var(--layout-chat)-2*var(--app-scrollbar-width))] px-[calc(24px-var(--app-scrollbar-width))] pt-8 pb-6"
+  "mx-auto max-w-[calc(var(--layout-chat)-2*var(--app-scrollbar-width))] px-[calc(24px-var(--app-scrollbar-width))] pt-8 pb-6 phone:px-3"
 
 const INSTANT_SPRING = { damping: 0, stiffness: 1000, mass: 1 }
 

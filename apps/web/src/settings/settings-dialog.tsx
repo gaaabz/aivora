@@ -41,10 +41,10 @@ export function SettingsBody({
   const groups = filterSettingsNav(query)
 
   return (
-    <div className="flex h-full min-h-0 w-full">
+    <div className="flex h-full min-h-0 w-full phone:flex-col">
       <nav
         aria-label="Ajustes"
-        className="flex w-60 flex-none flex-col gap-1 overflow-y-auto border-r border-white/6 bg-[#0C0C0E] px-3 py-3"
+        className="flex w-60 flex-none flex-col gap-1 overflow-y-auto border-r border-white/6 bg-[#0C0C0E] px-3 py-3 phone:h-44 phone:w-auto phone:border-r-0 phone:border-b"
       >
         <InputGroup className="mb-2 h-9 rounded-lg border-white/6 bg-[#151517]">
           <InputGroupAddon className="pl-3 text-(--ink-250)">
@@ -82,8 +82,8 @@ export function SettingsBody({
           </div>
         ))}
       </nav>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-14 flex-none items-center gap-2 border-b border-white/5 pr-4 pl-7">
+      <div className="flex min-w-0 flex-1 flex-col phone:min-h-0">
+        <div className="flex h-14 flex-none items-center gap-2 border-b border-white/5 pr-4 pl-7 phone:pl-4">
           <span className="text-(--ink-250)">Ajustes</span>
           <span className="text-(--ink-250)">/</span>
           <span className="font-medium">{settingsPaneTitle(pane)}</span>
@@ -101,7 +101,7 @@ export function SettingsBody({
           </DialogClose>
         </div>
         <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto flex max-w-full flex-col gap-8 px-8 pt-6 pb-8">
+          <div className="mx-auto flex max-w-full flex-col gap-8 px-8 pt-6 pb-8 phone:px-4">
             <SettingsPane pane={pane} onPaneChange={onPaneChange} onOpenNetwork={onOpenNetwork} />
           </div>
         </div>

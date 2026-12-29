@@ -35,7 +35,7 @@ const MULTI_HINT = "Puedes elegir varias."
 const OVERLAYS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
 
 const ROW =
-  "flex h-auto w-full min-w-0 shrink items-start gap-3 rounded-md px-3 py-2 text-left text-sm font-normal whitespace-normal transition-colors hover:bg-surface-hover data-[state=on]:bg-surface-hover"
+  "flex h-auto w-full min-w-0 shrink items-start gap-3 rounded-md px-3 py-2 text-left text-sm font-normal whitespace-normal transition-colors touch:min-h-11 hover:bg-surface-hover data-[state=on]:bg-surface-hover"
 const ITEM =
   "data-[spacing=0]:rounded-md data-[spacing=0]:first:rounded-md data-[spacing=0]:last:rounded-md"
 
@@ -71,7 +71,7 @@ function OptionBody({
       </span>
       <span
         aria-hidden="true"
-        className="flex h-6 w-5 flex-none items-center justify-center font-mono text-xs text-(--ink-250)"
+        className="flex h-6 w-5 flex-none items-center justify-center font-mono text-xs text-(--ink-250) touch:hidden"
       >
         {index + 1}
       </span>
@@ -246,7 +246,7 @@ export function AgentQuestionView({
       <div
         key={question.id}
         data-slot-name="question-scroll"
-        className="max-h-[min(384px,40dvh)] overflow-y-auto overscroll-contain px-1 pb-2"
+        className="max-h-[min(384px,calc(var(--app-height,100dvh)*0.4))] overflow-y-auto overscroll-contain px-1 pb-2"
       >
         <p role="status" className="m-0 px-3 text-sm wrap-anywhere text-foreground">
           {question.question}

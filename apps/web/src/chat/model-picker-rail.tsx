@@ -70,7 +70,7 @@ export function ModelPickerRail({ tabs, tab, onTab }: ModelPickerRailProps): JSX
                   disabled={item.disabled}
                   onClick={() => onTab(item.id)}
                   className={cn(
-                    "flex size-9 flex-none items-center justify-center rounded-md outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring",
+                    "touch-target flex size-9 flex-none items-center justify-center rounded-md outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring",
                     item.dimmed ? "opacity-50" : "",
                     item.disabled ? "cursor-not-allowed" : "",
                   )}

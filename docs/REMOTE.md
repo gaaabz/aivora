@@ -56,12 +56,13 @@ front of the chat.
 
 ## The interface
 
-`GET /` and `GET /assets/…` serve the same web build that the window shows. They need no key because they hold no
-data and no secret: a page without a key goes to `/vincular`, and `/vincular` sends "Mi dispositivo" back to `/`. A
+`GET /`, `GET /assets/…` and the files that install the app (`/manifest.webmanifest`, `/sw.js` and the icons) serve the
+same web build that the window shows. They need no key because they hold no data and no secret: a page without a key goes to `/vincular`, and `/vincular` sends "Mi dispositivo" back to `/`. A
 person stays on the pairing page.
 
-- Only `index.html` and the names found in the `assets` folder are served. The requested path is never turned into a
-  path of the disk.
+- Only the paths listed in `apps/backend/src/remote/interface-files.ts` and the names found in the `assets` folder are
+  served. The requested path is never turned into a path of the disk.
+- The files of `assets` have a hash in their name and are kept for a year. The others are checked again on every visit.
 - The content security policy is the one of the window without its connections to `127.0.0.1`, plus
   `frame-ancestors 'none'`. A test compares it with `apps/web/index.html`.
 - From the source code, run `pnpm build` once: the backend serves `apps/web/dist`.
@@ -69,6 +70,39 @@ person stays on the pairing page.
 There is one interface and two bridges. `createBridge` (`apps/desktop/src/bridge.ts`) gives both the same shape: in the
 window it speaks to Electron, and in the browser `apps/web/src/remote/network-bridge.ts` answers the same channels
 with requests to the backend.
+
+## The app on the phone
+
+The address can be installed: **Add to Home Screen** in Safari on iPhone, **Install app** in Chrome on Android and on a
+computer. On iPhone the installed app does not share its storage with Safari, so it asks for a code of its own the
+first time. The code is typed in the app itself, at `/vincular`.
+
+### One interface, two widths
+
+The layout answers to the width and to the finger, not to a second set of screens. `startRemote` puts `data-remote` on
+`<html>`, and every phone rule needs it, so the window of the computer never changes, not even with zoom.
+
+- `phone:` (`usePhone`): narrower than 768 px. The sections and the chats move to a sheet at the left, and the piece
+  panel covers the chat.
+- `touch:` (`useTouch`): a finger. Targets of 44 px, fields of 16 px so that Safari does not zoom, and what appears on
+  hover is always shown. Enter writes a new line and the button sends.
+- `Contenido`, `Gráficas` and `Tareas` keep their layout of the computer inside an area that scrolls sideways.
+
+Safari does not make the page smaller when the keyboard opens. `followKeyboard` copies the visible height and position
+to `--app-height` and `--app-top`, and the whole interface is drawn in that space.
+
+### The service worker
+
+`apps/web/public/sw.js` exists for one case: opening the installed app with the PC off, when there is no page to show
+the notice. It answers only the opening of `/` and `/vincular`. It asks the network and, if the PC does not answer, gives
+a page of its own that says so and tries again. It does not store anything: no cache, no chats, no media, no key. Every
+other request goes to the network without passing through it.
+
+### After an update of Aivora
+
+Nothing old can stay, because nothing is stored. A page that was already open asks for `/` when it is shown again or
+recovers the connection, and compares the script of that page with its own. If they differ it reloads, or shows a notice
+with a button if the person has typed something.
 
 ## Images and videos
 
@@ -84,7 +118,7 @@ can open that one file until then, but only from the tailnet.
 
 The other options were worse. The key in the URL would leave it in histories. A cookie would reach the other programs
 that the same computer publishes on other ports. A service worker would have to hold the key and to answer the ranges
-of Safari itself. The ticket needs no worker, so an installed web app can add one later without touching this.
+of Safari itself. The ticket needs no worker, and the worker of the installed app never sees `/media`.
 
 The backend takes the client, the identifier and the type of a file, never a path. It checks their format, builds the
 path, resolves it and refuses the file if a link changed it.
@@ -101,6 +135,9 @@ path, resolves it and refuses the file if a link changed it.
 - Some answers take long: a message sent to steer a run waits until the agent has started. After 10 seconds the backend
   answers `202`, and the page asks again with the same key for as long as the computer says so. Only four attempts
   without any answer end in "No se pudo contactar con la PC".
+- When a request fails or a stream is cut, the page asks `GET /remote/session`. Two failures in a row show "Tu PC no
+  responde" with a button to retry. The page keeps asking every 5 seconds, and the notice goes away alone. A `401` is not
+  that case: the device was revoked, and the page goes to `/vincular`, which says it.
 - Several devices can follow the same chat. The first answer to a question wins and the others are refused. Two stops
   of the same run are one.
 

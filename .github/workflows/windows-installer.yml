@@ -4,44 +4,13 @@ on:
   release:
     types: [published]
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/actions/setup/action.yml
-      - .github/workflows/windows-installer.yml
-      - apps/backend/src/database.ts
-      - apps/backend/src/env.ts
-      - apps/desktop/src/app-updates.ts
-      - apps/desktop/src/backend.ts
-      - apps/desktop/src/installed-app.ts
-      - apps/desktop/src/main.ts
-      - apps/desktop/src/release-notes.ts
-      - apps/desktop/src/window-permissions.ts
-      - apps/web/index.html
-      - apps/web/src/assets/aivora-isotype.png
-      - apps/web/src/updates/**
-      - apps/web/vite.config.ts
-      - package.json
-      - packages/contracts/src/app-update.ts
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - scripts/check-package.mjs
-      - scripts/lib/installed-app.mjs
-      - scripts/lib/license-notices.mjs
-      - scripts/lib/release-source.mjs
-      - scripts/lib/stack.mjs
-      - scripts/package.mjs
-      - scripts/release-version.mjs
-      - scripts/smoke-installed.mjs
-      - scripts/smoke-update.mjs
-      - scripts/test/installer.test.mjs
 
 permissions: {}
 
 cache-mode: read
 
 concurrency:
-  group: windows-installer-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: windows-installer-${{ github.ref }}
 
 jobs:
   build:
@@ -66,14 +35,6 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: node scripts/release-version.mjs
-      - name: Test the packaging scripts and pnpm dev
-        if: github.event_name == 'pull_request'
-        run: >-
-          pnpm vitest run scripts/test/installer.test.mjs apps/desktop/test/window-permissions.test.ts
-          apps/backend/test/env.test.ts apps/desktop/test/live-app.test.ts apps/desktop/test/app-updates.test.ts
-          apps/desktop/test/release-notes.test.ts apps/desktop/test/bridge.test.ts apps/web/test/app-update.test.ts
-          apps/web/test/sidebar-footer.test.ts apps/web/test/settings-general-appearance.test.ts
-          apps/web/test/providers-pane.test.ts
       - name: Build the installer
         env:
           VERSION: ${{ steps.version.outputs.version || '0.0.0' }}

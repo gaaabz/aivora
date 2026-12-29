@@ -98,8 +98,12 @@ Issue numbers here belong to the repository used before this one was public.
 - Issue threads stop every process they started and leave the worktree when they finish.
 - Provider logos must not load from a CDN at runtime (Electron may be offline); bundle assets under
   `apps/web/src/assets` (#22).
-- `.github/workflows/checks.yml` runs lint, types and every test on Linux and Windows in each PR, so "checks pass"
-  means its last job, `All checks`, is green; an empty check rollup is not a pass.
+- `.github/workflows/checks.yml` runs one job, `All checks`: lint, types and every test on Linux for a PR into `dev`,
+  and every test on Windows for a PR into `main`. "Checks pass" means that job is green. An empty check list is correct
+  only when the PR changes nothing but the root Markdown and license files, `docs/` or `.github/assets/`. A draft runs
+  nothing until it is ready for review.
+- Machine time is expensive. Push once, when `pnpm lint` and `pnpm typecheck` pass on the computer, and never push to a
+  PR only to see what happens (#42 of this repository).
 - A thread cancelled between commit and push leaves its work uncommitted in the worktree; the TL resumes the
   same thread (rebasing onto `dev`) instead of launching a new one.
 - Read the issue before creating its worktree: issues that need the owner (e.g. #32, the official Gemini
@@ -114,10 +118,11 @@ Issue numbers here belong to the repository used before this one was public.
 - UI that T3 Code already has is replicated from its source, with its structure and measures; never approximate it by eye (#283).
 - Tests match a file name, never a fragment of a full temporary path: the random folder name can contain it (#12).
 - Workflows install through `.github/actions/setup`, which caches the downloads and retries only a network failure.
-  Only a push to `dev` or `main` writes that cache, and a release installs without it (#31).
+  Only a push to `dev` or `main` that changes the lockfile or the setup writes that cache, and a release installs
+  without it (#31).
 - Before fixing a flaky test, check that the failed run already had the latest `dev`: the fix may be there (#31).
-- No check of a PR uses a Mac machine: they are slow and often not available. The macOS workflows are started by hand,
-  and a published release still builds the macOS installers (#42 of this repository).
+- No PR uses a Mac machine or builds an installer. Both installers are built by a published release or by hand, and the
+  other checks of macOS only by hand (#42 of this repository).
 - While a `dev` to `main` PR is open, GitHub stacks the PRs into `dev` with it: `gh pr merge` refuses, and merging the
   lower one moves the others to `main` and rewrites their branches. Before merging a release PR, the TL dissolves the
   stack with `POST /repos/{owner}/{repo}/stacks/{number}/unstack`.

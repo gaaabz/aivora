@@ -29,10 +29,16 @@ export function windowMay(
 export function guardWindowPermissions(
   session: Pick<Session, "setPermissionCheckHandler" | "setPermissionRequestHandler">,
   origin: string,
+  askSystemForMicrophone?: () => Promise<boolean>,
 ): void {
   session.setPermissionRequestHandler((_contents, permission, callback, details) => {
     const media = "mediaTypes" in details ? details.mediaTypes : undefined
-    callback(windowMay(origin, permission, details.requestingUrl, media))
+    const allowed = windowMay(origin, permission, details.requestingUrl, media)
+    if (!allowed || permission !== "media" || askSystemForMicrophone === undefined) {
+      callback(allowed)
+      return
+    }
+    void askSystemForMicrophone().then(callback, () => callback(false))
   })
   session.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) =>
     windowMay(

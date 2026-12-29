@@ -1,3 +1,4 @@
+import { currentPlatform, isMacPlatform } from "@/chat/dispatch-mode"
 import { browserStorage } from "@/chat/model-picker"
 
 const KEY = "aivora.microphone"
@@ -34,12 +35,14 @@ export function microphonesIn(devices: readonly MediaDeviceInfo[]): readonly Mic
     }))
 }
 
-export function microphoneError(error: unknown): string {
+export function microphoneError(error: unknown, platform = currentPlatform()): string {
   switch (error instanceof Error || error instanceof DOMException ? error.name : "") {
     case "NotFoundError":
       return "No hay ningún micrófono conectado."
     case "NotAllowedError":
-      return "No hay permiso para usar el micrófono. Actívalo en Configuración de Windows › Privacidad y seguridad › Micrófono."
+      return isMacPlatform(platform)
+        ? "macOS no permite que Aivora use el micrófono. Activa Aivora en Ajustes del Sistema › Privacidad y seguridad › Micrófono y vuelve a abrir la app."
+        : "No hay permiso para usar el micrófono. Actívalo en Configuración de Windows › Privacidad y seguridad › Micrófono."
     case "NotReadableError":
       return "Otro programa está usando el micrófono."
     default:

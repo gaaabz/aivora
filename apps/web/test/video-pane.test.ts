@@ -125,7 +125,7 @@ describe("the video settings", () => {
     expect(html).not.toContain("winget")
   })
 
-  it("offers on a Mac everything but the subtitles and explains it", () => {
+  it("offers the rest when one tool does not work in this computer and explains it", () => {
     const missing = { supported: false, install: { state: "absent" }, downloads: [] } as const
     const absent = { install: { state: "absent" } } as const
     const mac = draw({
@@ -134,7 +134,9 @@ describe("the video settings", () => {
       speech: { ...STATUS.speech, ...missing },
     })
     expect(mac.match(/Descargar e instalar/g)).toHaveLength(3)
-    expect(mac.match(/Solo funciona en Windows de 64 bits\./g)).toHaveLength(1)
+    expect(mac.match(/Solo funciona en Windows de 64 bits y macOS 13 o posterior\./g)).toHaveLength(
+      1,
+    )
   })
 
   it("explains an unsupported computer", () => {

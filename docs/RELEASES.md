@@ -30,6 +30,21 @@ three times. It never repeats a job that really failed.
 On macOS the app only shows the notice and opens the page of the release. It reads the version number from
 `latest-mac.yml` and downloads nothing.
 
+## The speech engine for macOS
+
+whisper.cpp publishes no `whisper-cli` for macOS, so this repository compiles it. The **macOS speech engine** workflow
+builds version 1.9.2 from its pinned commit for Apple Silicon and Intel, checks that it only needs libraries of
+macOS 13, signs it ad hoc and transcribes a Spanish voice with it. It only keeps the two files as artifacts of the run.
+
+They are published by hand in a release of their own, `whisper-cli-1.9.2-mac`, that is not a version of the app:
+
+- it is always a **pre-release**, so GitHub never gives it as the latest release, which is the only one the installed
+  apps ask for,
+- its tag does not start with `v`, so the installer workflows skip it.
+
+`apps/backend/src/videos/speech-suite.json` pins the size and SHA-256 of each file. Never replace a file of that
+release: publish another tag and change the pins, or nobody can install the engine.
+
 ## If a version is bad
 
 Publish a higher version with the fix. The app never goes back to a lower one. Marking the bad release as a

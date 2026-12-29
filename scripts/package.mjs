@@ -69,6 +69,11 @@ await pack({
       category: "public.app-category.productivity",
       identity: "-",
       notarize: false,
+      entitlements: join(ROOT, "scripts/mac-entitlements.plist"),
+      extendInfo: {
+        NSMicrophoneUsageDescription:
+          "Aivora usa el micrófono solo mientras dictas un mensaje. El audio no sale de esta Mac.",
+      },
     },
     dmg: { artifactName: `Aivora-${VERSION}-mac-${process.arch}.dmg` },
     nsis: {

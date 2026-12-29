@@ -3,7 +3,9 @@
   "license": "MIT",
   "builds": {
     "win32-x64": {
+      "version": "1.9.2",
       "installedBytes": 201428204,
+      "source": "github.com/ggml-org/whisper.cpp",
       "engine": {
         "path": "",
         "url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.2/whisper-bin-x64.zip",

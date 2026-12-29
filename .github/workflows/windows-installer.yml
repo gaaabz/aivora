@@ -46,6 +46,7 @@ concurrency:
 jobs:
   build:
     name: Build and check the content
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: windows-2025
     timeout-minutes: 20
     permissions:
@@ -123,6 +124,7 @@ jobs:
 
   update:
     name: Update the installed app with its button
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: windows-2025
     timeout-minutes: 15
     permissions:

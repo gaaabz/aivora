@@ -14,6 +14,7 @@ on:
       - apps/desktop/src/installed-app.ts
       - apps/desktop/src/mac-menu.ts
       - apps/desktop/src/main.ts
+      - apps/desktop/src/window-permissions.ts
       - apps/web/src/assets/aivora-isotype.png
       - package.json
       - packages/contracts/src/app-update.ts
@@ -24,6 +25,7 @@ on:
       - scripts/lib/license-notices.mjs
       - scripts/lib/release-source.mjs
       - scripts/lib/stack.mjs
+      - scripts/mac-entitlements.plist
       - scripts/package.mjs
       - scripts/release-version.mjs
       - scripts/smoke-mac.mjs
@@ -39,6 +41,7 @@ concurrency:
 jobs:
   build:
     name: Build, check and open (${{ matrix.arch }})
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
@@ -76,6 +79,14 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version || '0.0.0' }}
         run: node scripts/smoke-mac.mjs "dist/installer/out/Aivora-$VERSION-mac-${{ matrix.arch }}.dmg" "$VERSION"
+      - name: Ask for the microphone
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: |
+          codesign -d --entitlements - --xml /Applications/Aivora.app | plutil -convert xml1 -o - - || true
+          codesign -dv /Applications/Aivora.app
+          plutil -extract NSMicrophoneUsageDescription raw /Applications/Aivora.app/Contents/Info.plist
+          node scripts/probe-microphone.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

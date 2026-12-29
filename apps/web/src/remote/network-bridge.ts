@@ -28,6 +28,8 @@ const RETRY_MS = [500, 1000, 2000, 4000, 8000]
 const SILENCE_MS = 40_000
 const POST_TIMEOUT_MS = 30_000
 const UPLOAD_BYTES_PER_MS = 50
+const POST_RETRIES = 3
+const STILL_WORKING = 202
 const UNANSWERED = [502, 503, 504]
 
 export interface NetworkBridgeOptions {
@@ -58,19 +60,31 @@ export function createNetworkBridge(options: NetworkBridgeOptions): AivoraWindow
       headers: { ...headers, [IDEMPOTENCY_HEADER]: crypto.randomUUID() },
       body: payload,
     }
-    for (const delay of [0, ...retryMs.slice(0, 3)]) {
-      await new Promise((resolve) => setTimeout(resolve, delay))
-      try {
-        const signal = AbortSignal.timeout(POST_TIMEOUT_MS + payload.length / UPLOAD_BYTES_PER_MS)
-        const response = await request(new URL(path, origin), { ...init, signal })
-        if (UNANSWERED.includes(response.status)) continue
-        const outcome = read(await response.text())
+    const timeoutMs = Math.ceil(POST_TIMEOUT_MS + payload.length / UPLOAD_BYTES_PER_MS)
+    let failures = 0
+    for (;;) {
+      const signal = AbortSignal.timeout(timeoutMs)
+      const answer = await request(new URL(path, origin), { ...init, signal })
+        .then(async (response) => ({ status: response.status, body: await response.text() }))
+        .catch(() => undefined)
+      if (answer?.status === STILL_WORKING) {
+        failures = 0
+        continue
+      }
+      if (answer !== undefined && !UNANSWERED.includes(answer.status)) {
+        const outcome = read(answer.body)
         if (outcome !== undefined) return outcome
         const message = "La PC respondió algo que esta página no puede leer."
         return { ok: false, refusal: { code: "prompt_failed", message } }
-      } catch {}
+      }
+      const delay = retryMs.slice(0, POST_RETRIES)[failures]
+      if (delay === undefined) {
+        const refusal = { code: "backend_unreachable", message: COMPUTER_UNREACHABLE } as const
+        return { ok: false, refusal }
+      }
+      failures += 1
+      await new Promise((resolve) => setTimeout(resolve, delay))
     }
-    return { ok: false, refusal: { code: "backend_unreachable", message: COMPUTER_UNREACHABLE } }
   }
 
   const session = createSessionCommands(post)

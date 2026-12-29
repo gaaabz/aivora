@@ -98,6 +98,9 @@ path, resolves it and refuses the file if a link changed it.
 - Every request that changes a chat carries an `Idempotency-Key`. The page repeats it with the same key when the answer
   does not arrive, and the backend gives the first answer again. It remembers the last 200, in memory: if Aivora
   restarts between two attempts, the message could run twice.
+- Some answers take long: a message sent to steer a run waits until the agent has started. After 10 seconds the backend
+  answers `202`, and the page asks again with the same key for as long as the computer says so. Only four attempts
+  without any answer end in "No se pudo contactar con la PC".
 - Several devices can follow the same chat. The first answer to a question wins and the others are refused. Two stops
   of the same run are one.
 

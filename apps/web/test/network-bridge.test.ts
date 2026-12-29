@@ -11,6 +11,13 @@ import { LISTENING, type LiveListening, withFrame } from "../src/chat/live-sessi
 import { createNetworkBridge, ONLY_ON_COMPUTER } from "../src/remote/network-bridge"
 
 const WINDOW = 12
+const ACCEPTED = {
+  ok: true,
+  stopReason: "accepted",
+  status: "starting",
+  runId: expect.any(String),
+  usage: { tokens: 0, costUsd: 0 },
+}
 
 let adapter: FakeAdapter
 let orchestrator: SessionOrchestrator
@@ -20,7 +27,12 @@ const devices: Device[] = []
 interface Device {
   readonly bridge: ReturnType<typeof createNetworkBridge>
   readonly unauthorized: ReturnType<typeof vi.fn>
-  readonly network: { up: boolean; lostAnswers: number; cursors: (string | null)[] }
+  readonly network: {
+    up: boolean
+    lostAnswers: number
+    prompts: number
+    cursors: (string | null)[]
+  }
   readonly seqs: number[]
   readonly snapshots: number[]
   state: LiveListening
@@ -32,7 +44,7 @@ async function device(): Promise<Device> {
   const { key } = await aivora.pair()
   let line = new AbortController()
   let wake: (networkChanged: boolean) => void = () => undefined
-  const network: Device["network"] = { up: true, lostAnswers: 0, cursors: [] }
+  const network: Device["network"] = { up: true, lostAnswers: 0, prompts: 0, cursors: [] }
   const viaNetwork: typeof fetch = async (input, init) => {
     if (!network.up) throw new TypeError("offline")
     const url = new URL(String(input))
@@ -40,6 +52,7 @@ async function device(): Promise<Device> {
     expect(url.href).not.toContain(key)
     const headers = new Headers(init?.headers)
     if (url.pathname === "/session/events") network.cursors.push(headers.get("last-event-id"))
+    if (url.pathname === "/session/prompt") network.prompts += 1
     headers.set("origin", ADDRESS)
     const signals = [line.signal, ...(init?.signal ? [init.signal] : [])]
     const response = await fetch(`http://127.0.0.1:${aivora.port}${url.pathname}${url.search}`, {
@@ -107,7 +120,7 @@ const ended = (): boolean =>
 
 const starts = (): number => adapter.calls.filter((call) => /^(start|turn):/.test(call)).length
 
-beforeEach(async () => {
+async function boot(answerWithinMs = 10_000): Promise<void> {
   const broker = new RequestBroker()
   adapter = new FakeAdapter(broker)
   orchestrator = new SessionOrchestrator({
@@ -117,21 +130,25 @@ beforeEach(async () => {
     cwd: process.cwd(),
     eventWindow: WINDOW,
   })
-  aivora = await launchRemote({ orchestrator })
-})
+  aivora = await launchRemote({ orchestrator, answerWithinMs })
+}
 
-afterEach(async () => {
+async function shutdown(): Promise<void> {
   for (const { bridge } of devices.splice(0)) await bridge.session.stop()
   await orchestrator.close()
   await aivora.close()
-})
+}
+
+beforeEach(() => boot())
+
+afterEach(() => shutdown())
 
 describe("the chat over the network", () => {
   it("is the same on two devices, and either one answers or stops", async () => {
     const [one, two] = [await device(), await device()]
     await follow(one)
     await follow(two)
-    expect(await one.bridge.session.prompt("hola")).toMatchObject({ ok: true })
+    expect(await one.bridge.session.prompt("hola")).toEqual(ACCEPTED)
     await waitFor("both chats", () => starts() === 1 && upToDate(one) && upToDate(two))
 
     adapter.openApproval("ask-1")
@@ -141,9 +158,17 @@ describe("the chat over the network", () => {
       one.bridge.session.respond(answer),
       two.bridge.session.respond(answer),
     ])
-    expect(answers.filter(({ ok }) => ok)).toHaveLength(1)
+    expect(answers).toContainEqual({ ok: true })
+    expect(answers).toContainEqual({
+      ok: false,
+      refusal: { code: "already_resolved", message: expect.any(String) },
+    })
 
-    await Promise.all([one.bridge.session.interrupt(), two.bridge.session.interrupt()])
+    const stops = await Promise.all([
+      one.bridge.session.interrupt(),
+      two.bridge.session.interrupt(),
+    ])
+    expect(stops).toContainEqual({ ok: true, runId: expect.any(String) })
     expect(adapter.calls.filter((call) => call === "interrupt")).toHaveLength(1)
     await waitFor("the same end", () => ended() && sameChat(one) && sameChat(two))
   })
@@ -151,7 +176,7 @@ describe("the chat over the network", () => {
   it("resumes after a cut where it was, without repeating an event", async () => {
     const one = await device()
     await follow(one)
-    await one.bridge.session.prompt("hola")
+    expect(await one.bridge.session.prompt("hola")).toEqual(ACCEPTED)
     await waitFor("the first events", () => starts() === 1 && upToDate(one))
     const seen = one.seqs.at(-1)
 
@@ -169,7 +194,7 @@ describe("the chat over the network", () => {
   it("loads the chat again when the missed events are gone", async () => {
     const one = await device()
     await follow(one)
-    await one.bridge.session.prompt("hola")
+    expect(await one.bridge.session.prompt("hola")).toEqual(ACCEPTED)
     await waitFor("the first events", () => starts() === 1 && upToDate(one))
 
     one.cut()
@@ -187,11 +212,33 @@ describe("the chat over the network", () => {
     const one = await device()
     await follow(one)
     one.network.lostAnswers = 1
-    expect(await one.bridge.session.prompt("hola")).toMatchObject({ ok: true })
+    expect(await one.bridge.session.prompt("hola")).toEqual(ACCEPTED)
     await waitFor("the run", () => starts() === 1 && upToDate(one))
     const messages = orchestrator.snapshot().items.filter(({ type }) => type === "user_message")
     expect(messages).toHaveLength(1)
     expect(orchestrator.snapshot().runs).toHaveLength(1)
+  })
+
+  it("waits for an answer that takes long, while the computer says it is working", async () => {
+    await shutdown()
+    await boot(1)
+    const one = await device()
+    await follow(one)
+    expect(await one.bridge.session.prompt("hola")).toMatchObject({ ok: true })
+    await waitFor("the run", () => starts() === 1 && upToDate(one))
+
+    let release: () => void = () => undefined
+    const slow = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const steer = vi.fn(() => slow)
+    adapter.steer = steer
+    const before = one.network.prompts
+    const sent = one.bridge.session.prompt("más corto", undefined, { dispatch: "steer" })
+    await waitFor("more requests than attempts", () => one.network.prompts > before + 5)
+    release()
+    expect(await sent).toMatchObject({ ok: true, stopReason: "steered" })
+    expect(steer).toHaveBeenCalledTimes(1)
   })
 
   it("says that the computer did not answer, instead of hanging", async () => {

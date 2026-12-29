@@ -37,6 +37,7 @@ export async function launchRemote(
   options: {
     readonly orchestrator?: NonNullable<BackendServerOptions["orchestrator"]>
     readonly interfaceDir?: string
+    readonly answerWithinMs?: number
   } = {},
 ): Promise<RemoteAivora> {
   const dir = mkdtempSync(join(tmpdir(), "aivora-remote-"))
@@ -55,6 +56,7 @@ export async function launchRemote(
     allowedOrigins: ["http://127.0.0.1:5173"],
     clients,
     remote,
+    ...(options.answerWithinMs === undefined ? {} : { answerWithinMs: options.answerWithinMs }),
     ...(options.orchestrator === undefined ? {} : { orchestrator: options.orchestrator }),
   })
   const enabled = await remote.run({ action: "enable" })

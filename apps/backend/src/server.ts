@@ -196,6 +196,8 @@ const TEXT_PLAIN = "text/plain; charset=utf-8"
 const APPLICATION_JSON = "application/json; charset=utf-8"
 const HEARTBEAT_MS = 15_000
 const KEPT_ANSWERS = 200
+const ANSWER_WITHIN_MS = 10_000
+const STILL_WORKING: RouteAnswer = { status: 202, body: "{}" }
 const UNAUTHORIZED_HEADERS = { "www-authenticate": 'Bearer realm="aivora"' }
 
 /** What a launch may dispatch and where its audit lives, re-exported for the boot code and tests. */
@@ -203,6 +205,7 @@ export type { HarnessSurface }
 
 export interface BackendServerOptions {
   readonly token: string
+  readonly answerWithinMs?: number
   readonly allowedOrigins: readonly string[]
   /** Always loopback; declared so the bind cannot silently widen. */
   readonly host?: string
@@ -278,13 +281,15 @@ function createHandler(options: BackendServerOptions) {
   ): Promise<RouteAnswer> => {
     if (typeof key !== "string") return answer()
     const id = `${pathname} ${key}`
-    const known = answers.get(id)
-    if (known !== undefined) return known
-    const pending = answer()
+    const pending = answers.get(id) ?? answer()
     answers.set(id, pending)
     const [oldest] = answers.keys()
     if (answers.size > KEPT_ANSWERS && oldest !== undefined) answers.delete(oldest)
-    return pending
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const working = new Promise<RouteAnswer>((resolve) => {
+      timer = setTimeout(resolve, options.answerWithinMs ?? ANSWER_WITHIN_MS, STILL_WORKING)
+    })
+    return Promise.race([pending, working]).finally(() => clearTimeout(timer))
   }
 
   return function handleRequest(

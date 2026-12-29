@@ -11,6 +11,7 @@ import { STATUS, StatusIcon } from "./status"
 export interface ConversationRowProps {
   readonly conversation: Conversation
   readonly selected: boolean
+  readonly nested: boolean
   readonly onSelect: (id: string) => void
   readonly menu?: ConversationMenuActions | undefined
 }
@@ -18,6 +19,7 @@ export interface ConversationRowProps {
 export function ConversationRow({
   conversation,
   selected,
+  nested,
   onSelect,
   menu,
 }: ConversationRowProps): JSX.Element {
@@ -31,7 +33,8 @@ export function ConversationRow({
       data-selected={selected ? "true" : undefined}
       onClick={() => onSelect(conversation.id)}
       className={cn(
-        "flex w-full flex-col gap-1 rounded-lg py-(--list-pad) pr-3 pl-10 text-left outline-none hover:bg-surface-card focus-visible:ring-2 focus-visible:ring-ring",
+        "flex w-full flex-col gap-1 rounded-lg py-(--list-pad) pr-3 text-left outline-none hover:bg-surface-card focus-visible:ring-2 focus-visible:ring-ring",
+        nested ? "pl-2.5" : "pl-10",
         selected &&
           "relative bg-brand-tint before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-brand hover:bg-brand-tint",
       )}

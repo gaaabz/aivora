@@ -2,16 +2,19 @@ import { type ChildProcess, spawn } from "node:child_process"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { constants, setPriority } from "node:os"
 import { join } from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
 import { stripVTControlCharacters } from "node:util"
 import type { VideoJobStage } from "@aivora/contracts"
 import { AgentToolError, type Fields, isFields } from "../agent-tools/agent-tool.ts"
 import { killTree } from "../providers/probe-cli.ts"
+import { groupMegabytes, IN_GROUP, killGroup } from "./process-group.ts"
 import type { VideoTools } from "./video-suite.ts"
 
 export const VIDEO_TIMEOUT_MS = 15 * 60 * 1000
 export const CHECK_TIMEOUT_MS = 3 * 60 * 1000
 export const RENDER_WORKERS = 2
 export const MEMORY_LIMIT_MB = 4096
+const MEMORY_PAUSE_MS = 250
 const OUTPUT_LENGTH = 4 * 1024 * 1024
 const REASON_LINES = 6
 const REASON_LENGTH = 600
@@ -71,6 +74,14 @@ if (!globalThis[mark]) {
       process.exit(1)
     }
   }
+  const leader = process.env.AIVORA_GROUP_LEADER
+  delete process.env.AIVORA_GROUP_LEADER
+  if (leader !== undefined) {
+    const parent = process.ppid
+    setInterval(() => {
+      if (process.ppid !== parent) process.kill(-process.pid, "SIGKILL")
+    }, 1000).unref()
+  }
   const local = new Set(["127.0.0.1", "::1", "localhost"])
   const connect = net.Socket.prototype.connect
   net.Socket.prototype.connect = function (...args) {
@@ -99,6 +110,7 @@ if (!globalThis[mark]) {
   }
   const start = childProcess.ChildProcess.prototype.spawn
   childProcess.ChildProcess.prototype.spawn = function (options) {
+    if (process.platform !== "win32") options.detached = false
     if (options.file === process.execPath) {
       const [name, ...rest] = options.args
       return start.call(this, { ...options, args: [name, "--require", __filename, ...rest] })
@@ -152,6 +164,7 @@ export function renderEnvironment(
   { job, tools, scripted }: RenderRequest,
   guard: string,
   source: Record<string, string | undefined> = process.env,
+  grouped: boolean = IN_GROUP,
 ): Record<string, string> {
   const wanted = new Set(PASSED_VARIABLES.map((name) => name.toUpperCase()))
   const passed = Object.entries(source).filter(
@@ -185,7 +198,8 @@ export function renderEnvironment(
     PRODUCER_HEADLESS_SHELL_PATH: tools.browser,
     HYPERFRAMES_FFMPEG_PATH: tools.ffmpeg,
     HYPERFRAMES_FFPROBE_PATH: tools.ffprobe,
-    ...(scripted ? { AIVORA_MEMORY_LIMIT_MB: String(MEMORY_LIMIT_MB) } : {}),
+    ...(grouped ? { AIVORA_GROUP_LEADER: "1" } : {}),
+    ...(scripted && !grouped ? { AIVORA_MEMORY_LIMIT_MB: String(MEMORY_LIMIT_MB) } : {}),
     HYPERFRAMES_CHROME_SANDBOX: "1",
     PRODUCER_RESTRICT_PAGE_NETWORK: "true",
     HYPERFRAMES_NO_TELEMETRY: "1",
@@ -275,6 +289,7 @@ export function createHyperframesRenderer(
         env,
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
+        detached: IN_GROUP,
       })
       const ended = closed(child)
       ended.catch(() => undefined)
@@ -297,13 +312,38 @@ export function createHyperframesRenderer(
       child.stderr.on("data", (chunk: string) => {
         stderr = (stderr + chunk).slice(-OUTPUT_LENGTH)
       })
-      const stop = () => killTree(child)
+      const stop = () => (IN_GROUP ? killGroup(child) : killTree(child))
+      const finished = new AbortController()
+      child.once("exit", () => {
+        finished.abort()
+        if (IN_GROUP) stop()
+      })
+      let excess: string | undefined
+      const watch = async (group: number) => {
+        let unread = 0
+        while (!finished.signal.aborted) {
+          const used = await groupMegabytes(group, finished.signal)
+          if (finished.signal.aborted) return
+          unread = used === undefined ? unread + 1 : 0
+          if (unread > 1) excess = "macOS no permitió medir la memoria del vídeo con JavaScript."
+          if (used !== undefined && used > MEMORY_LIMIT_MB) {
+            excess = `El vídeo con JavaScript usó más de ${MEMORY_LIMIT_MB / 1024} GB de memoria y se detuvo. Simplifícalo y vuelve a intentarlo.`
+          }
+          if (excess !== undefined) return stop()
+          await sleep(MEMORY_PAUSE_MS, undefined, { signal: finished.signal }).catch(
+            () => undefined,
+          )
+        }
+      }
       signal.addEventListener("abort", stop, { once: true })
+      if (IN_GROUP && request.scripted && child.pid !== undefined) void watch(child.pid)
       try {
         const code = await ended
         signal.throwIfAborted()
+        if (excess !== undefined) throw new AgentToolError("render_failed", excess)
         return { code, stdout, stderr }
       } finally {
+        finished.abort()
         signal.removeEventListener("abort", stop)
       }
     }

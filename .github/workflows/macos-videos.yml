@@ -1,0 +1,55 @@
+name: macOS videos
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/actions/setup/action.yml
+      - .github/workflows/macos-videos.yml
+      - apps/backend/src/library/media-converter.ts
+      - apps/backend/src/managed-install.ts
+      - apps/backend/src/videos/**
+      - apps/backend/test/video-mac.test.ts
+
+permissions: {}
+
+cache-mode: read
+
+concurrency:
+  group: macos-videos-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  video:
+    name: Install the video tools and use them (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: |
+          npm install --global pnpm@11.20.0
+          pnpm install --frozen-lockfile
+      - name: Install, create, convert, edit and cancel with the code of the app
+        env:
+          AIVORA_REAL_VIDEO: "1"
+        run: pnpm vitest run apps/backend/test/video-mac.test.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: videos-${{ matrix.os }}
+          path: evidence
+          retention-days: 3

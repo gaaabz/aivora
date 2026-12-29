@@ -52,7 +52,12 @@ export interface FfmpegBuild {
   readonly license: string
   readonly author: string
   readonly sourceCode: string
-  readonly archive: Artifact
+  readonly archives: readonly Artifact[]
+}
+
+export interface FfmpegPins {
+  readonly ffmpegVersion: string
+  readonly builds: Builds<FfmpegBuild>
 }
 
 interface CreditedArtifact extends Artifact {
@@ -73,11 +78,12 @@ export interface SpeechPins {
 export interface SuitePins {
   readonly version: string
   readonly builds: Builds<{
+    readonly version: string
     readonly installedBytes: number
     readonly packages: readonly Artifact[]
   }>
   readonly browser: BrowserPins
-  readonly ffmpeg: { readonly builds: Builds<FfmpegBuild> }
+  readonly ffmpeg: FfmpegPins
   readonly speech: SpeechPins
   readonly packages: readonly Artifact[]
 }
@@ -221,6 +227,9 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
   const doFetch = options.fetch ?? fetch
   const extract =
     options.extract ?? extractWithTar(env, ["--strip-components=1", "--exclude=*/bin/ffplay.exe"])
+  const extractFfmpeg = system.startsWith("win32")
+    ? extract
+    : (options.extract ?? extractWithTar(env))
   const extractSpeech =
     options.extract ??
     extractWithTar(env, [
@@ -230,7 +239,8 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
       "*/ggml*.dll",
     ])
   const suites = options.dir === undefined ? undefined : join(options.dir, "suites")
-  const home = suites === undefined ? undefined : join(suites, "video", version)
+  const home =
+    suites === undefined ? undefined : join(suites, "video", engineBuild?.version ?? version)
   const browserHome =
     suites === undefined || browserBuild === undefined
       ? undefined
@@ -282,9 +292,9 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
           ? []
           : [
               {
-                name: `FFmpeg y FFprobe ${ffmpegBuild.version}`,
+                name: `FFmpeg y FFprobe ${ffmpeg.ffmpegVersion}`,
                 source: ffmpegBuild.source,
-                bytes: ffmpegBuild.archive.bytes,
+                bytes: sizeOf(ffmpegBuild.archives),
                 legal: {
                   license: ffmpegBuild.license,
                   author: ffmpegBuild.author,
@@ -379,15 +389,16 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
           ]
         : []),
       ...(lacking.includes("engine") && home !== undefined && engineBuild !== undefined
-        ? [{ target: home, version, artifacts: enginePackages }]
+        ? [{ target: home, version: engineBuild.version, artifacts: enginePackages }]
         : []),
       ...(lacking.includes("ffmpeg") && ffmpegHome !== undefined && ffmpegBuild !== undefined
         ? [
             {
               target: ffmpegHome,
               version: ffmpegBuild.version,
-              artifacts: [ffmpegBuild.archive],
+              artifacts: ffmpegBuild.archives,
               redirectHosts: RELEASE_REDIRECT_HOSTS,
+              extract: extractFfmpeg,
             },
           ]
         : []),

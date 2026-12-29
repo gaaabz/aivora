@@ -74,9 +74,9 @@ import {
   rulerOf,
   type SpokenPart,
   SUBTITLES_FILE,
+  SYSTEM_LETTER,
   spokenIn,
   subtitlesDocument,
-  WINDOWS_LETTER,
   wordCuesOf,
   wordsLayer,
 } from "./subtitles.ts"
@@ -328,7 +328,7 @@ export function createVideoStudio({
       return { family: "Montserrat", file: suite.speechTools().font }
     } catch (error) {
       if (spoken) throw error
-      return WINDOWS_LETTER
+      return SYSTEM_LETTER
     }
   }
 

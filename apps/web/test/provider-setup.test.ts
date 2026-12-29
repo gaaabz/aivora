@@ -7,13 +7,13 @@ import {
   ProviderSetupCard,
   type ProviderSetupCardProps,
   setupLabel,
-} from "../src/ajustes/panes/provider-setup-card"
+} from "../src/settings/panes/provider-setup-card"
 import {
   askProviderSetup,
   finishedDrivers,
   NO_SETUP_BRIDGE_MESSAGE,
   readProviderSetupBridge,
-} from "../src/ajustes/provider-setup"
+} from "../src/settings/provider-setup"
 
 const MISSING: ProviderSetup = {
   driver: "claude",

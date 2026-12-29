@@ -2,9 +2,9 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { listRows } from "../src/calendario/views/list-model"
-import { ListView } from "../src/calendario/views/list-view"
-import type { CalendarBodyProps } from "../src/calendario/views/view-props"
+import { listRows } from "../src/calendar/views/list-model"
+import { ListView } from "../src/calendar/views/list-view"
+import type { CalendarBodyProps } from "../src/calendar/views/view-props"
 import { DECEMBER, EVENTS } from "./lotes-fixture"
 
 function render(overrides: Partial<CalendarBodyProps> = {}): string {

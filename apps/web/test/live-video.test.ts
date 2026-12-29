@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import { LiveVideoCard, withVideoRows } from "../src/chat/live-video"
 import type { ProviderRow, ProviderVideoRow } from "../src/chat/model/rows"
-import { importedLabel, sourcesLabel } from "../src/graficas/library-model"
+import { importedLabel, sourcesLabel } from "../src/library/library-model"
 
 const OUTPUT = JSON.stringify({
   videoId: "new",

@@ -34,7 +34,7 @@ export function ListView({ anchor, events, selectedId, onSelect }: CalendarBodyP
     <div
       className="flex-1 self-start overflow-x-auto rounded-xl border border-white/[0.07] bg-[#0F0F11]"
       data-slot-name="calendar-body"
-      data-calendar-view="lista"
+      data-calendar-view="list"
     >
       <Table className="table-fixed text-sm">
         <TableHeader>

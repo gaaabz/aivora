@@ -4,8 +4,8 @@ import { NETWORK_NAMES, NetworkTile } from "@/chat/network-tile"
 import { PieceMediaFrame } from "@/chat/piece-media"
 import { ClientAvatar } from "@/clients/client-avatar"
 import { Button } from "@/components/ui/button"
-import { useNear } from "@/graficas/use-near"
 import { cn } from "@/lib/utils"
+import { useNear } from "@/library/use-near"
 
 import { type CalendarEvent, STATUS, shortDate, WEEKDAYS } from "../calendar-model"
 import { detailWhen } from "../publication-detail-model"
@@ -164,7 +164,7 @@ export function BoardView({
   return (
     <div
       data-slot-name="calendar-body"
-      data-calendar-view="tablero"
+      data-calendar-view="board"
       className="grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(256px,1fr))] grid-rows-[minmax(0,1fr)] gap-3 overflow-x-auto"
     >
       {boardColumns(events).map((column) => (

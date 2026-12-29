@@ -26,8 +26,8 @@ import {
 const [installer, version] = process.argv.slice(2).map((arg) => arg.trim())
 const { APPDATA, GITHUB_REPOSITORY } = process.env
 const FOREIGN = join(APPDATA, "Electron")
-const CLIENT = "Panadería de ejemplo"
-const FOREIGN_CLIENT = "Cliente ajeno de ejemplo"
+const CLIENT = "Example bakery"
+const FOREIGN_CLIENT = "Example foreign client"
 const OPENING = {
   args: ["--use-fake-device-for-media-stream"],
   env: { AIVORA_RENDERER_URL: "http://127.0.0.1:9/", AIVORA_DATA_DIR: FOREIGN },
@@ -43,7 +43,7 @@ function plantForeignData() {
     $acl.AddAuditRule($rule)
     Set-Acl -LiteralPath "${FOREIGN}" -AclObject $acl
   `)
-  const client = { id: "ajeno", name: FOREIGN_CLIENT, initials: "CA", color: "#112233" }
+  const client = { id: "foreign", name: FOREIGN_CLIENT, initials: "FC", color: "#112233" }
   writeFileSync(
     join(FOREIGN, "clients.json"),
     JSON.stringify({ version: 1, clients: [{ ...client, brandNotes: "" }] }),
@@ -67,7 +67,7 @@ async function officialAddress() {
   expect(
     source.trim().split("\n").sort().join() ===
       `owner: ${owner},provider: github,repo: ${repo},updaterCacheDirName: aivora-updater`,
-    "el paquete instalado solo conoce la dirección oficial",
+    "the installed package only knows the official address",
     source,
   )
 
@@ -82,7 +82,7 @@ async function officialAddress() {
   const config = `provider: generic\nurl: ${elsewhere}\nupdaterCacheDirName: aivora-updater\n`
   const planted = ["app-update.yml", "dev-app-update.yml"].map((name) => join(DATA, name))
   for (const path of planted) writeFileSync(path, config)
-  const requests = join(tmpdir(), "red.json")
+  const requests = join(tmpdir(), "network.json")
   const window = await open({
     args: [
       `--update-url=${elsewhere}`,
@@ -98,21 +98,21 @@ async function officialAddress() {
       UPDATE_URL: elsewhere,
       GITHUB_SERVER_URL: elsewhere,
       GH_HOST: host,
-      GH_TOKEN: "inventado",
-      GITHUB_TOKEN: "inventado",
+      GH_TOKEN: "invented",
+      GITHUB_TOKEN: "invented",
     },
   })
   const { status, message } = await window.run(`window.aivora.changeAppUpdate("check")`)
-  console.log(`    la búsqueda termina en ${status}: ${message}`)
+  console.log(`    the search ends in ${status}: ${message}`)
   await close(window)
   trap.close()
   for (const path of planted) rmSync(path)
   const asked = readFileSync(requests, "utf8")
   expect(
     asked.includes(`"url":"https://github.com/${GITHUB_REPOSITORY}/releases.atom"`),
-    "la aplicación pregunta en la dirección oficial",
+    "the app asks at the official address",
   )
-  expect(visits === 0, "ni variables, ni argumentos, ni archivos cambian esa dirección", visits)
+  expect(visits === 0, "no variable, argument or file changes that address", visits)
 }
 
 async function firstOpening() {
@@ -120,9 +120,9 @@ async function firstOpening() {
   const health = await window.run(`window.aivora.getBackendConfig().then(({ baseUrl, token }) =>
     fetch(baseUrl + "/healthz", { headers: { authorization: "Bearer " + token } })
   ).then(async (answer) => [answer.status, await answer.text()])`)
-  expect(health.join() === "200,pong", "el backend responde a la ventana instalada", health)
-  expect((await window.run("location.origin")) === ORIGIN, "la interfaz usa su propio origen")
-  expect(await window.run("isSecureContext && typeof require === 'undefined'"), "ventana segura")
+  expect(health.join() === "200,pong", "the backend answers the installed window", health)
+  expect((await window.run("location.origin")) === ORIGIN, "the interface uses its own origin")
+  expect(await window.run("isSecureContext && typeof require === 'undefined'"), "secure window")
 
   const stored = await window.run(`Promise.all([
     window.aivora.listClients().then((answer) => answer.clients),
@@ -133,50 +133,50 @@ async function firstOpening() {
   ])`)
   expect(
     stored.every((list) => Array.isArray(list) && list.length === 0),
-    "la primera apertura está vacía",
+    "the first opening is empty",
     stored,
   )
   const shown = await window.run("document.body.innerText")
-  expect(!shown.includes(FOREIGN_CLIENT), "no aparece nada de la carpeta Electron")
-  await capture(window, "primera-apertura")
-  writeFileSync(join(EVIDENCE, "primera-apertura.txt"), shown)
+  expect(!shown.includes(FOREIGN_CLIENT), "nothing from the Electron folder appears")
+  await capture(window, "first-opening")
+  writeFileSync(join(EVIDENCE, "first-opening.txt"), shown)
 
   const media = (kind) =>
     window.run(`navigator.mediaDevices.getUserMedia({ ${kind}: true }).then(
-      (stream) => { for (const track of stream.getTracks()) track.stop(); return "permitido" },
+      (stream) => { for (const track of stream.getTracks()) track.stop(); return "allowed" },
       (error) => error.name,
     )`)
-  expect((await media("audio")) === "permitido", "el micrófono está permitido")
-  expect((await media("video")) === "NotAllowedError", "la cámara sigue prohibida")
-  expect((await window.run("Notification.permission")) === "granted", "avisos permitidos")
+  expect((await media("audio")) === "allowed", "the microphone is allowed")
+  expect((await media("video")) === "NotAllowedError", "the camera is still forbidden")
+  expect((await window.run("Notification.permission")) === "granted", "notifications allowed")
   const worker = await window.run(`(async () => {
     const code = await (await fetch(document.querySelector("script[src]").src)).text()
     const file = /document-worker[\\w-]*\\.js/.exec(code)?.[0]
-    if (file === undefined) return "no aparece en el código"
+    if (file === undefined) return "it is not in the code"
     const worker = new Worker("/assets/" + file, { type: "module" })
     const failure = await new Promise((done) => {
-      worker.onerror = () => done("no arranca")
+      worker.onerror = () => done("it does not start")
       setTimeout(() => done(""), 1000)
     })
     worker.terminate()
     return failure
   })()`)
-  expect(worker === "", "el lector de documentos arranca", worker)
+  expect(worker === "", "the document reader starts", worker)
 
   const saved = await window.run(`window.aivora.saveClient(
-    { name: ${JSON.stringify(CLIENT)}, initials: "PE", color: "#112233", brandNotes: "" })`)
-  expect(saved.ok, "se crea un cliente", saved)
-  expect(existsSync(join(DATA, "aivora.db")), "existe aivora.db")
+    { name: ${JSON.stringify(CLIENT)}, initials: "EB", color: "#112233", brandNotes: "" })`)
+  expect(saved.ok, "a client is created", saved)
+  expect(existsSync(join(DATA, "aivora.db")), "aivora.db exists")
   const secret = await window.run(`window.aivora.changeVault(
-    { kind: "create", name: "Clave de ejemplo", purpose: "other", value: "valor-inventado" })`)
-  expect(secret.ok, "la bóveda guarda una clave", secret)
-  await window.run(`localStorage.setItem("ejemplo", "sigue")`)
-  expect(window.problems.length === 0, "la ventana no da errores", window.problems)
+    { kind: "create", name: "Example key", purpose: "other", value: "invented-value" })`)
+  expect(secret.ok, "the vault keeps a key", secret)
+  await window.run(`localStorage.setItem("example", "kept")`)
+  expect(window.problems.length === 0, "the window gives no errors", window.problems)
 
   const second = spawnSync(APP, [], { timeout: 20_000 })
-  expect(second.status === 0, "una segunda copia se cierra sola", second.status)
+  expect(second.status === 0, "a second copy closes by itself", second.status)
   const pages = await (await fetch(`http://127.0.0.1:${debugging.port}/json/list`)).json()
-  expect(pages.filter(({ type }) => type === "page").length === 1, "solo hay una ventana")
+  expect(pages.filter(({ type }) => type === "page").length === 1, "there is only one window")
 
   await close(window)
 }
@@ -184,18 +184,18 @@ async function firstOpening() {
 async function reopening(name) {
   const window = await open(OPENING)
   const { clients } = await window.run("window.aivora.listClients()")
-  expect(clients.length === 1 && clients[0].name === CLIENT, `${name}: el cliente sigue ahí`)
+  expect(clients.length === 1 && clients[0].name === CLIENT, `${name}: the client is still there`)
   const { vault } = await window.run("window.aivora.listVault()")
   expect(
     vault.entries.length === 1 && vault.entries[0].state === "unchecked",
-    `${name}: la bóveda se puede descifrar`,
+    `${name}: the vault can be decrypted`,
     vault,
   )
   expect(
-    (await window.run(`localStorage.getItem("ejemplo")`)) === "sigue",
-    `${name}: lo guardado en la ventana sigue ahí`,
+    (await window.run(`localStorage.getItem("example")`)) === "kept",
+    `${name}: what the window stored is still there`,
   )
-  expect(window.problems.length === 0, `${name}: la ventana no da errores`, window.problems)
+  expect(window.problems.length === 0, `${name}: the window gives no errors`, window.problems)
   await capture(window, name)
   await close(window)
 }
@@ -213,14 +213,14 @@ function runsAsNode() {
       NODE_OPTIONS: `--require "${guard.replaceAll("\\", "/")}"`,
     },
   })
-  expect(stdout === "true", "el motor de vídeo puede usar el ejecutable como Node", stdout)
+  expect(stdout === "true", "the video engine can use the executable as Node", stdout)
 }
 
 async function uninstall() {
   const kept = contents(DATA)
   spawnSync(UNINSTALLER, ["/S"])
-  await until("que se desinstale", () => ![APP, UNINSTALLER, ...SHORTCUTS].some(existsSync))
-  expect(contents(DATA) === kept, "desinstalar conserva los datos")
+  await until("the uninstall to finish", () => ![APP, UNINSTALLER, ...SHORTCUTS].some(existsSync))
+  expect(contents(DATA) === kept, "uninstalling keeps the data")
 }
 
 mkdirSync(EVIDENCE, { recursive: true })
@@ -229,16 +229,16 @@ try {
   const foreign = contents(FOREIGN)
   install(installer, version)
   await firstOpening()
-  await reopening("segunda-apertura")
+  await reopening("second-opening")
   await officialAddress()
   runsAsNode()
 
   readFileSync(join(FOREIGN, "clients.json"))
   await pause(1000)
   const readers = readersOfForeignData()
-  expect(readers.includes("node.exe"), "la auditoría de Windows ve quién lee la carpeta", readers)
-  expect(!/aivora/i.test(readers), "Aivora no ha leído la carpeta Electron", readers)
-  expect(contents(FOREIGN) === foreign, "la carpeta Electron no ha cambiado")
+  expect(readers.includes("node.exe"), "the Windows audit sees who reads the folder", readers)
+  expect(!/aivora/i.test(readers), "Aivora has not read the Electron folder", readers)
+  expect(contents(FOREIGN) === foreign, "the Electron folder has not changed")
 
   await uninstall()
 } catch (error) {

@@ -12,7 +12,9 @@ import { describe, expect, it } from "vitest"
 
 import { ALL_CLIENTS } from "../src/clients/client-choice"
 import { ClientsProvider } from "../src/clients/clients-context"
-import { LibraryDetail, type LibraryDetailProps } from "../src/graficas/library-detail"
+import { AppLayout } from "../src/layout/app-layout"
+import { ViewProvider } from "../src/layout/view-context"
+import { LibraryDetail, type LibraryDetailProps } from "../src/library/library-detail"
 import {
   durationLabel,
   filterItems,
@@ -22,9 +24,7 @@ import {
   originThreadId,
   piecesFor,
   placeInPiece,
-} from "../src/graficas/library-model"
-import { AppLayout } from "../src/layout/app-layout"
-import { ViewProvider } from "../src/layout/view-context"
+} from "../src/library/library-model"
 import { LotesProvider } from "../src/lotes/lotes-context"
 import type { LotesState } from "../src/lotes/lotes-store"
 import { CLIENTS } from "./clients-fixture"
@@ -66,7 +66,7 @@ function itemOf(id: string, pieces: readonly Piece[] = [SOURCE, REUSED, CLIP]): 
 }
 
 function renderLibrary(state: LotesState): string {
-  const layout = createElement(ViewProvider, { initialView: "graficas" }, createElement(AppLayout))
+  const layout = createElement(ViewProvider, { initialView: "library" }, createElement(AppLayout))
   return renderToStaticMarkup(
     createElement(
       ClientsProvider,

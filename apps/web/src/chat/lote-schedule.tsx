@@ -3,9 +3,9 @@ import { CalendarIcon, ClockIcon } from "lucide-react"
 import { type JSX, useState } from "react"
 import { es } from "react-day-picker/locale"
 
-import { periodLabel, shortDate, WEEKDAYS } from "@/calendario/calendar-model"
-import { detailWhen } from "@/calendario/publication-detail-model"
-import { dateFromKey, dateKey, todayIn } from "@/calendario/today"
+import { periodLabel, shortDate, WEEKDAYS } from "@/calendar/calendar-model"
+import { detailWhen } from "@/calendar/publication-detail-model"
+import { dateFromKey, dateKey, todayIn } from "@/calendar/today"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -76,7 +76,7 @@ export function LoteSchedule({
     <Collapsible
       open={open}
       onOpenChange={setOpen}
-      data-screen-label="Programación"
+      data-screen-label="Schedule"
       className={cn(
         "flex flex-none flex-col overflow-hidden rounded-[10px] border bg-[#131315]",
         open ? "border-white/14" : "border-line-1",
@@ -165,7 +165,7 @@ export function LoteSchedule({
                 selected={selected}
                 onSelect={(day: Date) => pickDay(dateKey(day))}
                 formatters={{
-                  formatCaption: (month) => periodLabel("mes", month),
+                  formatCaption: (month) => periodLabel("month", month),
                   formatWeekdayName: (day) => WEEKDAY_INITIALS[day.getDay()] ?? "",
                 }}
                 className="w-full bg-transparent p-0 [--cell-size:32px]"

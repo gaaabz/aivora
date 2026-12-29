@@ -1,7 +1,4 @@
 import { type JSX, useState } from "react"
-
-import { SettingsBody } from "@/ajustes/settings-dialog"
-import type { SettingsPaneId } from "@/ajustes/settings-nav"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -10,6 +7,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { SettingsBody } from "@/settings/settings-dialog"
+import type { SettingsPaneId } from "@/settings/settings-nav"
 
 export function VideoSettingsButton(): JSX.Element {
   const [pane, setPane] = useState<SettingsPaneId>("video")

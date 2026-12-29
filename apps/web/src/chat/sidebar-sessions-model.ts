@@ -1,6 +1,4 @@
 import type { Client, ProviderId, RunStatus, SessionThreadSummary } from "@aivora/contracts"
-
-import type { Preferences } from "@/ajustes/preferences"
 import {
   ALL_CLIENTS,
   MISSING_CLIENT,
@@ -10,6 +8,7 @@ import {
   passesClientFilter,
 } from "@/clients/client-choice"
 import type { Provider } from "@/layout/provider-logo"
+import type { Preferences } from "@/settings/preferences"
 import type {
   Conversation,
   ConversationClient,

@@ -2,8 +2,8 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { DayView } from "../src/calendario/views/day-view"
-import { MonthView } from "../src/calendario/views/month-view"
+import { DayView } from "../src/calendar/views/day-view"
+import { MonthView } from "../src/calendar/views/month-view"
 import {
   DAY_HOURS,
   dayHours,
@@ -14,9 +14,9 @@ import {
   moreLabel,
   splitChips,
   weekDays,
-} from "../src/calendario/views/view-model"
-import type { CalendarBodyProps } from "../src/calendario/views/view-props"
-import { WeekView } from "../src/calendario/views/week-view"
+} from "../src/calendar/views/view-model"
+import type { CalendarBodyProps } from "../src/calendar/views/view-props"
+import { WeekView } from "../src/calendar/views/week-view"
 import { DECEMBER, EVENTS } from "./lotes-fixture"
 
 function day(month: number, date: number, year = 2026): Date {

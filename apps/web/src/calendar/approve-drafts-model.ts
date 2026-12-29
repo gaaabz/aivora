@@ -2,11 +2,11 @@ import { type CalendarEvent, type CalendarView, weekStart } from "./calendar-mod
 import { dateKey } from "./today"
 
 function periodRange(view: CalendarView, anchor: Date): readonly [Date, Date] {
-  if (view === "dia") {
+  if (view === "day") {
     const start = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate())
     return [start, start]
   }
-  if (view === "semana") {
+  if (view === "week") {
     const start = weekStart(anchor)
     return [start, new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6)]
   }
@@ -21,7 +21,7 @@ export function eventsInPeriod(
   anchor: Date,
   events: readonly CalendarEvent[],
 ): readonly CalendarEvent[] {
-  if (view === "tablero") return events
+  if (view === "board") return events
   const [start, end] = periodRange(view, anchor).map(dateKey) as [string, string]
   return events.filter(({ date }) => date !== undefined && date >= start && date <= end)
 }

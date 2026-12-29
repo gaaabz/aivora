@@ -40,13 +40,13 @@ import type { CalendarBodyProps } from "./views/view-props"
 import { WeekView } from "./views/week-view"
 
 const BODIES: Record<
-  Exclude<CalendarViewId, "tablero">,
+  Exclude<CalendarViewId, "board">,
   (props: CalendarBodyProps) => JSX.Element
 > = {
-  dia: DayView,
-  semana: WeekView,
-  mes: MonthView,
-  lista: ListView,
+  day: DayView,
+  week: WeekView,
+  month: MonthView,
+  list: ListView,
 }
 
 export interface CalendarViewProps {
@@ -59,7 +59,7 @@ export interface CalendarViewProps {
 }
 
 export function CalendarView({
-  initialView = "mes",
+  initialView = "month",
   initialAnchor,
   initialSelectedId,
   onSelectEvent,
@@ -116,7 +116,7 @@ export function CalendarView({
     document.addEventListener("keydown", onKeyDown, true)
     return () => document.removeEventListener("keydown", onKeyDown, true)
   }, [detailOpen, onSelectEvent])
-  const Body = view === "tablero" ? undefined : BODIES[view]
+  const Body = view === "board" ? undefined : BODIES[view]
   const clientEvents = allEvents.filter(
     ({ piece }) => !hiddenClients.includes(clientKey(piece.clientId, directory)),
   )
@@ -133,7 +133,7 @@ export function CalendarView({
   const approveAll = (
     <ApproveDrafts
       drafts={drafts}
-      {...(view === "tablero" ? { trigger: "Aprobar todo" } : {})}
+      {...(view === "board" ? { trigger: "Aprobar todo" } : {})}
       onApprove={(ready) => approveDrafts(ready, approve)}
     />
   )
@@ -164,7 +164,7 @@ export function CalendarView({
           />
         }
         onAskAgent={onNewChat}
-        actions={view === "tablero" ? null : approveAll}
+        actions={view === "board" ? null : approveAll}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto pt-4 pr-4 pb-5 pl-6 max-[1200px]:pl-4">
         {directory.status === "error" ? <ClientsNotice {...directory} /> : null}

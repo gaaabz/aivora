@@ -438,7 +438,7 @@ describe("composer in the layout", () => {
 
   it("is not rendered outside the chat view", () => {
     const html = renderToStaticMarkup(
-      createElement(ViewProvider, { initialView: "tareas" }, createElement(AppLayout)),
+      createElement(ViewProvider, { initialView: "tasks" }, createElement(AppLayout)),
     )
     expect(html).not.toContain('data-slot-name="composer"')
   })

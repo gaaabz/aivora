@@ -1,8 +1,6 @@
 import { CLIENT_LIMITS, type Client, type ClientDraft, parseClientDraft } from "@aivora/contracts"
 import type { FormEvent, JSX } from "react"
 import { useState } from "react"
-
-import { ProviderAccentColorPicker } from "@/ajustes/panes/provider-accent-color-picker"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -14,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { ClientMemory } from "@/memory/client-memory"
+import { ProviderAccentColorPicker } from "@/settings/panes/provider-accent-color-picker"
 
 import { BrandButton } from "./brand/brand-dialog"
 import { ClientBrowser } from "./client-browser"

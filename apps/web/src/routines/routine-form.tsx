@@ -9,14 +9,13 @@ import {
 } from "@aivora/contracts"
 import type { JSX } from "react"
 import { useId, useState } from "react"
-
-import { SettingsSelect } from "@/ajustes/panes/settings-section"
 import { resolveRuntimeMode, runtimeModeChoices, runtimeModeInfo } from "@/chat/runtime-modes"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { SettingsSelect } from "@/settings/panes/settings-section"
 
 import { WEEK } from "./routines-model"
 

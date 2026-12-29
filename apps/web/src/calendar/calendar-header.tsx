@@ -77,7 +77,7 @@ export function CalendarHeader({
         className="@container flex min-h-14 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-white/[0.04] py-1 pr-4 pl-6"
         data-slot-name="calendar-period"
       >
-        {view === "tablero" ? null : (
+        {view === "board" ? null : (
           <>
             <div className="flex items-center gap-1">
               <Button

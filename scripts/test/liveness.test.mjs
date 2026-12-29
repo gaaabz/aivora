@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import { isProcessGone, processRunState, waitForRunState } from "../lib/liveness.mjs"
 
 /**
- * The acceptance harness proves S7-5 (`el backend muere si muere main`) with this decision,
+ * The acceptance harness proves S7-5 (`the backend dies if main dies`) with this decision,
  * so the decision is exercised here against real processes in the three states that matter:
  * running, a zombie (which satisfies `kill(pid, 0)` on every platform) and gone — plus the
  * two pids an unsound probe gets wrong: one owned by another user, one never created.

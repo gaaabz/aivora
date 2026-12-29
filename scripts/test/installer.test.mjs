@@ -109,7 +109,7 @@ describe("the address of the updates", () => {
       url: "http://127.0.0.1:47831/",
     })
     for (const other of ["", "https://example.com/", "http://127.0.0.1.example.com:1/"]) {
-      expect(() => publishTarget(other)).toThrow("solo puede ser")
+      expect(() => publishTarget(other)).toThrow("can only be")
     }
   })
 })
@@ -336,13 +336,13 @@ describe("the release tag", () => {
 
   it("must have the form vX.Y.Z", () => {
     for (const tag of ["", "1.2.3", "v1.2", "v1.2.3-beta", "v01.2.3", "v1.2.3\nv1.2.4", "V1.2.3"]) {
-      expect(() => releaseVersion(tag, folder)).toThrow("tiene que ser vX.Y.Z")
+      expect(() => releaseVersion(tag, folder)).toThrow("must be vX.Y.Z")
     }
   })
 
   it("must be on main", () => {
     repository()
-    expect(() => releaseVersion("v1.2.4", folder)).toThrow("no está en main")
-    expect(() => releaseVersion("v9.9.9", folder)).toThrow("No se pudo comprobar")
+    expect(() => releaseVersion("v1.2.4", folder)).toThrow("is not on main")
+    expect(() => releaseVersion("v9.9.9", folder)).toThrow("Could not check")
   })
 })

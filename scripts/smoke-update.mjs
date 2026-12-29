@@ -29,32 +29,32 @@ const packageOf = (version) =>
   resolve("dist/update-test", version, "out", `Aivora-Setup-${version}-x64.exe`)
 const NEXT = packageOf(to)
 const PUBLISHED = readFileSync(NEXT)
-const NOTES = `<h2>Novedades</h2><ul><li>Un botón <strong>nuevo</strong></li>
-<li><img src=x onerror="document.title='tomada'">Texto con <a href="https://example.com">enlace</a></li></ul>
-<script>document.title = "tomada"</script>`
+const NOTES = `<h2>What is new</h2><ul><li>A <strong>new</strong> button</li>
+<li><img src=x onerror="document.title='taken'">Text with a <a href="https://example.com">link</a></li></ul>
+<script>document.title = "taken"</script>`
 const LATEST = `${readFileSync(join(NEXT, "../latest.yml"), "utf8").trim()}\nreleaseNotes: ${JSON.stringify(NOTES)}\n`
-const CLIENT = "Panadería de ejemplo"
-const QUESTION = "Pregunta de ejemplo"
-const AGENT = join(tmpdir(), "agente-de-prueba.exe")
-const COOKIE = { name: "ejemplo", value: "sigue", url: "https://www.tiktok.com/" }
+const CLIENT = "Example bakery"
+const QUESTION = "Example question"
+const AGENT = join(tmpdir(), "test-agent.exe")
+const COOKIE = { name: "example", value: "kept", url: "https://www.tiktok.com/" }
 const PILL = `document.querySelector('[data-slot-name="update-button"] button')`
 const ROW = `[...document.querySelectorAll('[role="dialog"] section')]
   .find((section) => section.querySelector("h3")?.textContent === "Aplicación")`
 const DIALOG = `document.querySelector('[role="alertdialog"]')`
-let mode = "sin-archivos"
+let mode = "no-files"
 
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, "http://localhost").pathname
-  if (path === "/latest.yml" && mode !== "sin-archivos") {
+  if (path === "/latest.yml" && mode !== "no-files") {
     response.end(LATEST)
     return
   }
-  if (path !== `/${basename(NEXT)}` || mode === "sin-archivos") {
+  if (path !== `/${basename(NEXT)}` || mode === "no-files") {
     response.writeHead(404).end()
     return
   }
   response.writeHead(200, { "content-length": PUBLISHED.length })
-  if (mode === "alterado") {
+  if (mode === "altered") {
     const other = Buffer.from(PUBLISHED)
     other[other.length >> 1] ^= 1
     response.end(other)
@@ -62,7 +62,7 @@ const server = createServer(async (request, response) => {
   }
   const step = Math.ceil(PUBLISHED.length / 40)
   for (let at = 0; at < PUBLISHED.length && !response.destroyed; at += step) {
-    if (mode === "cortada" && at > PUBLISHED.length / 3) {
+    if (mode === "cut" && at > PUBLISHED.length / 3) {
       response.destroy()
       return
     }
@@ -74,7 +74,7 @@ const server = createServer(async (request, response) => {
 const listen = () => new Promise((done) => server.listen(Number(port), "127.0.0.1", done))
 
 async function click(window, element) {
-  const [x, y] = await until(`que se pueda pulsar ${element}`, () =>
+  const [x, y] = await until(`${element} to be clickable`, () =>
     window.run(`(() => {
       const target = ${element}
       if (!target || target.disabled) return null
@@ -96,13 +96,13 @@ const button = (text) =>
 
 async function openVersion(window) {
   await click(window, `document.querySelector('button[aria-label="Ajustes"]')`)
-  await until("la fila de la versión", () => window.run(`Boolean(${ROW})`))
+  await until("the version row", () => window.run(`Boolean(${ROW})`))
   await window.run(`${ROW}.scrollIntoView({ block: "center" })`)
   await pause(400)
 }
 
 async function closeVersion(window) {
-  await until("que se cierren los ajustes", async () => {
+  await until("the settings to close", async () => {
     if (await window.run(`!${ROW}`)) return true
     for (const type of ["keyDown", "keyUp"]) {
       await window.call("Input.dispatchKeyEvent", {
@@ -144,7 +144,7 @@ function data(window) {
       vault: (await window.aivora.listVault()).vault,
       files,
       bytes,
-      window: localStorage.getItem("ejemplo"),
+      window: localStorage.getItem("example"),
       chat: document.querySelector('[data-slot-name="sidebar"]').innerText.includes("${QUESTION}"),
     })
   })()`)
@@ -153,52 +153,49 @@ function data(window) {
 async function firstOpening() {
   const window = await open()
   const saved = await window.run(`window.aivora.saveClient(
-    { name: "${CLIENT}", initials: "PE", color: "#112233", brandNotes: "Notas de ejemplo" })`)
-  expect(saved.ok, "hay un cliente inventado", saved)
+    { name: "${CLIENT}", initials: "EB", color: "#112233", brandNotes: "Example notes" })`)
+  expect(saved.ok, "there is an invented client", saved)
   const clientId = saved.clients.find(({ name }) => name === CLIENT).id
   const secret = await window.run(`window.aivora.changeVault(
-    { kind: "create", name: "Clave de ejemplo", purpose: "other", value: "valor-inventado" })`)
-  expect(secret.ok, "hay una clave en la bóveda", secret)
+    { kind: "create", name: "Example key", purpose: "other", value: "invented-value" })`)
+  expect(secret.ok, "there is a key in the vault", secret)
   const file = await window.run(`(async () => {
-    localStorage.setItem("ejemplo", "sigue")
+    localStorage.setItem("example", "kept")
     const { baseUrl, token } = await window.aivora.getBackendConfig()
     const canvas = new OffscreenCanvas(64, 64)
     canvas.getContext("2d").fillRect(0, 0, 40, 64)
     const answer = await fetch(
-      baseUrl + "/library/files?" + new URLSearchParams({ client: "${clientId}", name: "ejemplo.png" }),
+      baseUrl + "/library/files?" + new URLSearchParams({ client: "${clientId}", name: "example.png" }),
       { method: "POST", headers: { authorization: "Bearer " + token }, body: await canvas.convertToBlob() },
     )
     return [answer.status, await answer.text()]
   })()`)
-  expect(file[0] === 200, "hay un archivo en la biblioteca", file)
+  expect(file[0] === 200, "there is a file in the library", file)
   await window.run(
     `window.aivora.browser.profile({ operation: "enable_tiktok", clientId: "${clientId}" })`,
   )
-  expect((await cookies(window, clientId, true)) === COOKIE.value, "hay una sesión de navegador")
+  expect((await cookies(window, clientId, true)) === COOKIE.value, "there is a browser session")
 
   await click(window, button("Ahora no"))
   await openVersion(window)
   await click(window, `${ROW}.querySelector("[data-size=sm]")`)
-  await until(
-    "la respuesta de la búsqueda",
-    async () => (await state(window)).status === "up-to-date",
-  )
+  await until("the answer of the search", async () => (await state(window)).status === "up-to-date")
   expect(
     await window.run(
       `${ROW}.innerText.includes("Al día") && !${ROW}.querySelector("[role=alert]")`,
     ),
-    "una versión publicada sin sus archivos no se enseña como error",
+    "a version published without its files is not shown as an error",
   )
-  await capture(window, "ajustes-al-dia")
+  await capture(window, "settings-up-to-date")
 
   server.close()
   server.closeAllConnections()
   await click(window, `${ROW}.querySelector("[data-size=sm]")`)
-  const reason = await until("el motivo del fallo", () =>
+  const reason = await until("the reason of the failure", () =>
     window.run(`${ROW}.querySelector("[role=alert]")?.textContent`),
   )
-  expect(reason === "No hay conexión con el servidor de actualizaciones.", "sin conexión", reason)
-  await capture(window, "ajustes-sin-conexion")
+  expect(reason === "No hay conexión con el servidor de actualizaciones.", "no connection", reason)
+  await capture(window, "settings-no-connection")
   await closeVersion(window)
   await listen()
   await close(window)
@@ -210,19 +207,19 @@ async function failedDownload(window, wanted, name) {
   const before = await label(window)
   await click(window, PILL)
   const shown = await until(
-    `el fallo de la descarga (${name})`,
+    `the failure of the download (${name})`,
     async () => {
       const text = await label(window)
       return text !== before && text.includes("falló") && text
     },
     120,
   )
-  expect(shown.endsWith(wanted), `${name}: la descarga se descarta y dice por qué`, shown)
+  expect(shown.endsWith(wanted), `${name}: the download is discarded and says why`, shown)
   const now = await state(window)
-  expect(now.currentVersion === from && now.status === "available", `${name}: se puede reintentar`)
+  expect(now.currentVersion === from && now.status === "available", `${name}: it can be retried`)
   await window.run("window.aivora.listClients()")
   await pause(500)
-  await capture(window, `boton-descarga-${name}`)
+  await capture(window, `button-download-${name}`)
 }
 
 async function startWork(window) {
@@ -244,8 +241,8 @@ async function startWork(window) {
       selection: { provider: "claude", instanceId: "claude", model: "sonnet", options: [] },
     })
   })()`)
-  expect(sent.ok, "un agente empieza a trabajar", sent)
-  await until("el trabajo en marcha", () => works(window))
+  expect(sent.ok, "an agent starts to work", sent)
+  await until("the work in progress", () => works(window))
 }
 
 const works = (window) =>
@@ -254,24 +251,24 @@ const works = (window) =>
   )
 
 async function download(window) {
-  mode = "lenta"
+  mode = "slow"
   const seen = new Set()
   await click(window, PILL)
   await until(
-    "la descarga completa",
+    "the complete download",
     async () => {
       const percent = /\((\d+)%\)/.exec(await label(window))?.[1]
       if (percent !== undefined && !seen.has(percent)) {
         seen.add(percent)
-        if (Number(percent) > 30 && !existsSync(join(EVIDENCE, "boton-descargando.png"))) {
-          await capture(window, "boton-descargando")
+        if (Number(percent) > 30 && !existsSync(join(EVIDENCE, "button-downloading.png"))) {
+          await capture(window, "button-downloading")
         }
       }
       return (await state(window)).status === "downloaded"
     },
     120,
   )
-  expect(seen.size > 2, "la descarga enseña el porcentaje", [...seen])
+  expect(seen.size > 2, "the download shows the percentage", [...seen])
 }
 
 async function readNotes(window) {
@@ -282,73 +279,73 @@ async function readNotes(window) {
     return [x + width / 2, y + height / 2]
   })()`)
   await window.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y })
-  const notes = await until("las novedades junto al botón", () =>
+  const notes = await until("the release notes next to the button", () =>
     window.run(`document.querySelector("[data-slot=hover-card-content]")?.innerText`),
   )
   expect(
-    notes.includes("Un botón nuevo") && notes.includes("Texto con enlace"),
-    "las novedades se leen junto al botón",
+    notes.includes("A new button") && notes.includes("Text with a link"),
+    "the release notes can be read next to the button",
     notes,
   )
   expect(
-    await window.run(`document.title !== "tomada" &&
+    await window.run(`document.title !== "taken" &&
       !document.querySelector("[data-slot=hover-card-content] :is(img, script)")`),
-    "las novedades son texto, no HTML",
+    "the release notes are text, not HTML",
   )
   await pause(300)
 }
 
 async function confirm(window) {
   await click(window, PILL)
-  const shown = await until("la confirmación", () => window.run(`${DIALOG}?.innerText`))
+  const shown = await until("the confirmation", () => window.run(`${DIALOG}?.innerText`))
   expect(
     shown.includes(`¿Instalar la actualización ${to} y reiniciar Aivora?`) &&
       shown.includes("Los trabajos en marcha se interrumpirán"),
-    "la confirmación avisa de los trabajos en marcha",
+    "the confirmation warns about the work in progress",
     shown,
   )
   const focused = await window.run("document.activeElement.textContent")
-  expect(focused === "Confirmar", "la confirmación empieza en Confirmar", focused)
+  expect(focused === "Confirmar", "the confirmation starts on Confirmar", focused)
   await pause(400)
 }
 
 async function updating() {
   const window = await open()
   const untouched = Date.now()
-  await until("el botón", async () => (await label(window)).startsWith("Actualización"), 60)
-  console.log(`OK  el botón aparece solo (${Date.now() - untouched} ms después de abrir)`)
-  await capture(window, "boton-disponible")
+  await until("the button", async () => (await label(window)).startsWith("Actualización"), 60)
+  console.log(`OK  the button appears by itself (${Date.now() - untouched} ms after opening)`)
+  await capture(window, "button-available")
   await failedDownload(
     window,
     "El archivo descargado no coincide con el publicado y se descartó.",
-    "alterado",
+    "altered",
   )
-  await failedDownload(window, "La conexión se cortó.", "cortada")
+  await failedDownload(window, "La conexión se cortó.", "cut")
   await startWork(window)
   await download(window)
   await pause(400)
   await readNotes(window)
-  await capture(window, "boton-descargada-y-novedades")
+  await capture(window, "button-downloaded-and-notes")
   await openVersion(window)
-  await capture(window, "ajustes-instalar")
+  await capture(window, "settings-install")
   await closeVersion(window)
 
   await confirm(window)
-  await capture(window, "confirmacion")
+  await capture(window, "confirmation")
   await click(window, button("Cancelar"))
-  await until("que se cierre la confirmación", () => window.run(`!${DIALOG}`))
+  await until("the confirmation to close", () => window.run(`!${DIALOG}`))
   await pause(1000)
   expect(
     (await state(window)).status === "downloaded" && (await works(window)),
-    "cancelar no cambia nada y el trabajo sigue",
+    "cancelling changes nothing and the work goes on",
   )
 
   const before = await data(window)
-  expect(JSON.parse(before).chat, "el chat está en la barra lateral")
+  expect(JSON.parse(before).chat, "the chat is in the sidebar")
   const old = lines(runningApps())
   const working = agents()
-  console.log([`Antes de actualizar, puerto ${debugging.port}:`, ...old, ...working].join("\n"))
-  expect(working.length > 0, "el agente está abierto")
+  console.log([`Before updating, port ${debugging.port}:`, ...old, ...working].join("\n"))
+  expect(working.length > 0, "the agent is open")
   const oldPort = debugging.port
   debugging.port += 1
   powershell(`
@@ -361,10 +358,10 @@ async function updating() {
   await confirm(window)
   await click(window, button("Confirmar"))
   const started = Date.now()
-  const code = await Promise.race([gone, pause(30_000).then(() => "sigue abierta")])
+  const code = await Promise.race([gone, pause(30_000).then(() => "still open")])
   const journal = existsSync(join(DATA, "aivora.db-wal"))
-  expect(code === 0, `la ${from} se cierra sola`, code)
-  expect(!journal, "la base de datos queda cerrada antes de instalar")
+  expect(code === 0, `${from} closes by itself`, code)
+  expect(!journal, "the database is closed before installing")
   await pause(500)
   console.log(running().output.trim().split("\n").slice(-8).join("\n"))
   window.close()
@@ -379,7 +376,7 @@ function holders(port) {
     powershell(`
       Get-NetTCPConnection -LocalPort ${port} -ErrorAction SilentlyContinue | ForEach-Object {
         $owner = Get-CimInstance Win32_Process -Filter "ProcessId = $($_.OwningProcess)"
-        "$($_.State) hacia $($_.RemotePort), de $($_.OwningProcess) $($owner.Name) $($owner.CreationDate)"
+        "$($_.State) to $($_.RemotePort), from $($_.OwningProcess) $($owner.Name) $($owner.CreationDate)"
       }`),
   )
 }
@@ -398,16 +395,16 @@ async function reopened({ old, oldPort, working, started }) {
   let seen = ""
   const look = () => {
     const now = [
-      ...holders(oldPort).map((one) => `puerto ${oldPort}: ${one}`),
+      ...holders(oldPort).map((one) => `port ${oldPort}: ${one}`),
       ...lines(
         runningApps(`$_.ExecutablePath -like "*aivora*" -or $_.Name -eq "${basename(AGENT)}"`),
       ),
     ].join("\n")
-    if (now !== seen) console.log(`A los ${Date.now() - started} ms:\n${now}`)
+    if (now !== seen) console.log(`After ${Date.now() - started} ms:\n${now}`)
     seen = now
   }
   const id = await until(
-    "que Aivora vuelva a abrirse sola",
+    "Aivora to open again by itself",
     () => {
       look()
       return powershell(`(Get-Process -Name "${basename(APP, ".exe")}" -ErrorAction SilentlyContinue |
@@ -415,10 +412,10 @@ async function reopened({ old, oldPort, working, started }) {
     },
     120,
   )
-  console.log(`OK  Aivora vuelve a abrirse sola (${Date.now() - started} ms después de confirmar)`)
+  console.log(`OK  Aivora opens again by itself (${Date.now() - started} ms after confirming)`)
   console.log(powershell(`(Get-CimInstance Win32_Process -Filter "ProcessId = ${id}").CommandLine`))
   await until(
-    `que nadie conserve el puerto de la ${from}`,
+    `nobody to hold the port of ${from}`,
     () => {
       look()
       return !holders(oldPort).some((one) => one.startsWith("Listen"))
@@ -426,39 +423,38 @@ async function reopened({ old, oldPort, working, started }) {
     20,
   )
   const product = powershell(`(Get-Item -LiteralPath "${APP}").VersionInfo.ProductVersion`)
-  expect(product.startsWith(to), `el programa instalado es ${to}`, product)
+  expect(product.startsWith(to), `the installed program is ${to}`, product)
   const now = lines(runningApps())
-  expect(!now.some((one) => old.includes(one)), `no queda ningún proceso de la ${from}`, now)
+  expect(!now.some((one) => old.includes(one)), `no process of ${from} is left`, now)
   const left = agents()
-  expect(!left.some((one) => working.includes(one)), "no queda el agente que trabajaba", left)
-  photograph("reabierta-sola")
+  expect(!left.some((one) => working.includes(one)), "the agent that was working is gone", left)
+  photograph("reopened-by-itself")
   return id
 }
 
 async function updated(clientId, id, before) {
   const window = await connect()
-  await until("la interfaz", () =>
-    window.run("document.querySelector('#root')?.innerText.includes('Pregunta')"),
+  await until("the interface", () =>
+    window.run("document.querySelector('#root')?.innerText.includes('Example question')"),
   )
-  expect((await state(window)).currentVersion === to, `la ventana dice ${to}`)
+  expect((await state(window)).currentVersion === to, `the window says ${to}`)
   const after = await data(window)
-  expect(after === before, "clientes, claves, archivos y chats siguen igual", { before, after })
-  expect(!(await works(window)), "el trabajo interrumpido no se queda a medias")
-  expect((await cookies(window, clientId, false)) === COOKIE.value, "sigue la sesión de navegador")
+  expect(after === before, "clients, keys, files and chats are unchanged", { before, after })
+  expect(!(await works(window)), "the interrupted work is not left half done")
+  expect(
+    (await cookies(window, clientId, false)) === COOKIE.value,
+    "the browser session is still there",
+  )
   await openVersion(window)
   await click(window, `${ROW}.querySelector("[data-size=sm]")`)
-  await until("Al día", () => window.run(`${ROW}.innerText.includes("Al día")`))
-  expect((await state(window)).status === "up-to-date", `la ${to} está al día`)
-  await capture(window, "reabierta-en-la-nueva")
-  expect(window.problems.length === 0, "la ventana no da errores", window.problems)
+  await until("the up-to-date notice", () => window.run(`${ROW}.innerText.includes("Al día")`))
+  expect((await state(window)).status === "up-to-date", `${to} is up to date`)
+  await capture(window, "reopened-in-the-new-one")
+  expect(window.problems.length === 0, "the window gives no errors", window.problems)
   window.close()
   spawnSync("taskkill", ["/PID", id])
-  await until(
-    "que no quede ningún proceso",
-    () => runningApps() === "" && agents().length === 0,
-    20,
-  )
-  console.log("OK  no queda ningún proceso de Aivora")
+  await until("no process to be left", () => runningApps() === "" && agents().length === 0, 20)
+  console.log("OK  no Aivora process is left")
 }
 
 async function withoutTheAgent() {
@@ -466,16 +462,16 @@ async function withoutTheAgent() {
   debugging.port += 1
   const window = await open()
   const { ok, refusal } = await window.run("window.aivora.listProviders()")
-  expect(ok, "los proveedores responden cuando no está el agente que no contesta", refusal)
+  expect(ok, "the providers answer once the agent that does not reply is gone", refusal)
   await pause(1000)
-  await capture(window, "segunda-apertura-de-la-nueva")
+  await capture(window, "second-opening-of-the-new-one")
   await close(window)
 }
 
 async function explain() {
   const shown = await connect(undefined, 2).catch(() => undefined)
   if (shown !== undefined) {
-    await capture(shown, "fallo")
+    await capture(shown, "failure")
     const seen = await shown.run(`Promise.all([
       window.aivora.appUpdate(),
       [...document.querySelectorAll('[role$="dialog"]')].map((one) => one.innerText.slice(0, 400)),
@@ -483,8 +479,8 @@ async function explain() {
     ])`)
     console.error(JSON.stringify([await label(shown), ...seen], null, 1))
   }
-  console.error(`Procesos: ${runningApps()}`)
-  photograph("fallo-escritorio")
+  console.error(`Processes: ${runningApps()}`)
+  photograph("failure-desktop")
 }
 
 mkdirSync(EVIDENCE, { recursive: true })
@@ -492,7 +488,7 @@ try {
   await listen()
   install(packageOf(from), from)
   const clientId = await firstOpening()
-  mode = "alterado"
+  mode = "altered"
   const { before, ...rest } = await updating()
   await updated(clientId, await reopened(rest), before)
   await withoutTheAgent()

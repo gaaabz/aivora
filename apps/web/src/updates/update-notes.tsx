@@ -4,7 +4,7 @@ import type { JSX } from "react"
 
 import { cn } from "@/lib/utils"
 
-import { timeAgo } from "../ajustes/provider-status-model"
+import { timeAgo } from "../settings/provider-status-model"
 import { updateCardTitle } from "./update-model"
 
 export function UpdateNotes({

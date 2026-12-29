@@ -1,6 +1,6 @@
 import { type JSX, type ReactNode, useState } from "react"
 
-import { ContentView } from "@/calendario/content-view"
+import { ContentView } from "@/calendar/content-view"
 import { BrowserPanel } from "@/chat/browser-panel"
 import { ChatHeader } from "@/chat/chat-header"
 import { Composer } from "@/chat/composer"
@@ -12,7 +12,7 @@ import { Messages } from "@/chat/messages"
 import { NewChatProvider, useNewChat, useStartChat } from "@/chat/new-chat-context"
 import { LiveSessionList } from "@/chat/sidebar-sessions"
 import { Separator } from "@/components/ui/separator"
-import { LibraryView } from "@/graficas/library-view"
+import { LibraryView } from "@/library/library-view"
 import { CommandPalette, usePalette } from "@/palette/command-palette"
 import { PublicationPanel } from "@/publications/publication-panel"
 import { usePublications } from "@/publications/publications-context"
@@ -117,7 +117,7 @@ export function AppLayout({
                   <NavRail />
                   <Separator orientation="vertical" />
                   <PublicationPanel />
-                  {isChat || (view !== "contenido" && shown === undefined) ? (
+                  {isChat || (view !== "content" && shown === undefined) ? (
                     <>
                       <Sidebar onSearch={palette.show} />
                       <Separator orientation="vertical" />
@@ -132,18 +132,18 @@ export function AppLayout({
                         <ChatHeader />
                         <ChatColumn />
                       </>
-                    ) : view === "contenido" ? (
+                    ) : view === "content" ? (
                       <ContentView
                         {...(openPieceId === undefined ? {} : { initialSelectedId: openPieceId })}
                         onSelectEvent={(id) => {
                           if (id === null) setOpenPieceId(undefined)
                         }}
                       />
-                    ) : view === "graficas" ? (
+                    ) : view === "library" ? (
                       <LibraryView
                         onOpenPiece={(id) => {
                           setOpenPieceId(id)
-                          setView("contenido")
+                          setView("content")
                         }}
                       />
                     ) : (

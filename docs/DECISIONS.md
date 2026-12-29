@@ -87,10 +87,10 @@ dependency, and it is the shortest path to a harness that does something real.
 manifest, one permission model, one lifecycle and one audit trail. *Reason:* four half-models is how the
 previous app ended up with skills in one place, MCP in another and secrets in a third.
 
-**H-021 · Se trabaja como t3code: backend separado + HTTP con bearer; IPC sólo para lo de escritorio.**
-El renderer habla con un proceso backend por `fetch` contra `127.0.0.1`, con un bearer por arranque y
-validación de `Origin`; por IPC pasan únicamente ventana, keychain, updater, diálogos de permiso y
-webview. *Reason:* es el modelo real de t3code (`apps/desktop/backend` + `DesktopLocalEnvironmentAuth`) y
-permite copiar su capa de estado y su cliente en vez de reescribirlos; el harness vive en el backend, así
-el renderer sigue sin `fs`, procesos ni secretos. *Cost accepted:* un puerto de loopback es superficie de
-ataque local y exige token, bind a loopback y chequeo de `Origin`.
+**H-021 · We work like t3code: separate backend + HTTP with bearer; IPC only for desktop matters.**
+The renderer talks to a backend process by `fetch` against `127.0.0.1`, with a bearer per launch and
+`Origin` validation; only window, keychain, updater, permission dialogs and webview go through IPC.
+*Reason:* it is t3code's real model (`apps/desktop/backend` + `DesktopLocalEnvironmentAuth`) and it
+makes it possible to copy its state layer and its client instead of rewriting them; the harness lives in the
+backend, so the renderer still has no `fs`, processes or secrets. *Cost accepted:* a loopback port is a local
+attack surface and requires a token, a bind to loopback and an `Origin` check.

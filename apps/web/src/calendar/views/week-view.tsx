@@ -18,7 +18,7 @@ export function WeekView({
     <div
       className="flex min-w-0 flex-1 flex-col gap-2"
       data-slot-name="calendar-body"
-      data-calendar-view="semana"
+      data-calendar-view="week"
     >
       <WeekdayHeader labels={WEEKDAY_HEADERS} />
       <div className="grid min-h-130 grid-cols-7 gap-2 max-[1400px]:gap-1">

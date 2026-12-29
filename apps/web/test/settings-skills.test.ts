@@ -2,8 +2,8 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { SkillsPaneView } from "../src/ajustes/panes/skills-pane"
-import { loadSkillLibrary, ownSkill, reviewedSkills } from "../src/ajustes/skill-library"
+import { SkillsPaneView } from "../src/settings/panes/skills-pane"
+import { loadSkillLibrary, ownSkill, reviewedSkills } from "../src/settings/skill-library"
 
 const MANIFEST = {
   source: { repository: "someone/texts", version: "1.2.3", commit: "abc", license: "MIT" },

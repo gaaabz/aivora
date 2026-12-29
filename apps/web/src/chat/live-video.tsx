@@ -7,7 +7,7 @@ import {
 import { type JSX, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { durationLabel } from "@/graficas/library-model"
+import { durationLabel } from "@/library/library-model"
 import { PieceImage } from "@/media/piece-image"
 
 import type { ProviderRow, ProviderVideoRow } from "./model/rows"

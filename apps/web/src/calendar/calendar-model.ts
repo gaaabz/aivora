@@ -43,14 +43,14 @@ export const STATUS: Readonly<Record<PieceStatus, StatusMeta>> = {
   doubtful: { label: "Por comprobar", color: "#FB923C", background: "rgba(251,146,60,0.12)" },
 }
 
-export type CalendarView = "dia" | "semana" | "mes" | "lista" | "tablero"
+export type CalendarView = "day" | "week" | "month" | "list" | "board"
 
 export const CALENDAR_VIEWS: readonly { readonly id: CalendarView; readonly label: string }[] = [
-  { id: "dia", label: "Día" },
-  { id: "semana", label: "Semana" },
-  { id: "mes", label: "Mes" },
-  { id: "lista", label: "Lista" },
-  { id: "tablero", label: "Tablero" },
+  { id: "day", label: "Día" },
+  { id: "week", label: "Semana" },
+  { id: "month", label: "Mes" },
+  { id: "list", label: "Lista" },
+  { id: "board", label: "Tablero" },
 ]
 
 const MONTHS = [
@@ -80,10 +80,10 @@ export function weekStart(anchor: Date): Date {
 }
 
 export function periodLabel(view: CalendarView, anchor: Date): string {
-  if (view === "dia") {
+  if (view === "day") {
     return `${WEEKDAYS[anchor.getDay()]} ${anchor.getDate()} ${MONTHS[anchor.getMonth()]?.toLowerCase()} ${anchor.getFullYear()}`
   }
-  if (view === "semana") {
+  if (view === "week") {
     const start = weekStart(anchor)
     const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6)
     return `${shortDate(start)} – ${shortDate(end)} ${end.getFullYear()}`
@@ -92,17 +92,17 @@ export function periodLabel(view: CalendarView, anchor: Date): string {
 }
 
 export function shiftPeriod(view: CalendarView, anchor: Date, step: -1 | 1): Date {
-  if (view === "dia") {
+  if (view === "day") {
     return new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + step)
   }
-  if (view === "semana") {
+  if (view === "week") {
     return new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + 7 * step)
   }
   return new Date(anchor.getFullYear(), anchor.getMonth() + step, 1)
 }
 
 export function navTitles(view: CalendarView): { readonly prev: string; readonly next: string } {
-  const unit = view === "dia" ? "Día" : view === "semana" ? "Semana" : "Mes"
+  const unit = view === "day" ? "Día" : view === "week" ? "Semana" : "Mes"
   return { prev: `${unit} anterior`, next: `${unit} siguiente` }
 }
 

@@ -11,8 +11,8 @@ import {
   readHiddenClients,
   saveHiddenClients,
   toggled,
-} from "../src/calendario/calendar-filters"
-import { ClientChecklistBody } from "../src/calendario/client-checklist"
+} from "../src/calendar/calendar-filters"
+import { ClientChecklistBody } from "../src/calendar/client-checklist"
 import { MISSING_CLIENT, NO_CLIENT } from "../src/clients/client-choice"
 import { CLIENTS } from "./clients-fixture"
 import { DECEMBER, eventOf, PIECES, piece, renderCalendar } from "./lotes-fixture"

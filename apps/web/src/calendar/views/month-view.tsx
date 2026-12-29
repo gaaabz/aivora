@@ -80,7 +80,7 @@ export function MonthView({
     <div
       className="flex min-w-0 flex-1 flex-col gap-2"
       data-slot-name="calendar-body"
-      data-calendar-view="mes"
+      data-calendar-view="month"
     >
       <WeekdayHeader labels={WEEKDAY_HEADERS} />
       <div className="grid min-h-130 auto-rows-auto grid-cols-7 gap-2 max-[1400px]:gap-1">

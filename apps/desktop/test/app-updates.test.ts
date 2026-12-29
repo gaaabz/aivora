@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events"
 import { fileURLToPath } from "node:url"
-import type { AppUpdateState } from "@aivora/contracts"
+import { type AppUpdateState, RELEASES_URL } from "@aivora/contracts"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   CHECK_INTERVAL_MS,
@@ -23,7 +23,7 @@ function offer(version: string) {
 
 const upToDate = { isUpdateAvailable: false, updateInfo: { version: "1.0.0" } }
 
-function setup() {
+function setup(openPage?: (url: string) => void) {
   const events = new EventEmitter()
   const fake = Object.assign(events, {
     checkForUpdates: vi.fn(async (): Promise<unknown> => offer("1.1.0")),
@@ -39,6 +39,7 @@ function setup() {
     onState: (state) => states.push(state),
     quit,
     relaunch,
+    ...(openPage === undefined ? {} : { openPage }),
   })
   return { fake, states, quit, relaunch, updates }
 }
@@ -189,6 +190,21 @@ describe("the updates of the app", () => {
       status: "available",
       message: "El instalador descargado ya no está en este equipo.",
     })
+    expect(quit).not.toHaveBeenCalled()
+  })
+
+  it("only open the download page where the app cannot install them", async () => {
+    const openPage = vi.fn()
+    const { fake, quit, updates } = setup(openPage)
+    expect((await updates.run("download")).opensDownloadPage).toBe(true)
+    expect(openPage).not.toHaveBeenCalled()
+    await updates.run("check")
+    expect((await updates.run("download")).status).toBe("available")
+    await updates.run("install")
+    updates.installOnQuit()
+    expect(openPage.mock.calls).toEqual([[`${RELEASES_URL}/tag/v1.1.0`]])
+    expect(fake.downloadUpdate).not.toHaveBeenCalled()
+    expect(fake.install).not.toHaveBeenCalled()
     expect(quit).not.toHaveBeenCalled()
   })
 

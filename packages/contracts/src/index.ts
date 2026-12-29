@@ -160,6 +160,11 @@ export type {
   ToolCallResultStatus,
 } from "./audit.ts"
 export type {
+  BackgroundBridge,
+  BackgroundSettings,
+  BackgroundState,
+} from "./background-settings.ts"
+export type {
   BrandAction,
   BrandCommand,
   BrandDraft,
@@ -424,6 +429,9 @@ export type {
   MemoryEntry,
   MemoryEntryKind,
   MemoryEntryRef,
+  MemoryLesson,
+  MemoryLessonEdit,
+  MemoryLessonRef,
   MemoryOutcome,
   MemoryState,
   MemoryStatus,
@@ -432,6 +440,7 @@ export type {
 export {
   isMemoryAction,
   MAX_MEMORY_QUERY_LENGTH,
+  MEMORY_LESSON_LIMITS,
   parseMemoryEntriesRequest,
 } from "./memory.ts"
 export type {
@@ -519,6 +528,28 @@ export {
   publicationMode,
   publicationProblem,
 } from "./publication.ts"
+export type {
+  RemoteBridge,
+  RemoteCode,
+  RemoteCommand,
+  RemoteCommandParse,
+  RemoteDevice,
+  RemoteGrant,
+  RemoteOutcome,
+  RemotePairing,
+  RemotePermission,
+  RemoteSession,
+  RemoteStatus,
+  RemoteTailscale,
+} from "./remote.ts"
+export {
+  parseRemoteCommand,
+  REMOTE_NAME_LENGTH,
+  REMOTE_PAGE_PATH,
+  REMOTE_PAIR_PATH,
+  REMOTE_PATH,
+  REMOTE_SESSION_PATH,
+} from "./remote.ts"
 export type {
   Routine,
   RoutineCommand,

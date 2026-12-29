@@ -41,12 +41,12 @@ function GroupHeader({
     <div className="group/header relative">
       <CollapsibleTrigger
         title={client.name}
-        className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left outline-none hover:bg-surface-card focus-visible:ring-2 focus-visible:ring-line-strong"
+        className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left outline-none hover:bg-surface-card focus-visible:ring-2 focus-visible:ring-ring"
       >
         {section === undefined ? (
           <ClientAvatar client={client} className="size-5" />
         ) : (
-          <span className="flex size-5 shrink-0 items-center justify-center text-[#60A5FA]">
+          <span className="flex size-5 shrink-0 items-center justify-center">
             <LoaderCircle strokeWidth={2} aria-hidden="true" className="size-4" />
           </span>
         )}

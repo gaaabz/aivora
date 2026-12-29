@@ -1,10 +1,11 @@
-import type { MemoryStatus } from "@aivora/contracts"
+import type { MemoryLesson, MemoryStatus } from "@aivora/contracts"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import { MemoryPaneView } from "../src/ajustes/panes/memory-pane"
 import {
+  afterChange,
   askEntries,
   ClientMemoryView,
   type ClientMemoryViewProps,
@@ -116,9 +117,13 @@ describe("what is remembered of a client", () => {
         query: "",
         confirming: false,
         busy: false,
+        editing: undefined,
         onQuery: () => undefined,
         onConfirming: () => undefined,
         onForget: () => undefined,
+        onApprove: () => undefined,
+        onEditing: () => undefined,
+        onEdit: () => undefined,
         ...changes,
       }),
     )
@@ -140,6 +145,49 @@ describe("what is remembered of a client", () => {
     expect(html).toContain("Borrar todo…")
     expect(html).not.toContain("No se puede deshacer")
     expect(view({ outcome, confirming: true })).toContain("No se puede deshacer")
+  })
+
+  const approved = { author: "Ana", at }
+  const withLesson = (lesson: MemoryLesson) => ({
+    ...outcome,
+    entries: [{ ...outcome.entries[0], lesson }, outcome.entries[1]],
+  })
+
+  it("offers to approve a pending lesson, and never a message", () => {
+    expect(view({ outcome })).not.toContain("Aprobar")
+    const pending = view({ outcome: withLesson({ revision: 1, state: "pending" }) })
+    for (const text of ["Pendiente", "Aprobar: Tono", "Editar: Tono", "Descartar: Tono"]) {
+      expect(pending).toContain(text)
+    }
+    expect(pending).not.toContain("Aprobar: Hola")
+    expect(pending).not.toContain("Editar: Hola")
+    const done = view({ outcome: withLesson({ revision: 1, state: "approved", approved }) })
+    expect(done).toContain("Aprobada · Ana")
+    expect(done).not.toContain("Aprobar: Tono")
+    const changed = view({ outcome: withLesson({ revision: 2, state: "pending", approved }) })
+    expect(changed).toContain("Se conserva la versión aprobada (Ana")
+    expect(changed).toContain("Aprobar: Tono")
+  })
+
+  it("edits a lesson in place and warns when it was approved", () => {
+    const html = view({
+      outcome: withLesson({ revision: 1, state: "approved", approved }),
+      editing: { id: 1, revision: 1, title: "Tono", text: "Formal" },
+    })
+    for (const text of ["Texto de la lección", "Formal", "tendrás que aprobarla otra vez"]) {
+      expect(html).toContain(text)
+    }
+    expect(html).toContain("Borrar: Hola")
+  })
+
+  it("keeps the list and explains a failed review", () => {
+    const failure = { ok: false, message: "No disponible." } as const
+    const approve = { id: 1, revision: 1 }
+    const kept = afterChange(outcome, failure, { approve })
+    expect(kept).toEqual({ ...outcome, refusal: "No disponible." })
+    expect(view({ outcome: kept })).toContain("No disponible.")
+    expect(afterChange(outcome, failure, { forget: "all" })).toBe(failure)
+    expect(afterChange(undefined, failure, { approve })).toBe(failure)
   })
 
   it("does not offer to delete everything from a search result", () => {

@@ -95,12 +95,15 @@ describe("the window's one way to follow a session", () => {
 
     expect(Object.keys(bridge).sort()).toEqual([
       "appUpdate",
+      "backgroundSettings",
       "browser",
       "changeAppUpdate",
+      "changeBackgroundSettings",
       "changeLote",
       "changeMemory",
       "changeProviderSetup",
       "changePublication",
+      "changeRemote",
       "changeTask",
       "changeVault",
       "changeVideoSuite",
@@ -118,6 +121,7 @@ describe("the window's one way to follow a session", () => {
       "providerSetup",
       "readMedia",
       "refreshProviders",
+      "remoteStatus",
       "saveClient",
       "session",
       "setObsidianFolder",

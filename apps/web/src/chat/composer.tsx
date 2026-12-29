@@ -47,6 +47,7 @@ import { DictationButton } from "./dictation/dictation-button"
 import { appended } from "./dictation/transcribe"
 import { useDictation } from "./dictation/use-dictation"
 import {
+  currentPlatform,
   type DispatchMode,
   hasDispatchModifier,
   modifierLabel,
@@ -183,10 +184,6 @@ export interface ComposerTurnProps {
   readonly onStop: () => void
   readonly onResume: () => void
   readonly meter?: JSX.Element | null
-}
-
-export function currentPlatform(): string | undefined {
-  return typeof navigator === "undefined" ? undefined : navigator.platform
 }
 
 const NOT_SENT = "the message was not sent"
@@ -508,7 +505,7 @@ export function ComposerView({
                     size="sm"
                     disabled={!armed}
                     aria-label={primaryLabel(ask.questions, ask.state)}
-                    className="h-8 rounded-[9px] bg-(--ink-150) px-3 text-sm font-medium text-(--ink-950) hover:bg-(--ink-50) disabled:bg-(--ink-500) disabled:text-(--ink-200) disabled:opacity-100"
+                    className="h-8 rounded-[9px] px-3 text-sm font-medium disabled:bg-(--ink-500) disabled:text-(--ink-200) disabled:opacity-100"
                   >
                     {primaryLabel(ask.questions, ask.state)}
                   </PromptInputSubmit>
@@ -524,9 +521,7 @@ export function ComposerView({
                     }}
                     className={cn(
                       "size-8 rounded-[9px] transition-colors disabled:opacity-100",
-                      armed
-                        ? "bg-brand text-white hover:bg-brand-hover"
-                        : "bg-(--ink-500) text-(--ink-250)",
+                      !armed && "bg-(--ink-500) text-(--ink-250)",
                     )}
                   >
                     {sending ? undefined : (

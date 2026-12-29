@@ -8,18 +8,22 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  Menu,
   nativeImage,
   net,
+  powerSaveBlocker,
   protocol,
   safeStorage,
   session,
   shell,
+  Tray,
   type WebContents,
 } from "electron"
-import { NsisUpdater } from "electron-updater"
+import { MacUpdater, NsisUpdater } from "electron-updater"
 import { type AppUpdates, createAppUpdates } from "./app-updates.ts"
 import { type BackendHandle, createQuitGuard, routeMainFailure, startBackend } from "./backend.ts"
 import { type BackendSupervisor, createBackendSupervisor } from "./backend-supervisor.ts"
+import { type Background, createBackground } from "./background.ts"
 import { createBrowserAccess } from "./browser-access.ts"
 import { createBrowserAgent } from "./browser-agent.ts"
 import { createBrowserCapture } from "./browser-capture.ts"
@@ -37,6 +41,8 @@ import {
   APP_UPDATE_CHANNEL,
   APP_UPDATE_STATE_CHANNEL,
   BACKEND_CONFIG_CHANNEL,
+  BACKGROUND_SETTINGS_CHANGE_CHANNEL,
+  BACKGROUND_SETTINGS_CHANNEL,
   BROWSER_ACCESS_ANSWER_CHANNEL,
   BROWSER_ACCESS_CHANNEL,
   BROWSER_AGENT_CHANNEL,
@@ -65,6 +71,8 @@ import {
   PROVIDERS_SETTINGS_SET_CHANNEL,
   PUBLICATIONS_CHANGE_CHANNEL,
   PUBLICATIONS_LIST_CHANNEL,
+  REMOTE_CHANGE_CHANNEL,
+  REMOTE_STATUS_CHANNEL,
   SESSION_ARCHIVE_CHANNEL,
   SESSION_DELETE_CHANNEL,
   SESSION_EVENTS_CHANNEL,
@@ -97,6 +105,7 @@ import {
   withoutRedirectingSwitches,
 } from "./installed-app.ts"
 import { createLotesClient } from "./lotes.ts"
+import { macMenu } from "./mac-menu.ts"
 import { readMedia } from "./media.ts"
 import { createMemoryClient } from "./memory.ts"
 import { pieceFiles } from "./piece-files.ts"
@@ -105,6 +114,7 @@ import { createProviderSetupClient } from "./provider-setup.ts"
 import { createProvidersClient } from "./providers.ts"
 import { createProviderSettingsClient } from "./providers-settings.ts"
 import { createPublicationsClient } from "./publications.ts"
+import { createRemoteClient } from "./remote.ts"
 import {
   createSessionFollower,
   type SessionSubscribeOutcome,
@@ -140,6 +150,7 @@ if (app.isPackaged) {
 
 /** Time the page gets to settle before a screenshot, so the status text is painted. */
 const SHOT_SETTLE_MS = 1_200
+const MAC = process.platform === "darwin"
 
 let mainWindow: BrowserWindow | undefined
 let backend: BackendSupervisor | undefined
@@ -147,6 +158,7 @@ let browser: BrowserHost | undefined
 let browserService: BrowserService | undefined
 let browserSurface: BrowserSurface | undefined
 let updates: AppUpdates | undefined
+let background: Background | undefined
 const quitGuard = createQuitGuard()
 
 function log(message: string): void {
@@ -310,6 +322,28 @@ function revealWindow(): void {
   mainWindow.focus()
 }
 
+async function trayFactory(): Promise<(() => Tray) | undefined> {
+  if (process.platform !== "win32") return undefined
+  const icon = await app.getFileIcon(process.execPath, { size: "normal" }).catch(() => undefined)
+  if (icon === undefined || icon.isEmpty()) {
+    log("no tray icon image is available; closing the window quits the app")
+    return undefined
+  }
+  return () => {
+    const tray = new Tray(icon)
+    tray.setToolTip(APP_NAME)
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: "Abrir Aivora", click: revealWindow },
+        { type: "separator" },
+        { label: "Salir", click: () => app.quit() },
+      ]),
+    )
+    tray.on("click", revealWindow)
+    return tray
+  }
+}
+
 function serveInterface(): void {
   const root = join(__dirname, "web")
   protocol.handle(APP_SCHEME, (request) => {
@@ -320,8 +354,8 @@ function serveInterface(): void {
   })
 }
 
-function createUpdater(): NsisUpdater {
-  const updater = new NsisUpdater()
+function createUpdater(): MacUpdater | NsisUpdater {
+  const updater = MAC ? new MacUpdater() : new NsisUpdater()
   updater.autoDownload = false
   updater.autoInstallOnAppQuit = false
   updater.disableWebInstaller = true
@@ -341,6 +375,7 @@ function openExternalLink(raw: string): void {
 async function offerBackendRetry(supervisor: BackendSupervisor): Promise<void> {
   const window = mainWindow
   if (window === undefined || window.isDestroyed()) return
+  if (!window.isVisible()) revealWindow()
   const { response } = await dialog.showMessageBox(window, {
     type: "error",
     title: "Aivora",
@@ -681,9 +716,32 @@ async function start(): Promise<void> {
     providerSetupClient.change(command),
   )
 
+  const remoteClient = createRemoteClient({
+    baseUrl,
+    token,
+    origin: () => rendererOrigin,
+  })
+  ipcMain.handle(REMOTE_STATUS_CHANNEL, () => remoteClient.status())
+  ipcMain.handle(REMOTE_CHANGE_CHANNEL, (_event, command?: unknown) => remoteClient.change(command))
+
   guardWindowPermissions(session.defaultSession, rendererOrigin)
+  const keeper = createBackground({
+    filePath: join(app.getPath("userData"), "background-settings.json"),
+    createTray: await trayFactory(),
+    staysInDock: MAC,
+    sleepBlocker: powerSaveBlocker,
+    onLog: log,
+  })
+  background = keeper
+  ipcMain.handle(BACKGROUND_SETTINGS_CHANNEL, () => keeper.state())
+  ipcMain.handle(BACKGROUND_SETTINGS_CHANGE_CHANNEL, (_event, change?: unknown) =>
+    keeper.change(change),
+  )
+
+  if (MAC) Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu()))
   const window = createWindow(rendererUrl)
   mainWindow = window
+  keeper.attach(window)
 
   const appUpdates = createAppUpdates({
     currentVersion: app.isPackaged ? app.getVersion() : "0.0.0",
@@ -693,6 +751,7 @@ async function start(): Promise<void> {
     },
     quit: () => app.quit(),
     relaunch: () => app.relaunch(),
+    ...(MAC ? { openPage: openExternalLink } : {}),
     onLog: log,
   })
   updates = appUpdates
@@ -827,6 +886,8 @@ app.on("window-all-closed", () => {
 })
 
 app.on("before-quit", (event) => {
+  background?.leave()
+
   // The surface's session is cleared before the app leaves, whether or not its window
   // was closed first. Idempotent, so a reissued quit is harmless.
   void closeBrowser()
@@ -838,6 +899,8 @@ app.on("before-quit", (event) => {
 })
 
 app.on("quit", () => updates?.installOnQuit())
+
+app.on("activate", revealWindow)
 
 app.on("second-instance", () => {
   if (mainWindow?.isDestroyed()) app.relaunch()

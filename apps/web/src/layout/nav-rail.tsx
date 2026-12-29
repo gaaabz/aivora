@@ -26,7 +26,7 @@ const VIEW_ICONS: Record<View, LucideIcon> = {
 }
 
 const RAIL_BUTTON =
-  "size-10 rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-foreground/35 focus-visible:ring-offset-2 focus-visible:ring-offset-background [&_svg:not([class*='size-'])]:size-5"
+  "size-10 rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&_svg:not([class*='size-'])]:size-5"
 
 function RailTooltip({
   label,
@@ -67,7 +67,11 @@ export function NavRail(): JSX.Element {
                 size="icon"
                 aria-label={definition.label}
                 aria-current={active ? "page" : undefined}
-                className={cn(RAIL_BUTTON, active && "bg-surface-selected text-foreground")}
+                className={cn(
+                  RAIL_BUTTON,
+                  active &&
+                    "relative bg-brand-tint before:absolute before:inset-y-2 before:-left-2 before:w-[3px] before:rounded-full before:bg-brand text-brand hover:bg-brand-tint hover:text-brand dark:hover:bg-brand-tint",
+                )}
                 onClick={() => setView(definition.id)}
               >
                 <Icon strokeWidth={1.7} aria-hidden="true" />

@@ -71,6 +71,10 @@ export function submitTooltip(input: SubmitTooltipInput): string {
   return `Clic para ${primary}, ${trigger} para ${alternate}`
 }
 
+export function currentPlatform(): string | undefined {
+  return typeof navigator === "undefined" ? undefined : navigator.platform
+}
+
 export function isMacPlatform(platform: string | undefined): boolean {
   return platform !== undefined && /mac|iphone|ipad/i.test(platform)
 }

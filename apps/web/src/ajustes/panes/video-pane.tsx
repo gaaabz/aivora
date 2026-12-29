@@ -49,7 +49,13 @@ function InstallControl({ part: { install }, action, busy, onChange }: InstallPr
     )
   }
   return (
-    <Button type="button" size="sm" disabled={busy} onClick={() => onChange(action)}>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={busy}
+      onClick={() => onChange(action)}
+    >
       {install.state === "failed" ? "Reintentar" : "Descargar e instalar"}
     </Button>
   )
@@ -84,7 +90,7 @@ function InstallSection({
                 href={download.legal.sourceCode}
                 target="_blank"
                 rel="noreferrer"
-                className="flex-none text-xs text-[#F2703A] underline underline-offset-2"
+                className="flex-none text-xs text-brand underline underline-offset-2"
               >
                 Código fuente
               </a>

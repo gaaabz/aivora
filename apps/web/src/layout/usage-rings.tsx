@@ -35,7 +35,7 @@ export function UsageRingsView({ usage }: { readonly usage: UsageProvider }): JS
         <button
           type="button"
           aria-label={`Uso de ${usage.name}`}
-          className="flex size-10 cursor-default items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-foreground/35 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="flex size-10 cursor-default items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <UsageRing
             primary={remainingOf(primary)}

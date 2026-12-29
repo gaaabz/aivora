@@ -1459,6 +1459,18 @@ describe("the memory tools", () => {
     expect(saved).toEqual([draft].map(({ title, content, type }) => ({ type, title, content })))
   })
 
+  it("give the agent no way to approve a lesson", async () => {
+    const update = vi.fn()
+    const own = tools(memoriesOf(true, { update }))
+    const approve = { id: 1, revision: 1 }
+    for (const name of ["mem_approve", "memory_entries", "approve_lesson"]) {
+      expect((await own.call("main", name, approve)).text).toContain("unknown_tool")
+    }
+    const changed = { id: 1, content: "Cercano", approve }
+    expect((await own.call("main", "mem_update", changed)).ok).toBe(false)
+    expect(update).not.toHaveBeenCalled()
+  })
+
   it("answer a refusal when the memory fails", async () => {
     const own = tools(memoriesOf(true, { search: () => Promise.reject(new Error("private")) }))
     const { ok, text } = await own.call("main", "mem_search", { query: "tono" })

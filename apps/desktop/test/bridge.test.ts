@@ -42,12 +42,15 @@ describe("the bridge preload exposes on window.aivora", () => {
 
     expect(Object.keys(bridge).sort()).toEqual([
       "appUpdate",
+      "backgroundSettings",
       "browser",
       "changeAppUpdate",
+      "changeBackgroundSettings",
       "changeLote",
       "changeMemory",
       "changeProviderSetup",
       "changePublication",
+      "changeRemote",
       "changeTask",
       "changeVault",
       "changeVideoSuite",
@@ -65,6 +68,7 @@ describe("the bridge preload exposes on window.aivora", () => {
       "providerSetup",
       "readMedia",
       "refreshProviders",
+      "remoteStatus",
       "saveClient",
       "session",
       "setObsidianFolder",

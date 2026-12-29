@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import type { VideoStatus } from "@aivora/contracts"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createAuditLog } from "../src/audit-log.ts"
@@ -297,7 +297,7 @@ describe("an edit", () => {
             seconds: 8,
             color: "",
             rate: "30/1",
-            sound: path.includes("v1"),
+            sound: basename(path) === "v1.mp4",
           }),
           run: async (args, _onSeconds, folder) => {
             ran.push(args.join(" "))

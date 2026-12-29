@@ -105,7 +105,13 @@ export function RoutinesPane(): JSX.Element {
       ) : editing === "new" ? (
         form()
       ) : (
-        <Button type="button" size="sm" className="self-start" onClick={() => setEditing("new")}>
+        <Button
+          type="button"
+          variant={editing === null ? "default" : "outline"}
+          size="sm"
+          className="self-start"
+          onClick={() => setEditing("new")}
+        >
           Nueva rutina
         </Button>
       )}

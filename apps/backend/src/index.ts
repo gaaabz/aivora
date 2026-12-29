@@ -25,6 +25,7 @@ import { LibraryStore } from "./library/library-store.ts"
 import { createMediaConverter } from "./library/media-converter.ts"
 import { LotesStore } from "./lotes/lotes-store.ts"
 import { createMemories } from "./memory/client-memory.ts"
+import { LessonApprovals } from "./memory/lesson-approvals.ts"
 import { createMemoryService, type MemoryService } from "./memory/memory-service.ts"
 import { installParentDeathWatchdog } from "./parent-watchdog.ts"
 import {
@@ -40,6 +41,8 @@ import { registryOptionsFromEnv } from "./providers/routes.ts"
 import { createProviderSettingsStore } from "./providers/settings-store.ts"
 import { createClaudePublisher } from "./publications/claude-publisher.ts"
 import { Publisher } from "./publications/publisher.ts"
+import { RemoteAccess } from "./remote/remote-access.ts"
+import { createTailscale } from "./remote/tailscale.ts"
 import { Routines } from "./routines/routines.ts"
 import { type BackendServer, startServer } from "./server.ts"
 import { createSessionAdapterManager } from "./session/instance-adapters.ts"
@@ -103,6 +106,7 @@ async function main(): Promise<void> {
   let memory: MemoryService | undefined
   let providerSetup: ProviderSetupService | undefined
   let routines: Routines | undefined
+  let remote: RemoteAccess | undefined
   let closing = false
 
   const shutdown = (reason: string): void => {
@@ -115,6 +119,7 @@ async function main(): Promise<void> {
       process.exit(0)
       return
     }
+    const remoteClosed = remote?.close().catch(() => undefined)
     void (async () => {
       await Promise.allSettled([publications?.close(), threads?.close()])
       await Promise.allSettled([
@@ -125,6 +130,7 @@ async function main(): Promise<void> {
         providerSetup?.close(),
       ])
       await server?.close().catch(() => undefined)
+      await remoteClosed
       await childrenGone()
     })().finally(() => process.exit(0))
     const guard = setTimeout(() => process.exit(0), SHUTDOWN_TIMEOUT_MS)
@@ -167,7 +173,10 @@ async function main(): Promise<void> {
   })
   const brand = new BrandStore({ ...sessionDir, clients })
   const suite = createVideoSuite(sessionDir)
-  const converter = createMediaConverter({ tools: suite.ffmpegTools })
+  const converter = createMediaConverter({
+    tools: suite.ffmpegTools,
+    supported: suite.status().supported,
+  })
   const fit = createImageFitter(createIpcBrowserPort())
   library = new LibraryStore({
     ...sessionDir,
@@ -318,6 +327,7 @@ async function main(): Promise<void> {
     },
     programs,
   )
+  remote = new RemoteAccess({ ...sessionDir, clients, tailscale: createTailscale() })
   server = await startServer({
     token: env.token,
     allowedOrigins: env.allowedOrigins,
@@ -331,9 +341,10 @@ async function main(): Promise<void> {
     publications,
     videos: { studio: videos, audit },
     dictation: createDictation({ ...sessionDir, suite, converter }),
-    memory: { service: memory, audit },
+    memory: { service: memory, approvals: new LessonApprovals(sessionDir), audit },
     providers,
     providerSetup: { service: providerSetup, audit },
+    remote,
     harness: {
       audit,
       grants: [],
@@ -355,6 +366,7 @@ async function main(): Promise<void> {
   memory.start()
   providerSetup.start()
   routines.start()
+  remote.start()
 }
 
 void main().catch(async (error: unknown) => {

@@ -3,15 +3,17 @@ import type { AuditLog } from "../audit-log.ts"
 import type { RouteAnswer } from "../harness-routes.ts"
 import { memoryEntries } from "./client-memory.ts"
 import { RELEASE_REDIRECT_HOSTS } from "./engram-release.ts"
+import type { LessonApprovals } from "./lesson-approvals.ts"
 import type { MemoryService } from "./memory-service.ts"
 
 export const MEMORY_PATH = "/memory"
 export const MEMORY_ENTRIES_PATH = "/memory/entries"
 export const MEMORY_OBSIDIAN_PATH = "/memory/obsidian"
-export const MAX_MEMORY_REQUEST_BYTES = 8 * 1024
+export const MAX_MEMORY_REQUEST_BYTES = 32 * 1024
 
 export interface MemorySurface {
   readonly service: MemoryService
+  readonly approvals: LessonApprovals
   readonly audit: AuditLog
 }
 
@@ -32,12 +34,12 @@ function malformed(message: string): RouteAnswer {
 }
 
 export async function answerMemoryEntries(
-  { service }: MemorySurface,
+  { service, approvals }: MemorySurface,
   rawBody: string,
 ): Promise<RouteAnswer> {
   const request = parseMemoryEntriesRequest(parsed(rawBody))
   if (request === undefined) return malformed("Esta petición a la memoria no es válida.")
-  return { status: 200, body: JSON.stringify(await memoryEntries(service, request)) }
+  return { status: 200, body: JSON.stringify(await memoryEntries(service, approvals, request)) }
 }
 
 export async function answerObsidianFolder(

@@ -6,6 +6,7 @@ import { AppearancePane } from "./panes/appearance-pane"
 import { AppsPane, type AppsPaneProps } from "./panes/apps-pane"
 import { ArchivedPane } from "./panes/archived-pane"
 import { ClientsPane } from "./panes/clients-pane"
+import { DevicesPane } from "./panes/devices-pane"
 import { GeneralPane } from "./panes/general-pane"
 import { KeysPane } from "./panes/keys-pane"
 import { MemoryPane } from "./panes/memory-pane"
@@ -46,6 +47,8 @@ export function SettingsPane({
       return <AppsPane {...links} />
     case "voice":
       return <VoicePane onPaneChange={links.onPaneChange} />
+    case "devices":
+      return <DevicesPane />
     case "routines":
       return <RoutinesPane />
     case "archived":

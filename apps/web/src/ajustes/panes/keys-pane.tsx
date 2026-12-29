@@ -1,6 +1,6 @@
 import type { JSX } from "react"
 
-import { currentPlatform } from "@/chat/composer"
+import { currentPlatform } from "@/chat/dispatch-mode"
 
 import { shortcutGroups } from "../shortcuts"
 import { SettingsCard, SettingsSection } from "./settings-section"

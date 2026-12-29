@@ -7,6 +7,7 @@ import { Toggle } from "@/components/ui/toggle"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useBrowser } from "@/layout/browser-context"
 import { useActiveConversation } from "@/layout/conversation-context"
+import { isRemote } from "@/remote/only-on-computer"
 
 import { useLiveChat } from "./live-chat"
 import { useLote } from "./lote-context"
@@ -19,7 +20,7 @@ export interface ChatHeaderViewProps {
   readonly browserMessage?: string
   readonly panelOpen: boolean
   readonly onNewConversation: () => void
-  readonly onToggleBrowser: () => void
+  readonly onToggleBrowser: (() => void) | null
   readonly onTogglePanel: () => void
 }
 
@@ -95,16 +96,18 @@ export function ChatHeaderView({
             <Plus strokeWidth={2} aria-hidden="true" className="size-4" />
           </Button>
         </Hint>
-        <Hint label={browserMessage ?? "Navegador"}>
-          <Toggle
-            aria-label="Navegador"
-            className={TOGGLE_CLASS}
-            pressed={browserOpen}
-            onPressedChange={onToggleBrowser}
-          >
-            <Globe strokeWidth={1.8} aria-hidden="true" className="size-4" />
-          </Toggle>
-        </Hint>
+        {onToggleBrowser === null ? null : (
+          <Hint label={browserMessage ?? "Navegador"}>
+            <Toggle
+              aria-label="Navegador"
+              className={TOGGLE_CLASS}
+              pressed={browserOpen}
+              onPressedChange={onToggleBrowser}
+            >
+              <Globe strokeWidth={1.8} aria-hidden="true" className="size-4" />
+            </Toggle>
+          </Hint>
+        )}
         <Hint label="Barra lateral">
           <Toggle
             aria-label="Barra lateral"
@@ -136,7 +139,7 @@ export function ChatHeader(): JSX.Element {
       {...(browser.state.message === null ? {} : { browserMessage: browser.state.message })}
       panelOpen={lote.state.open}
       onNewConversation={startChat}
-      onToggleBrowser={browser.toggle}
+      onToggleBrowser={isRemote() ? null : browser.toggle}
       onTogglePanel={lote.toggle}
     />
   )

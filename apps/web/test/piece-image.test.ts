@@ -40,6 +40,21 @@ describe("the image of a piece", () => {
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ type: "image/png" }))
   })
 
+  it("opens an address instead of the bytes when the bridge gives one", async () => {
+    const create = vi.spyOn(URL, "createObjectURL")
+    const readMedia = vi.fn()
+    const src = "https://pc.example.ts.net:8444/media?ticket=one"
+    const video = { ...TARGET, mime: "video/mp4" } as const
+    for (const target of [TARGET, video]) {
+      expect(await loadImage({ readMedia, mediaUrl: async () => src }, target)).toEqual({
+        status: "ready",
+        src,
+      })
+    }
+    expect(readMedia).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
+  })
+
   it("says why it cannot open one", async () => {
     expect(readMediaBridge({})).toBeUndefined()
     expect(await loadImage(undefined, TARGET)).toEqual({

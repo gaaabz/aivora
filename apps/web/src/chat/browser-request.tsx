@@ -4,6 +4,7 @@ import { type JSX, useState } from "react"
 
 import { runProfile } from "@/clients/client-browser"
 import { Button } from "@/components/ui/button"
+import { isRemote } from "@/remote/only-on-computer"
 
 import { NETWORK_NAMES } from "./network-tile"
 import { readControlBridge } from "./session-control"
@@ -46,6 +47,7 @@ export interface BrowserRequestViewProps {
   readonly network: SocialNetwork
   readonly busy: boolean
   readonly error: string | null
+  readonly remote?: boolean
   readonly onAllow: () => void
   readonly onDismiss: () => void
 }
@@ -55,6 +57,7 @@ export function BrowserRequestView({
   network,
   busy,
   error,
+  remote = false,
   onAllow,
   onDismiss,
 }: BrowserRequestViewProps): JSX.Element {
@@ -67,7 +70,11 @@ export function BrowserRequestView({
     >
       <div role="status" className="flex flex-col gap-1">
         <p className="m-0 text-sm font-medium text-foreground">{title}</p>
-        <p className="m-0 text-xs text-(--ink-200)">{detail}</p>
+        <p className="m-0 text-xs text-(--ink-200)">
+          {remote
+            ? "Hazlo en la PC donde corre Aivora. El agente sigue solo en cuanto termines."
+            : detail}
+        </p>
       </div>
       {error === null ? null : (
         <p role="alert" className="m-0 text-sm text-destructive">
@@ -78,7 +85,7 @@ export function BrowserRequestView({
         <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onDismiss}>
           {need === "permission" ? "Ahora no" : "Cancelar"}
         </Button>
-        {need === "permission" ? (
+        {need === "permission" && !remote ? (
           <Button type="button" size="sm" disabled={busy} onClick={onAllow}>
             {`Permitir ${NETWORK_NAMES[network]}`}
           </Button>
@@ -119,6 +126,7 @@ export function BrowserRequestCard({
       network={network}
       busy={busy || allowing}
       error={failure ?? error}
+      remote={isRemote()}
       onAllow={() => void allow()}
       onDismiss={onDismiss}
     />

@@ -7,6 +7,7 @@ import { ClientMemory } from "@/memory/client-memory"
 import { ENGRAM_SEARCH, engramAction, engramPlan } from "@/memory/engram-text"
 import { useMemoryStatus } from "@/memory/memory-status"
 import { ObsidianNotes } from "@/memory/obsidian-notes"
+import { isRemote, OnlyOnComputer } from "@/remote/only-on-computer"
 
 import { SettingsCard, SettingsRow, SettingsSection } from "./settings-section"
 
@@ -157,10 +158,15 @@ export function MemoryPaneView({ status, error, onChange }: MemoryPaneViewProps)
 
 export function MemoryPane(): JSX.Element {
   const { status, error, change, setFolder } = useMemoryStatus(() => true)
+  const remote = isRemote()
   return (
     <>
-      <MemoryPaneView status={status} error={error} onChange={(action) => void change(action)} />
-      {status?.version === undefined ? null : (
+      {remote ? (
+        <OnlyOnComputer title="Memoria" />
+      ) : (
+        <MemoryPaneView status={status} error={error} onChange={(action) => void change(action)} />
+      )}
+      {remote || status?.version === undefined ? null : (
         <ObsidianNotes status={status} onFolder={setFolder} />
       )}
       {status?.state === "ready" ? (

@@ -5,8 +5,8 @@ hour. Publishing a release is what reaches the people who already have it.
 
 ## Steps
 
-1. Merge `dev` into `main`. Pull requests check the macOS installer only on Intel, so to check Apple Silicon before
-   publishing, run the **macOS installer** workflow by hand on `main`. It attaches nothing.
+1. Merge `dev` into `main`. Pull requests check nothing on macOS, so to check it before publishing, run the
+   **macOS tests** and **macOS installer** workflows by hand on `main`. They attach nothing to a release.
 2. On GitHub, draft a release from `main` with a new tag `vX.Y.Z`, higher than the last one. The tag is the
    version the app shows.
 3. Write the notes as a plain list, one change per line, with the most important first. The app shows the first

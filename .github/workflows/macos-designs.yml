@@ -2,22 +2,13 @@ name: macOS designed images
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/actions/setup/action.yml
-      - .github/workflows/macos-designs.yml
-      - apps/backend/src/designs/**
-      - apps/backend/src/managed-install.ts
-      - apps/backend/src/videos/browser-suite.json
-      - apps/backend/src/videos/video-suite.ts
-      - apps/backend/test/design-browser.test.ts
 
 permissions: {}
 
 cache-mode: read
 
 concurrency:
-  group: macos-designs-${{ github.event.pull_request.number || github.ref }}
+  group: macos-designs-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["macos-26-intel"]' || '["macos-26", "macos-26-intel"]') }}
+        os: [macos-26, macos-26-intel]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:

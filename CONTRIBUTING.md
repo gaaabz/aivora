@@ -19,6 +19,9 @@ Contributions are accepted under the same license as the project, [Apache-2.0](L
 Each PR runs the format, the types and all the tests on Linux and Windows. The final result is **All checks**. If your PR
 comes from a fork, the checks start when the maintainer authorizes them.
 
+No PR uses a Mac machine. The maintainer can start by hand the workflows **macOS tests**, **macOS designed images**,
+**macOS videos** and **macOS installer**.
+
 To run on Linux the tests that open Electron, you need a display and permission for its sandbox:
 
 ```sh

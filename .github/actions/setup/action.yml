@@ -21,9 +21,7 @@ runs:
       run: |
         npm install --global pnpm@11.20.0
         store=$(pnpm store path)
-        metadata=$(pnpm cache path)
         echo "store=$store" >> "$GITHUB_OUTPUT"
-        echo "metadata=$metadata" >> "$GITHUB_OUTPUT"
     - name: Restore the downloads
       id: downloads
       if: inputs.cache == 'true'
@@ -31,7 +29,9 @@ runs:
       with:
         path: |
           ${{ steps.pnpm.outputs.store }}
-          ${{ steps.pnpm.outputs.metadata }}
+          ~/.cache/pnpm
+          ~/Library/Caches/pnpm
+          ~/AppData/Local/pnpm-cache
           ~/.cache/electron
           ~/Library/Caches/electron
           ~/AppData/Local/electron/Cache
@@ -59,7 +59,9 @@ runs:
       with:
         path: |
           ${{ steps.pnpm.outputs.store }}
-          ${{ steps.pnpm.outputs.metadata }}
+          ~/.cache/pnpm
+          ~/Library/Caches/pnpm
+          ~/AppData/Local/pnpm-cache
           ~/.cache/electron
           ~/Library/Caches/electron
           ~/AppData/Local/electron/Cache

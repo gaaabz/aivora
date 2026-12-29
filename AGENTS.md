@@ -111,6 +111,9 @@ Issue numbers here belong to the repository used before this one was public.
   Only a push to `dev` or `main` writes that cache, and a release installs without it (#31).
 - Before fixing a flaky test, check that the failed run already had the latest `dev`: the fix may be there (#31).
 - No check of a PR waits for an Apple Silicon machine; that installer is checked by hand or in the release (#31).
+- While a `dev` to `main` PR is open, GitHub stacks the PRs into `dev` with it: `gh pr merge` refuses, and merging the
+  lower one moves the others to `main` and rewrites their branches. Before merging a release PR, the TL dissolves the
+  stack with `POST /repos/{owner}/{repo}/stacks/{number}/unstack`.
 
 ## Reference repositories
 

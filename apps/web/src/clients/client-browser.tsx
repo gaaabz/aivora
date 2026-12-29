@@ -118,7 +118,7 @@ export function ClientBrowserView({
               aria-label={`Usar ${name}`}
               checked={enabled}
               disabled={disabled || confirming !== null}
-              className="mt-1 flex-none data-[state=checked]:bg-brand data-[state=unchecked]:bg-[#3F3F46] dark:data-[state=unchecked]:bg-[#3F3F46]"
+              className="mt-1 flex-none data-[state=unchecked]:bg-[#3F3F46] dark:data-[state=unchecked]:bg-[#3F3F46]"
               onCheckedChange={() => onRun(enabled ? disable : enable)}
             />
           </div>

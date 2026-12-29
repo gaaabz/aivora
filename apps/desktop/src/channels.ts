@@ -96,5 +96,8 @@ export const VIDEO_SUITE_CHANNEL = "aivora:video-suite"
 export const BACKGROUND_SETTINGS_CHANNEL = "aivora:background-settings"
 export const BACKGROUND_SETTINGS_CHANGE_CHANNEL = "aivora:background-settings-change"
 
+export const REMOTE_STATUS_CHANNEL = "aivora:remote-status"
+export const REMOTE_CHANGE_CHANNEL = "aivora:remote-change"
+
 export const APP_UPDATE_CHANNEL = "aivora:app-update"
 export const APP_UPDATE_STATE_CHANNEL = "aivora:app-update-state"

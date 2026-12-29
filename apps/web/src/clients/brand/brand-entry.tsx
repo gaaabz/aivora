@@ -297,7 +297,7 @@ function Editor({
         </p>
       )}
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={busy}>
+        <Button type="submit" variant="secondary" size="sm" disabled={busy}>
           Guardar
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>

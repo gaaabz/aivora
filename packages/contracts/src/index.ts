@@ -529,6 +529,28 @@ export {
   publicationProblem,
 } from "./publication.ts"
 export type {
+  RemoteBridge,
+  RemoteCode,
+  RemoteCommand,
+  RemoteCommandParse,
+  RemoteDevice,
+  RemoteGrant,
+  RemoteOutcome,
+  RemotePairing,
+  RemotePermission,
+  RemoteSession,
+  RemoteStatus,
+  RemoteTailscale,
+} from "./remote.ts"
+export {
+  parseRemoteCommand,
+  REMOTE_NAME_LENGTH,
+  REMOTE_PAGE_PATH,
+  REMOTE_PAIR_PATH,
+  REMOTE_PATH,
+  REMOTE_SESSION_PATH,
+} from "./remote.ts"
+export type {
   Routine,
   RoutineCommand,
   RoutineContent,

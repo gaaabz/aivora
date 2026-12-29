@@ -30,7 +30,13 @@ export function TaskRequest({
           onChange={(event) => setText(event.target.value)}
           className="h-8 border-0 bg-transparent px-1 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
         />
-        <Button type="submit" size="icon-sm" disabled={empty} aria-label="Llevar al chat">
+        <Button
+          type="submit"
+          variant="secondary"
+          size="icon-sm"
+          disabled={empty}
+          aria-label="Llevar al chat"
+        >
           <ArrowUp aria-hidden="true" />
         </Button>
       </div>

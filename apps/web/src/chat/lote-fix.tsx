@@ -123,6 +123,7 @@ export function LoteFix({
         </span>
         <Button
           type="submit"
+          variant="secondary"
           aria-disabled={blocked}
           className="h-8 flex-none rounded-lg px-3 aria-disabled:opacity-50"
         >

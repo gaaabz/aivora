@@ -34,7 +34,7 @@ export function LoteCopy({ id, copy, length, limit, onCopy }: LoteCopyProps): JS
         aria-invalid={over}
         aria-describedby={`lote-copy-count-${id}`}
         onChange={(event) => onCopy(event.target.value)}
-        className="field-sizing-fixed resize-y rounded-[10px] border-white/8 bg-[#131315] px-3 py-3 text-sm text-[#E4E4E7] shadow-none focus-visible:border-white/30 focus-visible:ring-white/8 dark:bg-[#131315]"
+        className="field-sizing-fixed resize-y rounded-[10px] border-white/8 bg-[#131315] px-3 py-3 text-sm text-[#E4E4E7] shadow-none dark:bg-[#131315]"
       />
     </div>
   )

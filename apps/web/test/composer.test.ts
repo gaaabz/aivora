@@ -358,13 +358,19 @@ describe("ComposerView", () => {
     const empty = renderView("")
     const blank = renderView("   ")
     const typed = renderView("hola")
+    const sendClasses = (html: string): readonly string[] => {
+      const [button = ""] = /<button[^>]*title="Enviar"[^>]*>/.exec(html) ?? []
+      return /class="([^"]*)"/.exec(button)?.[1]?.split(" ") ?? []
+    }
 
     for (const html of [empty, blank]) {
       expect(html).toMatch(/<button[^>]*title="Enviar"[^>]*disabled/)
-      expect(html).not.toContain("bg-brand")
+      expect(sendClasses(html)).not.toContain("bg-primary")
     }
     expect(typed).not.toMatch(/<button[^>]*title="Enviar"[^>]*disabled/)
-    expect(typed).toContain("bg-brand")
+    expect(sendClasses(typed)).toEqual(
+      expect.arrayContaining(["bg-primary", "text-primary-foreground"]),
+    )
   })
 
   it("disables the send button while a turn is being sent", () => {

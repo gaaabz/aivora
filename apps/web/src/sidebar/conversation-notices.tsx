@@ -80,7 +80,7 @@ function NoticeToast({
       <button
         type="button"
         onClick={() => onOpen(notice.threadId)}
-        className="flex min-w-0 flex-1 items-start gap-3 rounded-lg p-2 text-left outline-none hover:bg-surface-card focus-visible:ring-2 focus-visible:ring-line-strong"
+        className="flex min-w-0 flex-1 items-start gap-3 rounded-lg p-2 text-left outline-none hover:bg-surface-card focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Icon strokeWidth={2} aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", color)} />
         <span className="flex min-w-0 flex-col gap-1">

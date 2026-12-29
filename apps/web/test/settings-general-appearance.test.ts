@@ -7,12 +7,14 @@ import { GeneralPane } from "../src/ajustes/panes/general-pane"
 import { KeysPane } from "../src/ajustes/panes/keys-pane"
 import { NotificationsSection } from "../src/ajustes/panes/notifications-pane"
 import {
+  ACCENTS,
   applyAppearance,
   createPreferencesStore,
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
   parsePreferences,
   preferences,
+  textOn,
 } from "../src/ajustes/preferences"
 import { shortcutGroups } from "../src/ajustes/shortcuts"
 
@@ -85,8 +87,33 @@ describe("preferences", () => {
       dataset: {} as Record<string, string | undefined>,
     }
     applyAppearance({ ...DEFAULT_PREFERENCES, accent: "#8B7CF6", chatWidth: "narrow" }, target)
-    expect(props.get("--brand")).toBe("#8B7CF6")
+    expect(Object.fromEntries(props)).toEqual({
+      "--brand": "#8B7CF6",
+      "--brand-solid": "#705DF4",
+      "--brand-foreground": "#FFFFFF",
+    })
     expect(target.dataset).toEqual({ density: "medium", chatWidth: "narrow" })
+  })
+})
+
+describe("brand color", () => {
+  it("opens a stored old amber with the new one and keeps the other accents", () => {
+    expect(parsePreferences(JSON.stringify({ accent: "#F2703A" })).accent).toBe("#FF5A00")
+    for (const { color } of ACCENTS) {
+      expect(parsePreferences(JSON.stringify({ accent: color })).accent).toBe(color)
+    }
+  })
+
+  it("puts white on every solid tone and black where white falls short of 4.5 to 1", () => {
+    expect(ACCENTS.map(({ solid }) => [solid, textOn(solid)])).toEqual([
+      ["#D14700", "#FFFFFF"],
+      ["#1779C2", "#FFFFFF"],
+      ["#2E835D", "#FFFFFF"],
+      ["#705DF4", "#FFFFFF"],
+    ])
+    expect(textOn("#767676")).toBe("#FFFFFF")
+    expect(textOn("#777777")).toBe("#000000")
+    expect(textOn("#FFD166")).toBe("#000000")
   })
 })
 

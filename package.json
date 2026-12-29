@@ -25,6 +25,7 @@
     "electron-builder": "26.16.1",
     "esbuild": "^0.25.0",
     "pdfjs-dist": "6.5.438",
+    "qrcode.react": "4.2.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "tailwindcss": "^4.1.0",

@@ -33,7 +33,7 @@ describe("settings navigation", () => {
     expect(
       SETTINGS_NAV.map((group) => [group.label, group.items.map((item) => item.label)]),
     ).toEqual([
-      ["Aplicación", ["General", "Apariencia", "Notificaciones", "Teclado", "Voz"]],
+      ["Aplicación", ["General", "Apariencia", "Notificaciones", "Teclado", "Voz", "Dispositivos"]],
       ["Agentes", ["Proveedores", "Memoria", "Habilidades", "Rutinas"]],
       ["Espacio", ["Clientes", "Integraciones", "Archivadas", "Claves", "Vídeo e imágenes"]],
     ])

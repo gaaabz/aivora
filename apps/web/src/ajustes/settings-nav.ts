@@ -4,6 +4,7 @@ export type SettingsPaneId =
   | "notif"
   | "keys"
   | "voice"
+  | "devices"
   | "archived"
   | "providers"
   | "memory"
@@ -33,6 +34,7 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
       { id: "notif", label: "Notificaciones" },
       { id: "keys", label: "Teclado" },
       { id: "voice", label: "Voz" },
+      { id: "devices", label: "Dispositivos" },
     ],
   },
   {

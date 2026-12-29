@@ -41,6 +41,9 @@ import type {
   PublicationCommand,
   PublicationsBridge,
   PublicationsOutcome,
+  RemoteBridge,
+  RemoteCommand,
+  RemoteOutcome,
   SocialNetwork,
   TaskCommand,
   TasksBridge,
@@ -92,6 +95,8 @@ import {
   PROVIDERS_SETTINGS_SET_CHANNEL,
   PUBLICATIONS_CHANGE_CHANNEL,
   PUBLICATIONS_LIST_CHANNEL,
+  REMOTE_CHANGE_CHANNEL,
+  REMOTE_STATUS_CHANNEL,
   SESSION_ARCHIVE_CHANNEL,
   SESSION_DELETE_CHANNEL,
   SESSION_EVENTS_CHANNEL,
@@ -174,6 +179,7 @@ export type AivoraWindowBridge = AivoraBridge &
   VideoBridge &
   AppUpdateBridge &
   BackgroundBridge &
+  RemoteBridge &
   MemoryBridge &
   ProviderSetupBridge &
   MediaBridge & {
@@ -411,6 +417,10 @@ export function createBridge(
       change: Partial<BackgroundSettings>,
     ): Promise<BackgroundState> =>
       (await invoke(BACKGROUND_SETTINGS_CHANGE_CHANNEL, change)) as BackgroundState,
+    remoteStatus: async (): Promise<RemoteOutcome> =>
+      (await invoke(REMOTE_STATUS_CHANNEL)) as RemoteOutcome,
+    changeRemote: async (command: RemoteCommand): Promise<RemoteOutcome> =>
+      (await invoke(REMOTE_CHANGE_CHANNEL, command)) as RemoteOutcome,
     appUpdate: async (): Promise<AppUpdateState> =>
       (await invoke(APP_UPDATE_CHANNEL)) as AppUpdateState,
     changeAppUpdate: async (action: AppUpdateAction): Promise<AppUpdateState> =>

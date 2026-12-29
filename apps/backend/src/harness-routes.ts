@@ -257,3 +257,18 @@ export function readRequestBody(
     request.on("aborted", () => settle({ ok: false, reason: "aborted" }))
   })
 }
+
+export function bearerTokenOf(request: IncomingMessage): string | undefined {
+  const header = request.headers.authorization
+  if (typeof header !== "string") return undefined
+  const match = /^Bearer +(\S+)$/i.exec(header)
+  return match?.[1]
+}
+
+export function pathnameOf(request: IncomingMessage): string {
+  try {
+    return new URL(request.url ?? "/", "http://127.0.0.1").pathname
+  } catch {
+    return ""
+  }
+}

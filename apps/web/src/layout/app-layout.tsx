@@ -1,8 +1,8 @@
-import { type JSX, type ReactNode, useState } from "react"
+import { type JSX, type ReactNode, useEffect, useState } from "react"
 
 import { ContentView } from "@/calendar/content-view"
 import { BrowserPanel } from "@/chat/browser-panel"
-import { ChatHeader } from "@/chat/chat-header"
+import { ChatArea } from "@/chat/client-card/chat-area"
 import { Composer } from "@/chat/composer"
 import { currentPlatform } from "@/chat/dispatch-mode"
 import { EmptyState } from "@/chat/empty-state"
@@ -51,7 +51,7 @@ function ChatColumn(): JSX.Element {
     <div className="flex w-full min-h-0 flex-1 flex-col" data-slot-name="chat-column">
       <EmptyState />
       <Messages />
-      <div className="mx-auto w-full max-w-(--layout-chat) shrink-0">
+      <div className="mx-auto w-full max-w-[calc(var(--layout-chat)+var(--chat-inset-end,0px))] shrink-0 pr-(--chat-inset-end)">
         <Composer />
       </div>
     </div>
@@ -119,6 +119,10 @@ export function AppLayout({
 }: AppLayoutProps): JSX.Element {
   const { view, setView } = useActiveView()
   const [openPieceId, setOpenPieceId] = useState<string>()
+  const [openTaskId, setOpenTaskId] = useState<string>()
+  useEffect(() => {
+    if (view !== "tasks") setOpenTaskId(undefined)
+  }, [view])
   const isChat = view === "chat"
   const { shown } = usePublications()
   const palette = usePalette()
@@ -145,7 +149,7 @@ export function AppLayout({
         }}
       />
     ) : (
-      <TasksView />
+      <TasksView initialSelectedId={openTaskId} />
     )
 
   return (
@@ -185,10 +189,18 @@ export function AppLayout({
                       data-slot-name="main"
                     >
                       {isChat ? (
-                        <>
-                          <ChatHeader />
+                        <ChatArea
+                          onOpenPiece={(id) => {
+                            setOpenPieceId(id)
+                            setView("content")
+                          }}
+                          onOpenTask={(id) => {
+                            setOpenTaskId(id)
+                            setView("tasks")
+                          }}
+                        >
                           <ChatColumn />
-                        </>
+                        </ChatArea>
                       ) : phone ? (
                         <PhoneView view={view}>{page}</PhoneView>
                       ) : (

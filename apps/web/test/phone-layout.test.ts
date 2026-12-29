@@ -51,6 +51,7 @@ let adapter: FakeAdapter
 let orchestrator: SessionOrchestrator
 let aivora: RemoteAivora
 let phone: ChildProcess | undefined
+let clientId = ""
 
 function savePiece(dir: string, lotes: LotesStore, client: Client): void {
   const file = join(dir, mediaPath({ ...IMAGE, clientId: client.id }))
@@ -100,7 +101,10 @@ beforeAll(async () => {
         brandNotes: "",
       })
       const lotes = new LotesStore({ dir, clients })
-      if (client !== undefined) savePiece(dir, lotes, client)
+      if (client !== undefined) {
+        clientId = client.id
+        savePiece(dir, lotes, client)
+      }
       const providers = { list: async () => [CLAUDE] } as Partial<ProviderRegistry>
       return { lotes, providers: providers as ProviderRegistry }
     },
@@ -126,6 +130,7 @@ async function usePhone(code: string): Promise<Record<string, unknown>> {
         AIVORA_PHONE_ADDRESS: ADDRESS,
         AIVORA_PHONE_PORT: String(aivora.port),
         AIVORA_PHONE_CODE: code,
+        AIVORA_PHONE_CLIENT: clientId,
       },
       stdio: ["ignore", "pipe", "pipe"],
     },
@@ -164,11 +169,20 @@ describe("the interface at 360 px with a finger", () => {
       ).then(() => adapter.openApproval("ask-1"))
       asking.catch(() => undefined)
       const answers = vi.spyOn(adapter, "respond")
-      const { tooltips, ...report } = await visit
+      const { tooltips, card, ...report } = await visit
       expect(report).not.toHaveProperty("failed")
       await asking
 
       expect(tooltips).toBe(0)
+      const hidden = { shown: false, covers: [] }
+      const visible = { shown: true, covers: [], pressed: "true", disabled: "false" }
+      expect(card).toEqual({
+        wide: visible,
+        closed: { ...hidden, pressed: "false", disabled: "false" },
+        reopened: visible,
+        panel: { ...hidden, pressed: "false", disabled: "true" },
+        phone: { ...hidden, pressed: null, disabled: null },
+      })
       expect(answers).toHaveBeenCalledWith(
         "main",
         "ask-1",

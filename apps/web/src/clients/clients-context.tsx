@@ -19,12 +19,14 @@ import {
 } from "./clients-store"
 
 export interface Clients extends ClientsState {
+  readonly editing: boolean
   readonly reload: () => void
   readonly openForm: (client?: Client, onCreated?: (client: Client) => void) => void
 }
 
 const ClientsContext = createContext<Clients>({
   ...LOADING_CLIENTS,
+  editing: false,
   reload: () => undefined,
   openForm: () => undefined,
 })
@@ -65,9 +67,11 @@ export function ClientsProvider({ initialState, children }: ClientsProviderProps
   useEffect(() => {
     void store.load()
   }, [store])
+  const editing = form !== null
   const value = useMemo<Clients>(
     () => ({
       ...state,
+      editing,
       reload: () => void store.load(),
       openForm: (client, onCreated) => {
         opener.current = document.activeElement
@@ -77,7 +81,7 @@ export function ClientsProvider({ initialState, children }: ClientsProviderProps
         })
       },
     }),
-    [state, store],
+    [state, store, editing],
   )
   const save: SaveClient = async (draft) => {
     const before = store.getSnapshot().clients

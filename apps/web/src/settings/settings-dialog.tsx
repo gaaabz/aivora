@@ -112,8 +112,14 @@ export function SettingsBody({
 
 export const SettingsTrigger = DialogTrigger
 
-export function SettingsDialog({ children }: { readonly children: ReactNode }): JSX.Element {
-  const [pane, setPane] = useState<SettingsPaneId>(DEFAULT_SETTINGS_PANE)
+export function SettingsDialog({
+  initialPane,
+  children,
+}: {
+  readonly initialPane?: SettingsPaneId
+  readonly children: ReactNode
+}): JSX.Element {
+  const [pane, setPane] = useState<SettingsPaneId>(initialPane ?? DEFAULT_SETTINGS_PANE)
   const [open, setOpen] = useState(false)
   const [network, setNetwork] = useState<NetworkTarget | null>(null)
   const { open: brand } = useBrands()
@@ -122,7 +128,13 @@ export function SettingsDialog({ children }: { readonly children: ReactNode }): 
   }, [brand])
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next && initialPane !== undefined) setPane(initialPane)
+        setOpen(next)
+      }}
+    >
       {children}
       {network === null ? null : <OpenNetwork target={network} onOpened={() => setNetwork(null)} />}
       <DialogContent

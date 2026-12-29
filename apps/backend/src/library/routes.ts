@@ -1,7 +1,5 @@
 import { createReadStream } from "node:fs"
-import { stat } from "node:fs/promises"
 import type { IncomingMessage } from "node:http"
-import { join } from "node:path"
 import type { Readable } from "node:stream"
 import {
   isClientId,
@@ -9,11 +7,11 @@ import {
   isSessionThreadId,
   LIBRARY_LIMITS,
   type LibraryRefusalCode,
-  mediaPath,
   parseMediaTarget,
 } from "@aivora/contracts"
 import type { RouteAnswer } from "../harness-routes.ts"
 import { type ImportWork, LibraryError, type LibraryStore, tooLarge } from "./library-store.ts"
+import { findMedia } from "./media-files.ts"
 
 export const MAX_LIBRARY_REQUEST_BYTES = 4096
 
@@ -114,10 +112,8 @@ export async function openLibraryFile(
     id: query.get("id"),
     mime: query.get("mime"),
   })
-  if (dir === undefined || target === undefined) return undefined
-  const path = join(dir, mediaPath(target))
-  const found = await stat(path).catch(() => undefined)
-  return found?.isFile()
-    ? { mime: target.mime, size: found.size, data: createReadStream(path) }
-    : undefined
+  const found = await findMedia(dir, target)
+  return found === undefined
+    ? undefined
+    : { mime: found.mime, size: found.size, data: createReadStream(found.path) }
 }

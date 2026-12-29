@@ -1,4 +1,4 @@
-import { REMOTE_PAIR_PATH, REMOTE_SESSION_PATH } from "@aivora/contracts"
+import { REMOTE_KEY_ITEM, REMOTE_PAIR_PATH, REMOTE_SESSION_PATH } from "@aivora/contracts"
 
 const STYLE = `
   :root { color-scheme: dark; }
@@ -15,7 +15,7 @@ const STYLE = `
 `
 
 const SCRIPT = `
-  const STORED = "aivora.session"
+  const STORED = "${REMOTE_KEY_ITEM}"
   const form = document.querySelector("form")
   const input = document.querySelector("input")
   const button = document.querySelector("button")
@@ -39,6 +39,7 @@ const SCRIPT = `
         return ask("Este dispositivo ya no tiene acceso. Para volver a entrar, vincúlalo con un código nuevo.")
       }
       if (!answer.ok) throw new Error()
+      if ((await answer.json()).permission === "device") return location.replace("/")
       form.hidden = true
       say("")
       intro.textContent = "Este dispositivo está vinculado con Aivora."

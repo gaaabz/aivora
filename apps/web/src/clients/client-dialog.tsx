@@ -12,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { ClientMemory } from "@/memory/client-memory"
+import { isRemote, OnlyOnComputer } from "@/remote/only-on-computer"
 import { ProviderAccentColorPicker } from "@/settings/panes/provider-accent-color-picker"
 
 import { BrandButton } from "./brand/brand-dialog"
@@ -246,7 +247,11 @@ export function ClientDialog({ form, onSave, onClose, onClosed }: ClientDialogPr
               title="Lo que Aivora recuerda"
               desc="Se usa en los chats de este cliente y en ningún otro."
             />
-            <ClientBrowser clientId={form.client.id} />
+            {isRemote() ? (
+              <OnlyOnComputer title="Navegador" />
+            ) : (
+              <ClientBrowser clientId={form.client.id} />
+            )}
           </>
         )}
       </DialogContent>

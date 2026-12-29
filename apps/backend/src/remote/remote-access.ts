@@ -3,7 +3,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net"
 import {
   isClientId,
+  type MediaTarget,
+  parseMediaTarget,
+  REMOTE_MEDIA_PATH,
+  REMOTE_MEDIA_TICKET_PATH,
   REMOTE_PAGE_PATH,
+  REMOTE_PAIR_PATH,
   REMOTE_SESSION_PATH,
   type RemoteCode,
   type RemoteCommand,
@@ -18,7 +23,9 @@ import {
 import type { ClientsStore } from "../clients/clients-store.ts"
 import { readRecord, setRecordAside, writeRecord } from "../database.ts"
 import { bearerTokenOf, pathnameOf, readRequestBody } from "../harness-routes.ts"
+import { findMedia, sendMedia } from "../library/media-files.ts"
 import { isRecord, log } from "../stored-file.ts"
+import { InterfaceFiles } from "./interface-files.ts"
 import { pairingPage } from "./pairing-page.ts"
 import { routeAccess } from "./route-access.ts"
 import type { Tailscale } from "./tailscale.ts"
@@ -29,12 +36,14 @@ export const CODE_LIFE_MS = 5 * 60_000
 export const SESSION_IDLE_MS = 30 * 24 * 60 * 60_000
 export const PAIR_ATTEMPTS = 10
 export const PAIR_WINDOW_MS = 60_000
+export const TICKET_LIFE_MS = 6 * 60 * 60_000
 export const SERVE_PORTS: readonly number[] = [8444, 8445, 8446, 8447, 8448, 8449]
 
 const HOST = "127.0.0.1"
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 const CODE_LENGTH = 8
 const MAX_PAIR_REQUEST_BYTES = 1024
+const MAX_TICKET_REQUEST_BYTES = 1024
 const CHECK_LIFE_MS = 10_000
 const RETRY_MS = 30_000
 const LAST_USE_SAVE_MS = 60_000
@@ -84,8 +93,15 @@ interface PendingCode {
   readonly grant: RemoteGrant
 }
 
+interface MediaTicket {
+  readonly pairingId: string
+  readonly target: MediaTarget
+  readonly expiresAt: number
+}
+
 export interface RemoteAccessOptions {
   readonly dir?: string
+  readonly interfaceDir?: string | undefined
   readonly clients: ClientsStore
   readonly tailscale: Tailscale
   readonly now?: () => number
@@ -160,6 +176,8 @@ export class RemoteAccess {
   readonly #tailscale: Tailscale
   readonly #now: () => number
   readonly #open = new Map<string, Set<ServerResponse>>()
+  readonly #tickets = new Map<string, MediaTicket>()
+  readonly #interface: InterfaceFiles
   #handler: RemoteHandler | undefined
   #state: Stored
   #savedAt = 0
@@ -174,8 +192,9 @@ export class RemoteAccess {
   #wanted: boolean
   #closed = false
 
-  constructor({ dir, clients, tailscale, now = Date.now }: RemoteAccessOptions) {
+  constructor({ dir, interfaceDir, clients, tailscale, now = Date.now }: RemoteAccessOptions) {
     this.#dir = dir
+    this.#interface = new InterfaceFiles(interfaceDir)
     this.#clients = clients
     this.#tailscale = tailscale
     this.#now = now
@@ -494,7 +513,12 @@ export class RemoteAccess {
         const { body, headers } = pairingPage(randomBytes(16).toString("base64"))
         response.writeHead(200, headers)
         response.end(body)
-      } else await this.#pair(request, response)
+      } else if (path === REMOTE_PAIR_PATH) await this.#pair(request, response)
+      else await this.#interface.send(path, response)
+      return
+    }
+    if (access === "ticket") {
+      await this.#sendMedia(request, response)
       return
     }
     const pairing = this.#pairingOf(request)
@@ -508,6 +532,7 @@ export class RemoteAccess {
     }
     this.#track(pairing.id, response)
     if (path === REMOTE_SESSION_PATH) sendJson(response, 200, this.#session(pairing))
+    else if (path === REMOTE_MEDIA_TICKET_PATH) await this.#giveTicket(pairing, request, response)
     else if (this.#handler === undefined)
       sendJson(response, 503, { message: "Aivora no está lista." })
     else this.#handler(request, response, true)
@@ -524,6 +549,57 @@ export class RemoteAccess {
     this.#state = { ...this.#state, pairings }
     if (used.lastUsedAt - this.#savedAt >= LAST_USE_SAVE_MS) this.#save({})
     return used
+  }
+
+  async #giveTicket(
+    { id: pairingId }: Pairing,
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> {
+    const read = await readRequestBody(request, MAX_TICKET_REQUEST_BYTES)
+    if (!read.ok && read.reason === "aborted") return
+    let body: unknown
+    try {
+      body = read.ok ? JSON.parse(read.body) : undefined
+    } catch {}
+    const target = parseMediaTarget(body)
+    if (target === undefined) {
+      sendJson(response, 400, { message: "Este archivo no se puede abrir." })
+      return
+    }
+    if ((await findMedia(this.#dir, target)) === undefined) {
+      sendJson(response, 404, { message: "No se encontró el archivo en el disco." })
+      return
+    }
+    const now = this.#now()
+    for (const [old, { expiresAt }] of this.#tickets) {
+      if (expiresAt <= now) this.#tickets.delete(old)
+    }
+    const ticket = randomBytes(32).toString("base64url")
+    this.#tickets.set(ticket, { pairingId, target, expiresAt: now + TICKET_LIFE_MS })
+    sendJson(response, 200, { url: `${REMOTE_MEDIA_PATH}?ticket=${ticket}` })
+  }
+
+  async #sendMedia(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const id = new URL(request.url ?? "/", `http://${HOST}`).searchParams.get("ticket") ?? ""
+    const ticket = this.#tickets.get(id)
+    const now = this.#now()
+    const pairing = this.#state.pairings.find((one) => one.id === ticket?.pairingId)
+    if (
+      ticket === undefined ||
+      ticket.expiresAt <= now ||
+      pairing?.permission !== "device" ||
+      !this.#live(pairing)
+    ) {
+      sendJson(response, 401, { message: "Este enlace ya no sirve. Vuelve a abrir el archivo." })
+      return
+    }
+    this.#tickets.set(id, { ...ticket, expiresAt: now + TICKET_LIFE_MS })
+    this.#track(pairing.id, response)
+    const file = await findMedia(this.#dir, ticket.target)
+    if (file === undefined) {
+      sendJson(response, 404, { message: "No se encontró el archivo en el disco." })
+    } else await sendMedia(request, response, file)
   }
 
   #track(id: string, response: ServerResponse): void {

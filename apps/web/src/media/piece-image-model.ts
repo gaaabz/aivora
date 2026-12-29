@@ -31,6 +31,9 @@ export async function loadImage(
 ): Promise<LoadedImage> {
   if (bridge === undefined) return { status: "error", message: NO_MEDIA_BRIDGE_MESSAGE }
   try {
+    if (bridge.mediaUrl !== undefined) {
+      return { status: "ready", src: await bridge.mediaUrl(target) }
+    }
     if (target.mime === "video/mp4" || target.mime === "audio/mp4") {
       return { status: "ready", src: URL.createObjectURL(await readStoredFile(target)) }
     }

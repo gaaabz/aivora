@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import {
   type BackendMessage,
   MAIN_THREAD_ID,
@@ -70,6 +72,10 @@ import { createVideoSuite } from "./videos/video-suite.ts"
  * busy (a synchronous dialog, a long synchronous task), and a liveness deadline there would
  * end a live session's backend.
  */
+
+const INTERFACE_DIR = ["web/", "../../web/dist/"]
+  .map((folder) => fileURLToPath(new URL(folder, import.meta.url)))
+  .find(existsSync)
 
 const SHUTDOWN_TIMEOUT_MS = 8_000
 const CHILD_POLL_MS = 25
@@ -327,7 +333,12 @@ async function main(): Promise<void> {
     },
     programs,
   )
-  remote = new RemoteAccess({ ...sessionDir, clients, tailscale: createTailscale() })
+  remote = new RemoteAccess({
+    ...sessionDir,
+    interfaceDir: INTERFACE_DIR,
+    clients,
+    tailscale: createTailscale(),
+  })
   server = await startServer({
     token: env.token,
     allowedOrigins: env.allowedOrigins,

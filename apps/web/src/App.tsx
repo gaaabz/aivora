@@ -8,6 +8,7 @@ import { PieceDraftsProvider } from "@/lotes/drafts-context"
 import { LotesProvider } from "@/lotes/lotes-context"
 import { MemoryWelcome } from "@/memory/memory-welcome"
 import { PublicationsProvider } from "@/publications/publications-context"
+import { isRemote } from "@/remote/only-on-computer"
 import { TasksProvider } from "@/tasks/tasks-context"
 
 export function App(): JSX.Element {
@@ -20,7 +21,7 @@ export function App(): JSX.Element {
               <TasksProvider>
                 <PublicationsProvider>
                   <AppLayout />
-                  <MemoryWelcome />
+                  {isRemote() ? null : <MemoryWelcome />}
                 </PublicationsProvider>
               </TasksProvider>
             </PieceDraftsProvider>

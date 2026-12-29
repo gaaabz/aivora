@@ -6,13 +6,18 @@ import { INITIAL_PANEL, usedByAgent } from "../src/browser/panel"
 import { AccessOfferBar } from "../src/chat/browser-access-offer"
 import { AgentUseBar, BrowserRequestView } from "../src/chat/browser-request"
 
-function render(need: "show" | "permission" | "sign_in" | "captcha", busy = false): string {
+function render(
+  need: "show" | "permission" | "sign_in" | "captcha",
+  busy = false,
+  remote = false,
+): string {
   return renderToStaticMarkup(
     createElement(BrowserRequestView, {
       need,
       network: "instagram",
       busy,
       error: null,
+      remote,
       onAllow: () => undefined,
       onDismiss: () => undefined,
     }),
@@ -25,6 +30,12 @@ describe("the browser request in the chat", () => {
     expect(html).toContain("¿Permites abrir Instagram?")
     expect(html).toContain("Permitir Instagram")
     expect(html).toContain("Ahora no")
+  })
+
+  it("sends the person to the computer when it is seen from another device", () => {
+    const html = render("permission", false, true)
+    expect(html).toContain("Hazlo en la PC donde corre Aivora")
+    expect(html).not.toContain("Permitir Instagram")
   })
 
   it("asks to sign in and only offers to cancel", () => {

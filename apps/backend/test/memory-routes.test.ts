@@ -2,7 +2,10 @@ import type { MemoryStatus } from "@aivora/contracts"
 import { describe, expect, it, vi } from "vitest"
 
 import { createAuditLog } from "../src/audit-log.ts"
+import { BACKEND_TOKEN_ENV } from "../src/env.ts"
+import { LessonApprovals } from "../src/memory/lesson-approvals.ts"
 import type { MemoryService } from "../src/memory/memory-service.ts"
+import { cliEnvironment } from "../src/providers/probe-cli.ts"
 import { startServer } from "../src/server.ts"
 
 const STATUS: MemoryStatus = {
@@ -41,7 +44,7 @@ describe("the memory route", () => {
     const server = await startServer({
       token: "launch",
       allowedOrigins: ["http://localhost:5173"],
-      memory: { service, audit },
+      memory: { service, audit, approvals: new LessonApprovals({}) },
     })
     const url = `http://127.0.0.1:${server.port}/memory`
     const origin = { origin: "http://localhost:5173" }
@@ -65,6 +68,21 @@ describe("the memory route", () => {
         ok: false,
         message: "La memoria no está disponible ahora.",
       })
+      const approval = JSON.stringify({ clientId: "sol", approve: { id: 1, revision: 1 } })
+      for (const [reachable, status] of [
+        [{}, 401],
+        [origin, 401],
+        [{ ...origin, authorization: "Bearer private" }, 401],
+        [{ authorization: "Bearer launch" }, 403],
+      ] as const) {
+        const refused = await fetch(`${url}/entries`, {
+          method: "POST",
+          headers: reachable,
+          body: approval,
+        })
+        expect(refused.status).toBe(status)
+      }
+      expect(cliEnvironment({ [BACKEND_TOKEN_ENV]: "launch" })).toEqual({})
       expect((await send("obsidian", "PUT", { folder: 3 })).status).toBe(400)
       expect((await send("obsidian", "PUT", { folder: "C:/no" })).status).toBe(400)
       expect((await send("obsidian", "PUT", { folder: null })).status).toBe(200)

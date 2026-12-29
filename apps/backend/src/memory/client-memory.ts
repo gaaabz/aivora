@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto"
-import type { MemoryEntriesOutcome, MemoryEntriesRequest, MemoryEntry } from "@aivora/contracts"
+import type {
+  MemoryEntriesOutcome,
+  MemoryEntriesRequest,
+  MemoryEntry,
+  MemoryLesson,
+} from "@aivora/contracts"
 import { InstallError } from "../managed-install.ts"
 import { EngramClient, EngramRefusal, type Observation } from "./engram-client.ts"
+import { type ApprovedLesson, isCurrent, type LessonApprovals } from "./lesson-approvals.ts"
 import { type MemoryService, UNAVAILABLE_MESSAGE } from "./memory-service.ts"
 import { redactMemory } from "./redact.ts"
 
@@ -22,6 +28,9 @@ const SHOWN_LENGTH = 1_000
 export const MEMORY_NOTICE = "La memoria no está disponible ahora. El chat sigue sin ella."
 
 const NOT_INSTALLED_MESSAGE = "La memoria no está activada. Actívala en Ajustes › Memoria."
+
+const CHANGED_MESSAGE =
+  "Esta lección cambió mientras la revisabas y no se ha tocado. Vuelve a abrirla y revísala otra vez."
 
 const COMMON_WORDS = new Set(
   "para como esta este esto estos estas pero porque cuando donde sobre hacer quiero puedes tiene todo todos desde entre with this that from what when have your about".split(
@@ -294,7 +303,22 @@ export function answerMemoryFailure(error: unknown): string {
   return error instanceof InstallError ? error.message : UNAVAILABLE_MESSAGE
 }
 
-async function listEntries(service: MemoryService, project: string): Promise<MemoryEntry[]> {
+function lessonOf(observation: Observation, approvals: readonly ApprovedLesson[]): MemoryLesson {
+  const approved = approvals.find(({ memoryId }) => memoryId === observation.id)
+  return {
+    revision: observation.revision_count,
+    state: approved !== undefined && isCurrent(approved, observation) ? "approved" : "pending",
+    ...(approved === undefined
+      ? {}
+      : { approved: { author: approved.author, at: approved.approvedAt } }),
+  }
+}
+
+async function listEntries(
+  service: MemoryService,
+  project: string,
+  approvals?: LessonApprovals,
+): Promise<MemoryEntry[]> {
   const [observations, prompts] = await service.use((connection, closing) => {
     const client = new EngramClient(
       connection,
@@ -305,13 +329,15 @@ async function listEntries(service: MemoryService, project: string): Promise<Mem
       client.recentPrompts(project, SCANNED_ENTRIES),
     ])
   })
+  const approved = approvals?.list(project)
   return [
-    ...observations.map(({ id, title, content, updated_at }) => ({
+    ...observations.map((observation) => ({
       kind: "memory" as const,
-      id,
-      title,
-      text: content,
-      at: isoOf(updated_at),
+      id: observation.id,
+      title: observation.title,
+      text: observation.content,
+      at: isoOf(observation.updated_at),
+      ...(approved === undefined ? {} : { lesson: lessonOf(observation, approved) }),
     })),
     ...prompts.map(({ id, content, created_at }) => ({
       kind: "message" as const,
@@ -322,15 +348,46 @@ async function listEntries(service: MemoryService, project: string): Promise<Mem
   ]
 }
 
+async function reviewLesson(
+  service: MemoryService,
+  approvals: LessonApprovals,
+  project: string,
+  { approve, edit }: MemoryEntriesRequest,
+): Promise<string | undefined> {
+  const wanted = approve ?? edit
+  if (wanted === undefined) return undefined
+  return service.use(async (connection, closing) => {
+    const client = new EngramClient(
+      connection,
+      AbortSignal.any([closing, AbortSignal.timeout(ENTRIES_TIMEOUT_MS)]),
+    )
+    const found = await client.observation(wanted.id, project)
+    if (found?.revision_count !== wanted.revision) return CHANGED_MESSAGE
+    if (edit === undefined) {
+      approvals.approve(project, found)
+      return undefined
+    }
+    const title = redactMemory(edit.title)
+    const content = redactMemory(edit.text)
+    if (title === found.title && content === found.content) return undefined
+    await client.updateObservation(edit.id, project, { title, content })
+    service.exportSoon()
+    return undefined
+  })
+}
+
 async function forgetEntries(
   service: MemoryService,
+  approvals: LessonApprovals,
   project: string,
   forget: NonNullable<MemoryEntriesRequest["forget"]>,
 ): Promise<string | undefined> {
   const known = await listEntries(service, project)
   if (forget === "all") {
+    approvals.remove(project)
     if (known.length > 0) await service.removeProject(project)
   } else if (known.some(({ kind, id }) => kind === forget.kind && id === forget.id)) {
+    if (forget.kind === "memory") approvals.remove(project, forget.id)
     await service.use((connection) => {
       const client = new EngramClient(connection, AbortSignal.timeout(ENTRIES_TIMEOUT_MS))
       return forget.kind === "memory"
@@ -343,24 +400,36 @@ async function forgetEntries(
 
 export async function memoryEntries(
   service: MemoryService,
-  { clientId, query = "", forget }: MemoryEntriesRequest,
+  approvals: LessonApprovals,
+  request: MemoryEntriesRequest,
 ): Promise<MemoryEntriesOutcome> {
+  const { clientId, query = "", forget } = request
   if (!service.installed()) return { ok: false, message: NOT_INSTALLED_MESSAGE }
   const project = memoryProject(clientId)
   try {
     await service.ready()
-    const remains = forget === undefined ? undefined : await forgetEntries(service, project, forget)
+    const remains =
+      forget === undefined ? undefined : await forgetEntries(service, approvals, project, forget)
+    const refusal = await reviewLesson(service, approvals, project, request)
     const wanted = plain(query.trim())
-    const matching = (await listEntries(service, project)).filter(({ title = "", text }) =>
+    const listed = await listEntries(
+      service,
+      project,
+      clientId === undefined ? undefined : approvals,
+    )
+    const matching = listed.filter(({ title = "", text }) =>
       plain(`${title}\n${text}`).includes(wanted),
     )
     return {
       ok: true,
       entries: matching
         .slice(0, SHOWN_ENTRIES)
-        .map((entry) => ({ ...entry, text: cut(entry.text, SHOWN_LENGTH) })),
+        .map((entry) =>
+          entry.lesson === undefined ? { ...entry, text: cut(entry.text, SHOWN_LENGTH) } : entry,
+        ),
       total: matching.length,
       ...(remains === undefined ? {} : { remains }),
+      ...(refusal === undefined ? {} : { refusal }),
     }
   } catch (error) {
     process.stderr.write(`aivora-backend: memory entries failed (${String(error)})\n`)

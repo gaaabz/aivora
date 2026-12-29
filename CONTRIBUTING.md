@@ -10,6 +10,8 @@ Anyone can open an issue, fork the repository and propose a change.
 4. Run `pnpm lint` and `pnpm typecheck`, and push when both pass.
 5. Open the PR into `dev`, not into `main`. Explain what changes and why.
 
+Write docs, code, commits, branches, issues, pull requests and releases in English.
+
 Do not include keys, client data or paths of your computer in the code, the messages or the screenshots.
 
 Contributions are accepted under the same license as the project, [Apache-2.0](LICENSE).

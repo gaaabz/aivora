@@ -90,9 +90,9 @@ describe("the state of the panel", () => {
   it("renders only in the chat and only when open", () => {
     for (const { id } of VIEWS) {
       const html = renderLayout(id, OPEN)
-      expect(html.includes('data-screen-label="Panel lote"')).toBe(id === "chat")
+      expect(html.includes('data-screen-label="Lote panel"')).toBe(id === "chat")
     }
-    expect(renderLayout("chat", LOTE_CLOSED)).not.toContain('data-screen-label="Panel lote"')
+    expect(renderLayout("chat", LOTE_CLOSED)).not.toContain('data-screen-label="Lote panel"')
   })
 
   it("is reflected in the Barra lateral toggle", () => {

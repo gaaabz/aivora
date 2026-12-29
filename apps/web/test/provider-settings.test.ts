@@ -10,7 +10,7 @@ import {
   withEnabled,
   withEnvironment,
   withText,
-} from "../src/ajustes/provider-settings"
+} from "../src/settings/provider-settings"
 
 const BASE: ProviderSettings = {
   version: 1,

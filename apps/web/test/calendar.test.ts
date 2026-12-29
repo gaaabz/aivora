@@ -8,7 +8,7 @@ import {
   navTitles,
   periodLabel,
   shiftPeriod,
-} from "../src/calendario/calendar-model"
+} from "../src/calendar/calendar-model"
 import { AppLayout } from "../src/layout/app-layout"
 import { ViewProvider } from "../src/layout/view-context"
 import { CLIENTS } from "./clients-fixture"
@@ -77,25 +77,25 @@ describe("calendar events", () => {
 
 describe("period navigation", () => {
   it("labels each view like the design", () => {
-    expect(periodLabel("mes", DECEMBER)).toBe("Diciembre 2026")
-    expect(periodLabel("lista", DECEMBER)).toBe("Diciembre 2026")
-    expect(periodLabel("dia", DECEMBER)).toBe("Mar 1 diciembre 2026")
-    expect(periodLabel("semana", DECEMBER)).toBe("30 nov – 6 dic 2026")
+    expect(periodLabel("month", DECEMBER)).toBe("Diciembre 2026")
+    expect(periodLabel("list", DECEMBER)).toBe("Diciembre 2026")
+    expect(periodLabel("day", DECEMBER)).toBe("Mar 1 diciembre 2026")
+    expect(periodLabel("week", DECEMBER)).toBe("30 nov – 6 dic 2026")
   })
 
   it("moves by one day, one week or one month", () => {
-    expect(shiftPeriod("dia", DECEMBER, -1)).toEqual(day(10, 30))
-    expect(shiftPeriod("semana", DECEMBER, 1)).toEqual(day(11, 8))
-    expect(shiftPeriod("mes", day(11, 17), 1)).toEqual(day(0, 1, 2027))
-    expect(shiftPeriod("lista", DECEMBER, -1)).toEqual(day(10, 1))
-    expect(periodLabel("mes", shiftPeriod("mes", DECEMBER, 1))).toBe("Enero 2027")
+    expect(shiftPeriod("day", DECEMBER, -1)).toEqual(day(10, 30))
+    expect(shiftPeriod("week", DECEMBER, 1)).toEqual(day(11, 8))
+    expect(shiftPeriod("month", day(11, 17), 1)).toEqual(day(0, 1, 2027))
+    expect(shiftPeriod("list", DECEMBER, -1)).toEqual(day(10, 1))
+    expect(periodLabel("month", shiftPeriod("month", DECEMBER, 1))).toBe("Enero 2027")
   })
 
   it("titles the arrows with the unit", () => {
-    expect(navTitles("dia")).toEqual({ prev: "Día anterior", next: "Día siguiente" })
-    expect(navTitles("semana")).toEqual({ prev: "Semana anterior", next: "Semana siguiente" })
-    expect(navTitles("mes")).toEqual({ prev: "Mes anterior", next: "Mes siguiente" })
-    expect(navTitles("lista")).toEqual({ prev: "Mes anterior", next: "Mes siguiente" })
+    expect(navTitles("day")).toEqual({ prev: "Día anterior", next: "Día siguiente" })
+    expect(navTitles("week")).toEqual({ prev: "Semana anterior", next: "Semana siguiente" })
+    expect(navTitles("month")).toEqual({ prev: "Mes anterior", next: "Mes siguiente" })
+    expect(navTitles("list")).toEqual({ prev: "Mes anterior", next: "Mes siguiente" })
   })
 
   it("offers Día · Semana · Mes · Lista · Tablero", () => {
@@ -124,11 +124,11 @@ describe("CalendarView", () => {
     expect(html).toContain('title="Mes siguiente"')
     expect(html).toContain(">Diciembre 2026<")
     expect(html).toContain(">Hoy<")
-    expect(html).toContain('data-calendar-view="mes"')
+    expect(html).toContain('data-calendar-view="month"')
   })
 
   it("mounts one body per view and lists the pieces without date in all of them", () => {
-    for (const id of ["dia", "semana", "mes", "lista"] as const) {
+    for (const id of ["day", "week", "month", "list"] as const) {
       const html = renderCalendar({ initialView: id, initialAnchor: DECEMBER })
       expect(html).toContain(`data-slot-name="calendar-body" data-calendar-view="${id}"`)
       expect(html).toContain("Sin programar · 1")
@@ -163,7 +163,7 @@ describe("CalendarView", () => {
 
   it("is the Contenido section of the app layout", () => {
     const html = renderToStaticMarkup(
-      createElement(ViewProvider, { initialView: "contenido" }, createElement(AppLayout)),
+      createElement(ViewProvider, { initialView: "content" }, createElement(AppLayout)),
     )
     expect(html).toContain('data-slot-name="calendar"')
     expect(html).not.toContain('data-slot-name="placeholder"')

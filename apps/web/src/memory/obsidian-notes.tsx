@@ -1,15 +1,14 @@
 import type { MemoryStatus } from "@aivora/contracts"
 import type { FormEvent, JSX } from "react"
 import { useState } from "react"
-
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   SettingsCard,
   SettingsRow,
   SettingsSection,
   SettingsSwitch,
-} from "@/ajustes/panes/settings-section"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+} from "@/settings/panes/settings-section"
 
 export interface ObsidianNotesProps {
   readonly status: MemoryStatus

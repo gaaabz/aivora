@@ -3,7 +3,7 @@ import type { JSX } from "react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
-import { SettingsCard, SettingsRow, SettingsSection } from "../ajustes/panes/settings-section"
+import { SettingsCard, SettingsRow, SettingsSection } from "../settings/panes/settings-section"
 import { InstallUpdateDialog } from "./install-update-dialog"
 import { updateButtonLabel, updateTooltip, versionDescription } from "./update-model"
 import { useAppUpdate } from "./use-app-update"

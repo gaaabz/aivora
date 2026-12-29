@@ -12,7 +12,7 @@ import {
 import { addDays, format } from "date-fns"
 import { es } from "date-fns/locale"
 
-import { dateFromKey, dateKey } from "@/calendario/today"
+import { dateFromKey, dateKey } from "@/calendar/today"
 import { matchClient } from "@/clients/client-choice"
 
 const EVENT_NAMES: Readonly<Record<TaskEventKind, string>> = {

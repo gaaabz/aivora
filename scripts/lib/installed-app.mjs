@@ -36,7 +36,7 @@ export async function until(what, check, seconds = 60) {
     if (value) return value
     await pause(200)
   }
-  throw new Error(`Se acabó el tiempo esperando: ${what}`)
+  throw new Error(`Timed out waiting for: ${what}`)
 }
 
 export function powershell(script) {
@@ -72,7 +72,7 @@ export async function connect(
   seconds = 60,
 ) {
   const page = await until(
-    "la ventana de la app",
+    "the app window",
     async () => {
       const pages = await fetch(`http://127.0.0.1:${debugging.port}/json/list`).then(
         (answer) => answer.json(),
@@ -85,7 +85,7 @@ export async function connect(
   const socket = new WebSocket(page.webSocketDebuggerUrl)
   await new Promise((done, failed) => {
     socket.addEventListener("open", done, { once: true })
-    socket.addEventListener("error", () => failed(new Error("No se pudo hablar con la ventana")), {
+    socket.addEventListener("error", () => failed(new Error("Could not talk to the window")), {
       once: true,
     })
   })
@@ -149,9 +149,11 @@ export async function open({ args = [], env = {} } = {}) {
     })
   }
   const window = await connect()
-  await until("la interfaz", () => window.run("document.querySelector('#root')?.innerText !== ''"))
+  await until("the interface", () =>
+    window.run("document.querySelector('#root')?.innerText !== ''"),
+  )
   await window.call("Page.reload")
-  await until("la interfaz recargada", () =>
+  await until("the reloaded interface", () =>
     window
       .run("document.readyState === 'complete' && document.querySelector('#root').innerText !== ''")
       .catch(() => false),
@@ -164,7 +166,7 @@ export function running() {
 }
 
 export function reportFailure(error) {
-  console.error(`FALLO  ${error.message}`)
+  console.error(`FAIL  ${error.message}`)
   if (app !== undefined) {
     console.error(app.output.slice(-6000))
     spawnSync("taskkill", ["/PID", String(app.child.pid), "/T", "/F"])
@@ -177,10 +179,10 @@ export async function close(window) {
   const started = Date.now()
   const gone = new Promise((done) => app.child.once("exit", done))
   spawnSync("taskkill", ["/PID", String(app.child.pid)])
-  const code = await Promise.race([gone, pause(20_000).then(() => "sigue abierta")])
-  expect(code === 0, "la app se cierra sola con la orden normal de Windows", code)
-  await until("que no quede ningún proceso", () => runningApps() === "", 15)
-  console.log(`OK  no queda ningún proceso de Aivora (${Date.now() - started} ms)`)
+  const code = await Promise.race([gone, pause(20_000).then(() => "still open")])
+  expect(code === 0, "the app closes by itself with the normal Windows request", code)
+  await until("no process to be left", () => runningApps() === "", 15)
+  console.log(`OK  no Aivora process is left (${Date.now() - started} ms)`)
 }
 
 export async function capture(window, name) {
@@ -193,13 +195,13 @@ export function install(installer, version) {
   expect(
     manifest.includes('level="asInvoker"') &&
       !/requireAdministrator|highestAvailable/.test(manifest),
-    "el instalador no pide administrador",
+    "the installer does not ask for an administrator",
   )
-  expect(spawnSync(installer, ["/S"]).status === 0, "se instala en silencio")
+  expect(spawnSync(installer, ["/S"]).status === 0, "it installs silently")
   for (const path of [APP, UNINSTALLER, ...SHORTCUTS]) {
-    expect(existsSync(path), `existe ${basename(path)}`)
+    expect(existsSync(path), `${basename(path)} exists`)
   }
   const product = powershell(`(Get-Item -LiteralPath "${APP}").VersionInfo.ProductVersion`)
-  expect(product.startsWith(version), `la versión instalada es ${version}`, product)
-  expect(!existsSync(DATA), "instalar no crea datos")
+  expect(product.startsWith(version), `the installed version is ${version}`, product)
+  expect(!existsSync(DATA), "installing creates no data")
 }

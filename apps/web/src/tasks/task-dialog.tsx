@@ -16,7 +16,7 @@ import type { FormEvent, JSX } from "react"
 import { useId, useState } from "react"
 import { es } from "react-day-picker/locale"
 
-import { dateFromKey, dateKey } from "@/calendario/today"
+import { dateFromKey, dateKey } from "@/calendar/today"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import {

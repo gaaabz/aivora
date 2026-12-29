@@ -2,10 +2,10 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { AppearancePane } from "../src/ajustes/panes/appearance-pane"
-import { GeneralPane } from "../src/ajustes/panes/general-pane"
-import { KeysPane } from "../src/ajustes/panes/keys-pane"
-import { NotificationsSection } from "../src/ajustes/panes/notifications-pane"
+import { AppearancePane } from "../src/settings/panes/appearance-pane"
+import { GeneralPane } from "../src/settings/panes/general-pane"
+import { KeysPane } from "../src/settings/panes/keys-pane"
+import { NotificationsSection } from "../src/settings/panes/notifications-pane"
 import {
   ACCENTS,
   applyAppearance,
@@ -15,8 +15,8 @@ import {
   parsePreferences,
   preferences,
   textOn,
-} from "../src/ajustes/preferences"
-import { shortcutGroups } from "../src/ajustes/shortcuts"
+} from "../src/settings/preferences"
+import { shortcutGroups } from "../src/settings/shortcuts"
 
 function fakeStorage(initial: Record<string, string> = {}): Storage {
   const values = new Map(Object.entries(initial))

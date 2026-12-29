@@ -1,4 +1,4 @@
-export type View = "chat" | "contenido" | "graficas" | "tareas"
+export type View = "chat" | "content" | "library" | "tasks"
 
 export interface ViewDefinition {
   readonly id: View
@@ -7,9 +7,9 @@ export interface ViewDefinition {
 
 export const VIEWS: readonly ViewDefinition[] = [
   { id: "chat", label: "Chat" },
-  { id: "contenido", label: "Contenido" },
-  { id: "graficas", label: "Gráficas" },
-  { id: "tareas", label: "Tareas" },
+  { id: "content", label: "Contenido" },
+  { id: "library", label: "Gráficas" },
+  { id: "tasks", label: "Tareas" },
 ]
 
 export const DEFAULT_VIEW: View = "chat"

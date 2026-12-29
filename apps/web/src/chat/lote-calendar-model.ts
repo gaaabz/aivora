@@ -1,7 +1,7 @@
 import type { Piece, PieceNetwork, PieceSchedule } from "@aivora/contracts"
 
-import { periodLabel, shortDate, weekStart } from "@/calendario/calendar-model"
-import { dateFromKey, dateKey } from "@/calendario/today"
+import { periodLabel, shortDate, weekStart } from "@/calendar/calendar-model"
+import { dateFromKey, dateKey } from "@/calendar/today"
 
 export type DatedPiece = Piece & { readonly schedule: PieceSchedule }
 
@@ -35,8 +35,9 @@ export function calendarTitle(pieces: readonly DatedPiece[]): string {
   const last = pieces.at(-1)
   if (first === undefined || last === undefined) return ""
   const [from, to] = [dateFromKey(first.schedule.date), dateFromKey(last.schedule.date)]
-  const start = periodLabel("mes", from)
-  const period = start === periodLabel("mes", to) ? start : `${shortDate(from)} – ${shortDate(to)}`
+  const start = periodLabel("month", from)
+  const period =
+    start === periodLabel("month", to) ? start : `${shortDate(from)} – ${shortDate(to)}`
   return `${period} · ${pieces.length} publicaciones`
 }
 

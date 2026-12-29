@@ -7,12 +7,11 @@ import {
   SquareCheck,
 } from "lucide-react"
 import type { JSX } from "react"
-
-import { SettingsDialog, SettingsTrigger } from "@/ajustes/settings-dialog"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
+import { SettingsDialog, SettingsTrigger } from "@/settings/settings-dialog"
 
 import { UsageRings } from "./usage-rings"
 import { useActiveView } from "./view-context"
@@ -20,9 +19,9 @@ import { VIEWS, type View } from "./views"
 
 const VIEW_ICONS: Record<View, LucideIcon> = {
   chat: MessageSquare,
-  contenido: CalendarDays,
-  graficas: ImageIcon,
-  tareas: SquareCheck,
+  content: CalendarDays,
+  library: ImageIcon,
+  tasks: SquareCheck,
 }
 
 const RAIL_BUTTON =

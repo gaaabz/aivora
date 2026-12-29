@@ -2,13 +2,13 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { ApproveDrafts, ApproveDraftsList, DraftFailures } from "../src/calendario/approve-drafts"
+import { ApproveDrafts, ApproveDraftsList, DraftFailures } from "../src/calendar/approve-drafts"
 import {
   approveDrafts,
   draftsInPeriod,
   draftsLabel,
   leftOutLabel,
-} from "../src/calendario/approve-drafts-model"
+} from "../src/calendar/approve-drafts-model"
 import { DECEMBER, EVENTS, eventOf, piece, renderCalendar } from "./lotes-fixture"
 
 const ids = (events: readonly { readonly id: string }[]) => events.map((event) => event.id)
@@ -20,14 +20,14 @@ describe("approve drafts model", () => {
   })
 
   it("collects only the dated drafts of the visible period", () => {
-    expect(ids(draftsInPeriod("mes", DECEMBER, EVENTS))).toEqual(["gift"])
-    expect(ids(draftsInPeriod("lista", new Date(2027, 0, 1), EVENTS))).toEqual(["new-year"])
-    expect(ids(draftsInPeriod("dia", new Date(2026, 11, 17), EVENTS))).toEqual(["gift"])
-    expect(ids(draftsInPeriod("dia", new Date(2026, 11, 16), EVENTS))).toEqual([])
+    expect(ids(draftsInPeriod("month", DECEMBER, EVENTS))).toEqual(["gift"])
+    expect(ids(draftsInPeriod("list", new Date(2027, 0, 1), EVENTS))).toEqual(["new-year"])
+    expect(ids(draftsInPeriod("day", new Date(2026, 11, 17), EVENTS))).toEqual(["gift"])
+    expect(ids(draftsInPeriod("day", new Date(2026, 11, 16), EVENTS))).toEqual([])
   })
 
   it("covers a week that crosses the year", () => {
-    expect(ids(draftsInPeriod("semana", new Date(2026, 11, 28), EVENTS))).toEqual(["new-year"])
+    expect(ids(draftsInPeriod("week", new Date(2026, 11, 28), EVENTS))).toEqual(["new-year"])
   })
 
   it("goes on after a failure and says which draft failed and why", async () => {

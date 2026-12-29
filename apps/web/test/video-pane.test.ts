@@ -2,10 +2,9 @@ import type { VideoStatus } from "@aivora/contracts"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-
-import { VideoPaneView } from "../src/ajustes/panes/video-pane"
 import { jobLabel } from "../src/media/video-progress"
 import { askVideo, NO_VIDEO_BRIDGE_MESSAGE, readVideoBridge } from "../src/media/video-status"
+import { VideoPaneView } from "../src/settings/panes/video-pane"
 
 const STATUS: VideoStatus = {
   supported: true,

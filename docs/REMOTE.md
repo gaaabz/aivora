@@ -1,7 +1,7 @@
 # Remote access
 
 How another device reaches an Aivora that runs on a computer. It is off until the person turns it on in
-**Ajustes > Dispositivos**.
+**Ajustes > Dispositivos** (Settings > Devices).
 
 ## The path of a request
 
@@ -40,7 +40,7 @@ computer publishes on other ports.
 | Value | Who |
 | --- | --- |
 | `closed` | nobody from outside |
-| `device` | «Mi dispositivo» |
+| `device` | "Mi dispositivo" (My device) |
 | `any` | any paired device |
 | `public` | no key needed: the pairing page and the exchange of the code |
 
@@ -50,7 +50,7 @@ lists of `apps/backend/test/remote-access.test.ts`.
 A person can only call `GET /remote/session`, which answers the names of their clients. A route opened to a person
 must check the client of each request against `clients` of the pairing.
 
-«Mi dispositivo» can send prompts, so it can make the agents work on the computer. It is as powerful as sitting in
+"Mi dispositivo" can send prompts, so it can make the agents work on the computer. It is as powerful as sitting in
 front of the chat.
 
 ## Identifiers

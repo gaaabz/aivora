@@ -2,10 +2,10 @@ import type { Piece, PieceMediaFile } from "@aivora/contracts"
 import { ChevronLeftIcon, ChevronRightIcon, ImageIcon, PlayIcon } from "lucide-react"
 import { type JSX, useState } from "react"
 
-import { ratioLabel } from "@/calendario/calendar-model"
+import { ratioLabel } from "@/calendar/calendar-model"
 import { Button } from "@/components/ui/button"
-import { durationLabel } from "@/graficas/library-model"
 import { cn } from "@/lib/utils"
+import { durationLabel } from "@/library/library-model"
 import { PieceImage } from "@/media/piece-image"
 
 import { mediaLabel } from "./live-lote-model"

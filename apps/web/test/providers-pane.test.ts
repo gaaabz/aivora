@@ -3,8 +3,8 @@ import { createElement, type ReactElement, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { ENV_HELP_TEXT, HOME_DIR_HELP_TEXT } from "../src/ajustes/panes/add-instance-dialog"
-import { ProviderAccentColorPicker } from "../src/ajustes/panes/provider-accent-color-picker"
+import { ENV_HELP_TEXT, HOME_DIR_HELP_TEXT } from "../src/settings/panes/add-instance-dialog"
+import { ProviderAccentColorPicker } from "../src/settings/panes/provider-accent-color-picker"
 import {
   deleteConfirmText,
   environmentFromRows,
@@ -20,7 +20,7 @@ import {
   resetConfirmText,
   rowsFromEntry,
   VariableRow,
-} from "../src/ajustes/panes/providers-pane"
+} from "../src/settings/panes/providers-pane"
 import {
   filterModels,
   modelCountLabel,
@@ -28,7 +28,7 @@ import {
   providerSummary,
   statusTone,
   verifiedAgo,
-} from "../src/ajustes/provider-status-model"
+} from "../src/settings/provider-status-model"
 
 const NOW = Date.parse("2026-01-01T00:06:00.000Z")
 

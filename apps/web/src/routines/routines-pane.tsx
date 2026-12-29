@@ -1,8 +1,6 @@
 import type { Routine, RoutineCommand } from "@aivora/contracts"
 import type { JSX } from "react"
 import { useCallback, useEffect, useState } from "react"
-
-import { SettingsCard, SettingsSection } from "@/ajustes/panes/settings-section"
 import { promptTurn } from "@/chat/composer"
 import { useLiveChat } from "@/chat/live-chat"
 import { findProviderModel, modelSelectionStore, resolveSelection } from "@/chat/model-picker"
@@ -12,6 +10,7 @@ import { useClients } from "@/clients/clients-context"
 import { Button } from "@/components/ui/button"
 import { useActiveConversation } from "@/layout/conversation-context"
 import { useActiveView } from "@/layout/view-context"
+import { SettingsCard, SettingsSection } from "@/settings/panes/settings-section"
 
 import { RoutineForm } from "./routine-form"
 import { RoutineRow } from "./routine-row"

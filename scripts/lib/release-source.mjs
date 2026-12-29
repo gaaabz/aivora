@@ -11,7 +11,7 @@ updaterCacheDirName: aivora-updater
 export function publishTarget(testFeed) {
   if (testFeed === undefined) return { provider: "github", owner, repo }
   if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(testFeed)) {
-    throw new Error("La dirección de prueba solo puede ser http://127.0.0.1:<puerto>/.")
+    throw new Error("The test address can only be http://127.0.0.1:<port>/.")
   }
   return { provider: "generic", url: testFeed }
 }

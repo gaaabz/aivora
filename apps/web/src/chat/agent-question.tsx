@@ -210,7 +210,7 @@ export function AgentQuestionView({
     onFocusOption,
   }
   return (
-    <section data-screen-label="Pregunta del agente" aria-label={ASK_TITLE}>
+    <section data-screen-label="Agent question" aria-label={ASK_TITLE}>
       <div className="flex min-h-10 items-center gap-2 pr-1 pl-4 text-xs text-(--ink-200)">
         {state.step > 0 ? (
           <Button

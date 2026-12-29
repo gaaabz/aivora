@@ -3,9 +3,8 @@ import { META_ORIGINS, TIKTOK_ORIGINS } from "@aivora/contracts"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-
-import { installText, NETWORKS, NetworkRows } from "../src/ajustes/panes/apps-pane"
 import { Dialog } from "../src/components/ui/dialog"
+import { installText, NETWORKS, NetworkRows } from "../src/settings/panes/apps-pane"
 
 function rows(profile: BrowserProfileStatus | undefined, publishing = false): string {
   return renderToStaticMarkup(

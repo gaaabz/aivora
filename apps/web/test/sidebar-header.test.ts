@@ -40,7 +40,7 @@ describe("sidebar header in the layout", () => {
     for (const view of VIEWS) {
       const html = renderLayout(view.id)
       const start = html.indexOf('data-slot-name="sidebar"')
-      expect(start === -1).toBe(view.id === "contenido")
+      expect(start === -1).toBe(view.id === "content")
       if (start === -1) continue
       const sidebar = html.slice(start, html.indexOf("</aside>", start))
       expect(sidebar).toContain("Nuevo chat")

@@ -136,7 +136,7 @@ describe("selectPaletteItem", () => {
       pickClient: vi.fn(),
       startChat: vi.fn(),
     })
-    expect(setView).toHaveBeenCalledExactlyOnceWith("tareas")
+    expect(setView).toHaveBeenCalledExactlyOnceWith("tasks")
     expect(setActiveConversationId).not.toHaveBeenCalled()
   })
 })

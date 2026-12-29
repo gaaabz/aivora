@@ -2,7 +2,7 @@ import { isEditableStatus, lacksMedia, MISSING_MEDIA_MESSAGE, type Piece } from 
 import { CheckIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { type JSX, type ReactNode, useEffect, useRef, useState } from "react"
 
-import { CAPTION_LIMITS } from "@/calendario/publication-detail-model"
+import { CAPTION_LIMITS } from "@/calendar/publication-detail-model"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
@@ -403,7 +403,7 @@ export function LotePanelFrame({
     <aside
       aria-label="Lote"
       data-side-panel
-      data-screen-label="Panel lote"
+      data-screen-label="Lote panel"
       className="flex w-(--layout-panel) flex-none flex-col border-l border-line-1 bg-surface-sidebar"
     >
       <header

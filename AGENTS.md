@@ -4,35 +4,41 @@ The standing working agreements for agents in this repository, so they are not r
 
 ## Working rules
 
-The owner's wording:
+The owner's wording (every quote of the owner in this file is translated from Spanish):
 
-> vamos a establecer reglas para trabajar en este repo.
-> 1. Cada issue se trabaja en un worktree usando gentle-ai, sin sobre-ingenieria
-> 2. La sesión llamada tech-lead es la que despacha los worktrees, le asigna la tarea y no toca una linea de código
+> let's establish rules for working in this repo.
+> 1. Each issue is worked on in a worktree using gentle-ai, without over-engineering
+> 2. The session called tech-lead is the one that dispatches the worktrees, assigns the task and does not touch a line of code
 >
-> Cada vez que se mergee un PR, esta sesion debe hacer git pull para siempre estar actualizada
+> Every time a PR is merged, this session must do git pull so that it is always up to date
 
 And later:
 
-> Vamos a trabajar como una factoria de software, unicamente los PRs que presenten algun peligro debere revisarlo yo, de caso contrario, el TL lo mergea automaticamente y pasa a la siguiente tarea. Además, debemos tener una sección de aprendizaje para dejar de cometer los mismos errores.
+> We are going to work like a software factory, I should review only the PRs that present some danger, otherwise, the TL merges it automatically and moves on to the next task. Also, we must have a learning section to stop making the same mistakes.
 
 And after the first dispatch:
 
-> porque estas corriendo el issue 3 aca? debiste crear un worktree y un thread para que se trabaje ahí
+> why are you running issue 3 here? you should have created a worktree and a thread for it to be worked on there
 
-("esta sesión" = the `tech-lead` session.)
+("this session" = the `tech-lead` session.)
 
 And later, about finished threads:
 
-> Todos los threads que se mergean debes darles settle
+> All the threads that get merged, you must settle them
 
-And about branches (2026-12-25, dictated; it replaces the earlier "PR hacia main"):
+And about branches (2026-12-25, dictated; it replaces the earlier "PR towards main"):
 
-> vamos a trabajar aquí en local, vamos a trabajar sobre la rama dev. Todo lo nuevo va a irse a dev, y de dev hacemos
-> el [merge] hacia main, y en main ya se hace el [release].
+> we are going to work here locally, we are going to work on the dev branch. Everything new is going to go to dev, and from dev we do
+> the [merge] towards main, and on main the [release] is done.
 
-And earlier: "cada issue debe ir con su rama".
+And earlier: "each issue must go with its branch".
 
+And about the language (2026-12-29):
+
+> all the documentation, code, repo, etc. Must be in English
+
+- Docs, code, commits, branches, issues, pull requests and releases are in English. The text the app shows to its
+  users and the instructions given to its agents are the product: their language is a separate decision.
 - One GitHub issue = one branch `feat/<issue>-<slug>` (or `fix/`, `docs/`, `chore/`), created from `dev` in
   its own git worktree under `../aivora-worktrees/<issue>-<slug>`; one PR per issue into `dev`
   (`gh pr create --base dev`).
@@ -132,7 +138,7 @@ t3code is MIT; its licence notice must stay.
 
 Readable reference, never a dependency: nothing is ever copied from it. The owner's wording:
 
-> No copies NADA de [la app anterior]: es referencia de lectura, nunca dependencia.
+> Do not copy ANYTHING from [the previous app]: it is a reading reference, never a dependency.
 
 ## Not granted
 

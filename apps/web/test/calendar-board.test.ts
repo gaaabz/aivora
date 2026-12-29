@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { draftsInPeriod } from "../src/calendario/approve-drafts-model"
-import { boardColumns, captionRest } from "../src/calendario/views/board-model"
+import { draftsInPeriod } from "../src/calendar/approve-drafts-model"
+import { boardColumns, captionRest } from "../src/calendar/views/board-model"
 import { DECEMBER, EVENTS, eventOf, PIECES, piece, renderCalendar } from "./lotes-fixture"
 
 describe("boardColumns", () => {
@@ -30,13 +30,13 @@ describe("boardColumns", () => {
 
 describe("the board in the calendar", () => {
   it("approves the drafts of any date, also without one, and never the failed ones", () => {
-    const drafts = draftsInPeriod("tablero", DECEMBER, EVENTS)
+    const drafts = draftsInPeriod("board", DECEMBER, EVENTS)
     expect(drafts.map(({ id }) => id).sort()).toEqual(["gift", "idea", "new-year"])
   })
 
   it("shows the columns without the period controls nor a second list of undated pieces", () => {
     const html = renderCalendar(
-      { initialView: "tablero", initialAnchor: DECEMBER },
+      { initialView: "board", initialAnchor: DECEMBER },
       {
         status: "ready",
         lotes: [],

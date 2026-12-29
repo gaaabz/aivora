@@ -3,7 +3,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { VaultPaneView } from "../src/ajustes/panes/vault-pane"
+import { VaultPaneView } from "../src/settings/panes/vault-pane"
 import { PastedKeyWarning, pastedKeyText } from "../src/vault/pasted-key-dialog"
 import { findPastedKeys, withoutKey } from "../src/vault/pasted-keys"
 import { askVault, NO_VAULT_BRIDGE_MESSAGE, VAULT_FAILED_MESSAGE } from "../src/vault/vault-model"

@@ -1,12 +1,11 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-
-import { MicrophoneRow } from "../src/ajustes/panes/voice-pane"
 import { clock, DictationButton } from "../src/chat/dictation/dictation-button"
 import { microphoneError, microphonesIn } from "../src/chat/dictation/microphone"
 import { appended, samplesOf } from "../src/chat/dictation/transcribe"
 import type { DictationPhase } from "../src/chat/dictation/use-dictation"
+import { MicrophoneRow } from "../src/settings/panes/voice-pane"
 
 const noop = (): void => undefined
 

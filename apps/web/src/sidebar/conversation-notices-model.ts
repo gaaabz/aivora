@@ -1,6 +1,6 @@
 import type { RunStatus, SessionThreadSummary } from "@aivora/contracts"
 
-import type { NotificationMode } from "@/ajustes/preferences"
+import type { NotificationMode } from "@/settings/preferences"
 
 export type NoticeKind = "done" | "failed" | "input"
 

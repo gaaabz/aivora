@@ -17,9 +17,11 @@ const URL = "https://files.example.test/a"
 const UNREACHABLE = `No se pudo descargar ${URL}. Revisa la conexión e inténtalo de nuevo.`
 
 let dir: string
+let percents: number[]
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "aivora-managed-"))
+  percents = []
   vi.mocked(sleep).mockReset().mockResolvedValue(undefined)
 })
 
@@ -32,13 +34,13 @@ const offline = async () => {
   throw new TypeError("fetch failed")
 }
 const cutShort = async () => {
-  let sent = false
+  const before = percents.length
   return new Response(
     new ReadableStream({
-      pull(controller) {
-        if (sent) controller.error(new TypeError("terminated"))
-        else controller.enqueue(Buffer.from("XXXX"))
-        sent = true
+      start: (controller) => controller.enqueue(Buffer.from("XXXX")),
+      async pull() {
+        await vi.waitFor(() => expect(percents.length).toBeGreaterThan(before))
+        throw new TypeError("terminated")
       },
     }),
   )
@@ -46,7 +48,6 @@ const cutShort = async () => {
 
 function install(first: () => Promise<Response>, then = first, signal?: AbortSignal) {
   const fetched = vi.fn(then).mockImplementationOnce(first)
-  const percents: number[] = []
   const done = installArtifacts({
     target: join(dir, "tool"),
     version: "1",
@@ -64,7 +65,7 @@ function install(first: () => Promise<Response>, then = first, signal?: AbortSig
     signal: signal ?? new AbortController().signal,
     onPercent: (percent) => percents.push(percent),
   })
-  return { done, fetched, percents }
+  return { done, fetched }
 }
 
 describe("a download of a managed program", () => {
@@ -83,8 +84,7 @@ describe("a download of a managed program", () => {
   })
 
   it("counts only the bytes of the current attempt", async () => {
-    const { done, percents } = install(cutShort, complete)
-    await done
+    await install(cutShort, complete).done
     expect(percents).toEqual([57, 99])
   })
 

@@ -1,7 +1,7 @@
 import type { ProviderModel, ProviderStatus } from "@aivora/contracts"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   alternativeModel,
@@ -148,6 +148,9 @@ function memoryStorage(): Storage {
     },
   }
 }
+
+beforeEach(() => vi.stubGlobal("navigator", { platform: "Win32" }))
+afterEach(() => vi.unstubAllGlobals())
 
 describe("pickerTabs", () => {
   it("are Favoritos plus the returned providers", () => {
@@ -927,6 +930,13 @@ describe("ModelPickerPanel", () => {
     expect(list).toContain("Ctrl+3")
     expect(list).not.toContain("Ctrl+4<")
     expect(list).not.toContain(">claude-opus-5-5<")
+  })
+
+  it("shows the Command key on a Mac", () => {
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+    const list = between(renderPanel(), "model-list")
+    expect(list).toContain("⌘1")
+    expect(list).not.toContain("Ctrl+")
   })
 
   it("says No se encontraron modelos when the list is empty", () => {

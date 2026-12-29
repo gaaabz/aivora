@@ -8,7 +8,7 @@ const STYLE = `
   p { margin: 0 0 1.25rem; color: #a1a1aa; }
   label { display: block; margin-bottom: .5rem; font-weight: 500; }
   input { box-sizing: border-box; width: 100%; padding: .75rem; border: 1px solid #3f3f46; border-radius: .5rem; background: #141416; color: inherit; font: 1.25rem ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; }
-  button { width: 100%; margin-top: 1rem; padding: .75rem; border: 0; border-radius: .5rem; background: #f2703a; color: #0a0a0b; font: 600 1rem system-ui, sans-serif; }
+  button { width: 100%; margin-top: 1rem; padding: .75rem; border: 0; border-radius: .5rem; background: #d14700; color: #ffffff; font: 600 1rem system-ui, sans-serif; }
   button:disabled { opacity: .5; }
   input:focus-visible, button:focus-visible { outline: 2px solid #ededef; outline-offset: 2px; }
   [role=alert] { margin: 1rem 0 0; color: #fca5a5; }

@@ -385,7 +385,9 @@ describe("device sessions", () => {
   it("cut the open connections of a revoked device, and only those", async () => {
     const orchestrator = new SessionThreads({
       create: () =>
-        ({ follow: () => () => undefined, summary: () => undefined }) as unknown as ReturnType<SessionThreads["ensure"]>,
+        ({ follow: () => () => undefined, summary: () => undefined }) as unknown as ReturnType<
+          SessionThreads["ensure"]
+        >,
     })
     const aivora = await launch({ orchestrator })
     await change(aivora, { action: "enable" })

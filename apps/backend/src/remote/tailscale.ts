@@ -72,7 +72,9 @@ function runProgram(
 
 export const runTailscale: RunTailscale = async (args, timeoutMs) => {
   for (const program of programs()) {
-    const result = await runProgram(program, args, timeoutMs)
+    const result = await runProgram(program, args, timeoutMs).catch(
+      (): CommandResult => ({ kind: "failed" }),
+    )
     if (result.kind !== "missing") return result
   }
   return { kind: "missing" }

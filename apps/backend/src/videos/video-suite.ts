@@ -359,8 +359,8 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
   }
 
   function stateOf(part: SuitePart): InstallablePart["install"] {
-    if (installed(part)) return { state: "installed" }
     if (running?.part === part) return { state: "installing", percent }
+    if (installed(part)) return { state: "installed" }
     return failure?.part === part
       ? { state: "failed", message: failure.message }
       : { state: "absent" }

@@ -21,7 +21,7 @@
     },
     "darwin-arm64": {
       "version": "0.10.63-mac-arm64",
-      "installedBytes": 127534581,
+      "installedBytes": 114651731,
       "packages": [
         {
           "path": "node_modules/@esbuild/darwin-arm64",
@@ -45,7 +45,7 @@
     },
     "darwin-x64": {
       "version": "0.10.63-mac-x64",
-      "installedBytes": 130719648,
+      "installedBytes": 117836800,
       "packages": [
         {
           "path": "node_modules/@esbuild/darwin-x64",

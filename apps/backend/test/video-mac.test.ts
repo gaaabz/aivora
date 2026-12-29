@@ -33,7 +33,7 @@ const SIGNAL = new AbortController().signal
 const NAVY = 60
 const WHITE = 200
 const TIMELINE = `const tl = gsap.timeline({ paused: true });
-tl.fromTo("p", { y: 300 }, { y: 0, duration: 1 }, 0);
+tl.fromTo("p", { y: -300 }, { y: 0, duration: 1 }, 0);
 tl.set({}, {}, 2);
 window.__timelines["main"] = tl;`
 const CSS =
@@ -333,7 +333,8 @@ await import(pathToFileURL(process.argv[1]).href)
     await attempt({ ...request.tools, cli })
     console.log(`attempts to leave: ${JSON.stringify(reasons)}`)
     expect(visits).toBe(0)
-    expect(reasons[0]).toMatch(/request_failed|Failed to load/)
+    expect(reasons).toHaveLength(1)
+    expect(reasons[0]).toContain("ERR_PROXY_CONNECTION_FAILED")
     await fetch(`http://127.0.0.1:${port}/`)
     expect(visits).toBe(1)
     server.close()
@@ -345,13 +346,29 @@ await import(pathToFileURL(process.argv[1]).href)
 for (let block = 0; block < 26; block += 1) window.kept.push(new Uint8Array(2 ** 28).fill(block + 1));
 ${TIMELINE}`
     const started = Date.now()
+    const seen: (readonly [number, number])[] = []
+    const sampler = setInterval(() => {
+      const report = execFileSync("/bin/ps", ["-axo", "rss=,command="], {
+        encoding: "utf8",
+        maxBuffer: 2 ** 26,
+      })
+      const own = report.split("\n").filter((line) => line.includes(dir))
+      const kilobytes = own.reduce((sum, line) => sum + Number.parseInt(line, 10), 0)
+      seen.push([Date.now() - started, Math.round(kilobytes / 1024)])
+    }, 250)
     await expect(
       createHyperframesRenderer()(projectOf("greedy-job", greedy), SIGNAL, () => undefined),
     ).rejects.toMatchObject({
       code: "render_failed",
       message: expect.stringContaining("4 GB de memoria"),
     })
-    console.log(`stopped for its memory after ${Date.now() - started} ms`)
+    clearInterval(sampler)
+    const over = seen.filter(([, megabytes]) => megabytes > 4096)
+    const peak = Math.max(...seen.map(([, megabytes]) => megabytes))
+    console.log(
+      `stopped after ${Date.now() - started} ms, peak ${peak} MB, over the limit ${JSON.stringify(over)}`,
+    )
+    console.log(`memory over time: ${JSON.stringify(seen.filter((_, at) => at % 8 === 0))}`)
     await allGone()
   })
 })

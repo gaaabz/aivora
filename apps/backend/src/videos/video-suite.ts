@@ -340,6 +340,7 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
   }
 
   function speechPart(): Pick<InstallablePart, "downloads" | "installedBytes"> {
+    if (!supports.speech) return totalOf([])
     const lacking = missingForSpeech()
     return totalOf(lacking.length === 0 ? ["speech"] : lacking)
   }

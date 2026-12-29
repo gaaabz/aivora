@@ -1,0 +1,10 @@
+Aivora
+Copyright 2026 gaaabz (https://gaaabz.dev)
+
+This product includes software developed by gaaabz.
+Original project: https://github.com/gaaabz/aivora
+
+It also includes third-party code that keeps its own license.
+In the source code, see LICENSE-t3code.md, LICENSE-hyperframes.md and the
+LICENSE file of each folder in third_party. In the installed application,
+see THIRD-PARTY-NOTICES.md, next to this file.

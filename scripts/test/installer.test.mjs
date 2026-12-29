@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -14,7 +14,7 @@ import {
 import { windowMay } from "../../apps/desktop/src/window-permissions.ts"
 import { RELEASES_URL } from "../../packages/contracts/src/app-update.ts"
 import { inspectPackage, ownerTerms } from "../check-package.mjs"
-import { OFFICIAL_SOURCE, publishTarget } from "../lib/release-source.mjs"
+import { LEGAL_FILES, OFFICIAL_SOURCE, publishTarget } from "../lib/release-source.mjs"
 import { releaseVersion } from "../release-version.mjs"
 
 const OWNER = "Persona Inventada"
@@ -31,6 +31,13 @@ afterEach(() => {
 function write(path, content) {
   mkdirSync(dirname(join(folder, path)), { recursive: true })
   writeFileSync(join(folder, path), content)
+}
+
+function writeLegalFiles(path) {
+  mkdirSync(join(folder, path), { recursive: true })
+  for (const file of LEGAL_FILES) {
+    copyFileSync(join(import.meta.dirname, "../..", file), join(folder, path, file))
+  }
 }
 
 describe("the installed app's own origin", () => {
@@ -111,7 +118,10 @@ describe("the content check", () => {
   const ACCOUNT = new URL(RELEASES_URL).pathname.split("/")[1]
   const SOURCE = "resources/app-update.yml"
 
-  beforeEach(() => write(SOURCE, OFFICIAL_SOURCE))
+  beforeEach(() => {
+    write(SOURCE, OFFICIAL_SOURCE)
+    writeLegalFiles("licenses")
+  })
 
   const check = (runtime = join(folder, "no-electron")) =>
     inspectPackage(folder, {
@@ -177,6 +187,13 @@ describe("the content check", () => {
     }
   })
 
+  it("needs LICENSE and NOTICE exactly as they are in the repository", () => {
+    const refused = "missing or different from the one in the repository"
+    rmSync(join(folder, "licenses/LICENSE"))
+    write("licenses/NOTICE", "otro")
+    expect(check()).toEqual([`licenses/LICENSE: ${refused}`, `licenses/NOTICE: ${refused}`])
+  })
+
   it("refuses a package whose updates come from anywhere else", () => {
     const refused = `${SOURCE}: origen de las actualizaciones distinto del oficial`
     for (const other of [
@@ -231,6 +248,8 @@ describe("the content check", () => {
     rmSync(join(folder, SOURCE))
     write(`${contents}/${helper}`, `${own} otra firma`)
     write(`${contents}/Resources/LICENSES.chromium.html`, own)
+    rmSync(join(folder, "licenses"), { recursive: true })
+    writeLegalFiles(`${contents}/Resources/licenses`)
     const missing = "origen de las actualizaciones distinto del oficial"
     expect(check(electron)).toEqual([`${contents}/Resources/app-update.yml: ${missing}`])
     write(`${contents}/Resources/app-update.yml`, OFFICIAL_SOURCE)

@@ -1,10 +1,10 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Arch, Platform, build as pack } from "electron-builder"
 import { build as viteBuild } from "vite"
 import { APP_ID, APP_NAME } from "../apps/desktop/src/installed-app.ts"
 import { licenseNotices } from "./lib/license-notices.mjs"
-import { publishTarget } from "./lib/release-source.mjs"
+import { LEGAL_FILES, publishTarget } from "./lib/release-source.mjs"
 import { buildRuntime, ROOT } from "./lib/stack.mjs"
 
 const [VERSION = "0.0.0", TEST_FEED] = process.argv.slice(2)
@@ -36,6 +36,7 @@ await viteBuild({
 })
 
 writeFileSync(join(ROOT, LICENSES, "THIRD-PARTY-NOTICES.md"), `${licenseNotices(sources)}\n`)
+for (const file of LEGAL_FILES) copyFileSync(join(ROOT, file), join(ROOT, LICENSES, file))
 writeFileSync(
   join(ROOT, APP, "package.json"),
   JSON.stringify({

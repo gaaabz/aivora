@@ -2,7 +2,7 @@ name: Rerun the jobs without a machine
 
 on:
   workflow_run:
-    workflows: [Checks, macOS installer, Windows installer, macOS designed images]
+    workflows: [Checks, macOS installer, Windows installer, macOS designed images, macOS videos]
     types: [completed]
 
 permissions: {}

@@ -29,20 +29,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-26-intel]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["macos-26", "macos-26-intel"]' || '["macos-26", "macos-26-intel"]') }}
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 22
-      - name: Install dependencies
-        run: |
-          npm install --global pnpm@11.20.0
-          pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - name: Install, create, convert, edit and cancel with the code of the app
         env:
           AIVORA_REAL_VIDEO: "1"

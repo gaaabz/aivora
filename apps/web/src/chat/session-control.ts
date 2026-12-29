@@ -1,4 +1,9 @@
-import type { ApprovalDecision, PromptAttachment, UserInputAnswers } from "@aivora/contracts"
+import type {
+  ApprovalDecision,
+  PromptAttachment,
+  PromptReference,
+  UserInputAnswers,
+} from "@aivora/contracts"
 
 import { type ComposerFile, toPromptAttachments } from "./attachments"
 import type { DispatchMode } from "./dispatch-mode"
@@ -12,7 +17,12 @@ interface OfThread {
 
 type QueueAction =
   | { readonly action: "promote" | "cancel"; readonly runId: string }
-  | { readonly action: "edit"; readonly runId: string; readonly text: string }
+  | {
+      readonly action: "edit"
+      readonly runId: string
+      readonly text: string
+      readonly references?: readonly PromptReference[]
+    }
   | { readonly action: "resume" }
 
 type QueueCommand = QueueAction & OfThread
@@ -164,7 +174,13 @@ export function createSessionControl(
     interrupt: () => attempt(() => bridge.interrupt(...target)),
     forceStop: () => attempt(() => bridge.forceStop(...target)),
     promote: (runId) => queue({ action: "promote", runId }),
-    edit: (runId, text) => queue({ action: "edit", runId, text }),
+    edit: (runId, text, references = []) =>
+      queue({
+        action: "edit",
+        runId,
+        text,
+        ...(references.length === 0 ? {} : { references }),
+      }),
     cancel: (runId) => queue({ action: "cancel", runId }),
     resume: () => queue({ action: "resume" }),
   }

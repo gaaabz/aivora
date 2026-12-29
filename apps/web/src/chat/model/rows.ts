@@ -2,6 +2,7 @@ import type {
   ApprovalRequestItem,
   ItemStatus,
   PieceMediaFile,
+  PromptReference,
   TodoStep,
   UserInputRequestItem,
   UserMessageAttachment,
@@ -160,6 +161,7 @@ export interface ProviderUserRow {
   readonly id: string
   readonly text: string
   readonly attachments?: readonly UserMessageAttachment[]
+  readonly references?: readonly PromptReference[]
   readonly steered: boolean
   readonly at?: string | null
   readonly status: ProviderRowStatus

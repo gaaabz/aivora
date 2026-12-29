@@ -61,18 +61,18 @@ export function useLiveChat(): LiveChat {
 
 const ACTIVE_RUN: ReadonlySet<RunStatus> = new Set(["preparing", "starting", "running", "waiting"])
 
-function queuedMessage(
+export function sentMessage(
   state: ProviderState,
   runId: string,
-): Pick<QueuedRun, "text" | "attachments"> {
+): Pick<QueuedRun, "text" | "attachments" | "references"> {
   const item = state.items.find((entry) => entry.runId === runId && entry.type === "user_message")
   if (item?.type !== "user_message") return { text: "" }
-  const { text, attachments } = item
-  return { text, ...(attachments === undefined ? {} : { attachments }) }
-}
-
-export function userText(state: ProviderState, runId: string): string {
-  return queuedMessage(state, runId).text
+  const { text, attachments, references } = item
+  return {
+    text,
+    ...(attachments === undefined ? {} : { attachments }),
+    ...(references === undefined ? {} : { references }),
+  }
 }
 
 export function turnSnapshotOf(state: ProviderState): TurnSnapshot {
@@ -83,7 +83,7 @@ export function turnSnapshotOf(state: ProviderState): TurnSnapshot {
     }) ?? null
   const queue: QueuedRun[] = state.runOrder
     .filter((runId) => state.runs[runId]?.status === "queued")
-    .map((runId, index) => ({ runId, ...queuedMessage(state, runId), position: index + 1 }))
+    .map((runId, index) => ({ runId, ...sentMessage(state, runId), position: index + 1 }))
   return {
     state,
     activeRunId,

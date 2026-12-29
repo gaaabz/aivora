@@ -299,7 +299,9 @@ describe("ComposerView", () => {
     expect(html).toContain("Ideas para reels")
     expect(html).toContain(`placeholder="Pide algo para ${first.name}…"`)
     expect(composerPlaceholder(second)).toBe(`Pide algo para ${second.name}…`)
-    expect(COMPOSER_HINT).toBe("Enter envía · Shift + Enter salto de línea · @ menciona archivos")
+    expect(COMPOSER_HINT).toBe(
+      "Enter envía · Shift + Enter salto de línea · @ menciona archivos · / skills y comandos",
+    )
     expect(html).toContain(COMPOSER_HINT)
   })
 

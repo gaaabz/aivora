@@ -1,4 +1,4 @@
-import type { ProviderAuthStatus } from "@aivora/contracts"
+import type { MentionCommand, ProviderAuthStatus } from "@aivora/contracts"
 import type {
   ModelInfo,
   Options,
@@ -74,6 +74,7 @@ async function readInitialization(
   queryFn: ClaudeQueryFn,
   deps: ClaudeProbeDeps,
   withUserSettings: boolean,
+  cwd?: string,
 ): Promise<SDKControlInitializeResponse> {
   deps.signal?.throwIfAborted()
   const input = new ClaudeInput()
@@ -83,6 +84,7 @@ async function readInitialization(
       ...(deps.executable ? { pathToClaudeCodeExecutable: deps.executable } : {}),
       ...(withUserSettings ? userSettingsOptions(deps.extraArgs ?? {}) : { settingSources: [] }),
       strictMcpConfig: true,
+      ...(cwd === undefined ? {} : { cwd }),
       env: cliEnvironment(deps.env ?? process.env),
     },
   })
@@ -170,4 +172,12 @@ export async function probeClaudeAuth(deps: ClaudeProbeDeps = {}): Promise<Claud
   const isolated = await readAccount(deps, false)
   if (isolated.auth === "authenticated" || deps.signal?.aborted === true) return isolated
   return readAccount(deps, true)
+}
+
+export async function readClaudeCommands(
+  deps: ClaudeProbeDeps,
+  cwd: string,
+): Promise<readonly MentionCommand[]> {
+  const { commands } = await readInitialization(await loadClaudeQuery(deps), deps, true, cwd)
+  return commands.map(({ name, description }) => ({ name, description }))
 }

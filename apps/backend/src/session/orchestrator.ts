@@ -10,6 +10,7 @@ import {
   MAIN_THREAD_ID,
   type ModelSelection,
   type PromptAttachment,
+  type PromptReference,
   type ProviderEvent,
   type ProviderFailure,
   type ProviderId,
@@ -22,11 +23,13 @@ import {
   type UserInputAnswers,
   type UserInputIntent,
   type UserQuestion,
+  usedReferences,
 } from "@aivora/contracts"
 import { ASK_INSTRUCTIONS } from "../agent-tools/ask-tool.ts"
 import { BROWSING_INSTRUCTIONS } from "../agent-tools/browsing-tools.ts"
 import { clientContext } from "../clients/client-context.ts"
 import type { ConversationMemory } from "../memory/client-memory.ts"
+import type { AgentText, ReferenceResolver } from "../mentions/mentions.ts"
 import type { ProviderAdapter, ProviderEventBody } from "../providers/adapter.ts"
 import { askQuestions } from "../providers/ask-questions.ts"
 import { attachmentRefusal } from "../providers/attachments.ts"
@@ -113,6 +116,7 @@ export interface PromptInput {
   readonly dispatch?: "queue" | "steer"
   readonly attachments?: readonly PromptAttachment[]
   readonly clientId?: string
+  readonly references?: readonly PromptReference[]
 }
 
 export interface PromptAccepted {
@@ -147,6 +151,7 @@ export interface OrchestratorOptions {
   readonly env?: Record<string, string | undefined>
   readonly brand?: (clientId: string) => Record<string, unknown> | undefined
   readonly memory?: ConversationMemory
+  readonly references?: ReferenceResolver
 }
 
 interface PreparedHandoff {
@@ -214,6 +219,7 @@ const DEFAULT_TIMERS: Timers = {
 
 const WORKING_MESSAGE =
   "El agente está trabajando en esta conversación. Espera a que termine o detenlo."
+const NO_REFERENCES_MESSAGE = "Esta conversación no puede usar referencias a archivos ni skills."
 const NOT_SAVED_MESSAGE = "No se pudo guardar el cambio. Inténtalo de nuevo."
 const NOT_DELETED_MESSAGE = "No se pudo eliminar la conversación. Inténtalo de nuevo."
 const DISCARDED_MESSAGE = "Esta conversación se eliminó."
@@ -300,6 +306,7 @@ export class SessionOrchestrator {
   readonly #contextWindowTokens: ((selection: ModelSelection) => number | undefined) | undefined
   readonly #env: Record<string, string | undefined> | undefined
   readonly #memory: ConversationMemory | undefined
+  readonly #references: ReferenceResolver | undefined
   #active: RunRecord | undefined
   #lastRunId: string | undefined
   #open: OpenThread | undefined
@@ -326,6 +333,7 @@ export class SessionOrchestrator {
     this.#contextWindowTokens = options.contextWindowTokens
     this.#env = options.env
     this.#memory = options.memory
+    this.#references = options.references
     this.#timers = options.timers ?? DEFAULT_TIMERS
     const thread = this.#store.state.thread
     const window = options.eventWindow ?? EVENT_WINDOW
@@ -517,14 +525,24 @@ export class SessionOrchestrator {
     return [clientContext(client, this.#brand?.(clientId)), ...common].join("\n\n")
   }
 
-  async #recall(run: RunRecord, text: string): Promise<{ readonly memory?: string }> {
+  async #agentText(
+    text: string,
+    references: readonly PromptReference[],
+    provider: ProviderId,
+    { steer = false, clientId = this.#store.state.thread.clientId } = {},
+  ): Promise<AgentText> {
+    if (this.#references === undefined) return { ok: false, message: NO_REFERENCES_MESSAGE }
+    return this.#references(text, references, { provider, clientId, steer })
+  }
+
+  async #recall(
+    run: RunRecord,
+    text: string,
+    slash: boolean,
+  ): Promise<{ readonly memory?: string }> {
     if (this.#memory === undefined) return {}
     const { clientId } = this.#store.state.thread
-    const { context, notice } = await this.#memory.recall(
-      clientId,
-      text,
-      isSlashCommandMessage(text),
-    )
+    const { context, notice } = await this.#memory.recall(clientId, text, slash)
     this.#assertLive(run)
     if (notice !== undefined) {
       this.#upsert({
@@ -545,8 +563,18 @@ export class SessionOrchestrator {
   }
 
   async prompt(input: PromptInput): Promise<Result<PromptAccepted>> {
-    if (this.#discarded) return refuse("no_session_running", DISCARDED_MESSAGE)
     const thread = this.#store.state.thread
+    const references = usedReferences(input.text, input.references ?? [])
+    if (references.length > 0 && (this.#active === undefined || input.dispatch !== "steer")) {
+      const checked = await this.#agentText(
+        input.text,
+        references,
+        (input.selection ?? thread.selection).provider,
+        { clientId: thread.clientId ?? input.clientId },
+      )
+      if (!checked.ok) return refuse("validation_error", checked.message)
+    }
+    if (this.#discarded) return refuse("no_session_running", DISCARDED_MESSAGE)
     const selection = input.selection ?? thread.selection
     const validated = this.#validateSelection(selection)
     if (!validated.ok) return validated
@@ -557,7 +585,7 @@ export class SessionOrchestrator {
     if (clientRefusal !== undefined) return clientRefusal
     const active = this.#active
     if (active !== undefined && input.dispatch === "steer") {
-      return this.#steer(active, input.text, "steer", input.attachments)
+      return this.#steer(active, input.text, "steer", input.attachments, references)
     }
     const refusal = attachmentRefusal(selection.provider, input.attachments ?? [])
     if (refusal !== undefined) return refuse("validation_error", refusal)
@@ -580,6 +608,7 @@ export class SessionOrchestrator {
       text: input.text,
       ...(input.selection === undefined && !attached ? {} : { selection }),
       ...(attached ? { attachments: input.attachments } : {}),
+      ...(references.length === 0 ? {} : { references }),
       ...(input.runtimeMode === undefined ? {} : { runtimeMode: input.runtimeMode }),
       ...(input.interactionMode === undefined ? {} : { interactionMode: input.interactionMode }),
     }
@@ -656,16 +685,27 @@ export class SessionOrchestrator {
       found.turn.text,
       "promoted_queued_to_steer",
       found.turn.attachments,
+      found.turn.references,
     )
     if (!steered.ok) return steered
     this.#dequeue(found.turn.runId, "cancelled")
     return { ok: true }
   }
 
-  async edit(runId: string, text: string): Promise<Result> {
+  async edit(runId: string, text: string, given: readonly PromptReference[] = []): Promise<Result> {
+    const references = usedReferences(text, given)
+    if (references.length > 0) {
+      const { queue, selection } = this.#store.state.thread
+      const turn = queue.find((candidate) => candidate.runId === runId)
+      const { provider } = turn?.selection ?? selection
+      const checked = await this.#agentText(text, references, provider)
+      if (!checked.ok) return refuse("validation_error", checked.message)
+    }
     const found = this.#queued(runId)
     if (!found.ok) return found
     found.turn.text = text
+    if (references.length === 0) delete found.turn.references
+    else found.turn.references = references
     this.#showQueued(found.turn, this.#store.state.thread.queue.indexOf(found.turn) + 1)
     this.#save()
     return { ok: true }
@@ -882,6 +922,7 @@ export class SessionOrchestrator {
     inputIntent: UserInputIntent,
     status: ItemStatus,
     attachments: readonly PromptAttachment[] = [],
+    references: readonly PromptReference[] = [],
     modelSwitch?: { previous: ModelSelection; next: ModelSelection },
   ): TurnItem {
     return {
@@ -898,6 +939,7 @@ export class SessionOrchestrator {
               return { name, mimeType, ...(id === undefined ? {} : { id }) }
             }),
           }),
+      ...(references.length === 0 ? {} : { references }),
       ...(modelSwitch === undefined ? {} : { modelSwitch }),
     }
   }
@@ -920,6 +962,7 @@ export class SessionOrchestrator {
         "queued_turn",
         "pending",
         turn.attachments,
+        turn.references,
       ),
     )
   }
@@ -946,7 +989,15 @@ export class SessionOrchestrator {
     if (run !== undefined) run.status = status
     this.#emitRun(runId, status)
     this.#upsert(
-      this.#userItem(runId, `${runId}:user`, turn.text, "queued_turn", status, turn.attachments),
+      this.#userItem(
+        runId,
+        `${runId}:user`,
+        turn.text,
+        "queued_turn",
+        status,
+        turn.attachments,
+        turn.references,
+      ),
     )
     this.#renumber()
     this.#save()
@@ -1286,6 +1337,7 @@ export class SessionOrchestrator {
         intent,
         "completed",
         turn.attachments,
+        turn.references,
         switched && preparation.kind === "none" ? { previous, next: selection } : undefined,
       ),
       true,
@@ -1301,7 +1353,7 @@ export class SessionOrchestrator {
       await run.ready
       return
     }
-    run.ready = this.#launch(run, turn.text, {
+    run.ready = this.#launch(run, turn, {
       selection,
       runtimeMode,
       interactionMode,
@@ -1328,7 +1380,7 @@ export class SessionOrchestrator {
 
   async #launch(
     run: RunRecord,
-    text: string,
+    turn: QueuedTurn,
     settings: {
       selection: ModelSelection
       runtimeMode: RuntimeMode
@@ -1339,8 +1391,15 @@ export class SessionOrchestrator {
     run.opening = true
     const adapter = run.adapter
     if (adapter === undefined) throw new Error("no provider adapter")
-    const instructions = this.#clientInstructions()
     const { selection } = settings
+    let { text } = turn
+    if (turn.references !== undefined) {
+      const resolved = await this.#agentText(text, turn.references, selection.provider)
+      this.#assertLive(run)
+      if (!resolved.ok) throw new Error(resolved.message)
+      text = resolved.text
+    }
+    const instructions = this.#clientInstructions()
     const thread = this.#store.state.thread
     const destKey =
       run.destKey ?? this.#continuationKeyOf(instanceIdOf(selection), selection.provider)
@@ -1364,7 +1423,7 @@ export class SessionOrchestrator {
     const input = {
       ...settings,
       instructions,
-      ...(await this.#recall(run, text)),
+      ...(await this.#recall(run, turn.text, slash)),
     }
     if (this.#open !== undefined) {
       if (plan === undefined && delivery?.deferredContext !== undefined && !slash) {
@@ -1780,6 +1839,7 @@ export class SessionOrchestrator {
     text: string,
     intent: UserInputIntent,
     attachments?: readonly PromptAttachment[],
+    references?: readonly PromptReference[],
   ): Promise<Result<PromptAccepted>> {
     const adapter = run.adapter
     if (adapter?.steer === undefined) {
@@ -1787,17 +1847,23 @@ export class SessionOrchestrator {
     }
     const refusal = attachmentRefusal(adapter.provider, attachments ?? [])
     if (refusal !== undefined) return refuse("validation_error", refusal)
+    let agentText = text
+    if (references !== undefined && references.length > 0) {
+      const resolved = await this.#agentText(text, references, adapter.provider, { steer: true })
+      if (!resolved.ok) return refuse("validation_error", resolved.message)
+      agentText = resolved.text
+    }
     await run.ready
     if (isTerminalRunStatus(run.status))
       return refuse("no_session_running", "the run already ended")
     run.steers += 1
     const id = `${run.id}:steer:${run.steers}`
-    this.#upsert(this.#userItem(run.id, id, text, intent, "completed", attachments))
+    this.#upsert(this.#userItem(run.id, id, text, intent, "completed", attachments, references))
     this.#memory?.record(this.#store.state.thread.clientId, text)
     try {
-      await adapter.steer(this.#threadId, text, attachments)
+      await adapter.steer(this.#threadId, agentText, attachments)
     } catch (error) {
-      this.#upsert(this.#userItem(run.id, id, text, intent, "failed", attachments))
+      this.#upsert(this.#userItem(run.id, id, text, intent, "failed", attachments, references))
       return refuse("steer_unsupported", failureOf(error).message)
     }
     return { ok: true, runId: run.id, status: run.status, stopReason: "steered" }

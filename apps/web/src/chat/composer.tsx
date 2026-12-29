@@ -1,4 +1,11 @@
-import type { Client, ProviderId, ProviderStatus, SessionThreadSummary } from "@aivora/contracts"
+import {
+  type Client,
+  type PromptReference,
+  type ProviderId,
+  type ProviderStatus,
+  type SessionThreadSummary,
+  usedReferences,
+} from "@aivora/contracts"
 import { ArrowUp, ChevronDown, Paperclip } from "lucide-react"
 import type { JSX } from "react"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
@@ -41,6 +48,8 @@ import {
 import { primaryLabel } from "./ask-state"
 import { AttachmentThread } from "./attachment-tile"
 import { type ComposerFile, picturesOf } from "./attachments"
+import { useComposerMenu } from "./composer-menu"
+import type { AppCommand } from "./composer-menu-model"
 import { type ComposerSlots, openSlot, slotEffects, waitingChat } from "./composer-slots"
 import { type ComposerStatus, IDLE, newThreadId, submitComposer } from "./composer-submit"
 import { ContextMeter } from "./context-meter"
@@ -67,7 +76,7 @@ import {
 import { lastStartedRunOrigin } from "./handoff-model"
 import { DICTATION_GOES_ON, InstallRequestCard } from "./install-request"
 import { BrandFiles } from "./live-brand"
-import { useLiveChat, userText } from "./live-chat"
+import { sentMessage, useLiveChat } from "./live-chat"
 import { liveThreadId } from "./live-session"
 import { sendableOptions } from "./model-options"
 import {
@@ -86,7 +95,7 @@ import {
 } from "./model-picker"
 import { RuntimeModeChip } from "./model-picker-footer"
 import { ModelPicker, ModelPickerEmpty } from "./model-picker-view"
-import { focusComposer, NEW_THREAD_KEY, useNewChat } from "./new-chat-context"
+import { focusComposer, NEW_THREAD_KEY, useNewChat, useStartChat } from "./new-chat-context"
 import { PhonePhotos } from "./phone-photos"
 import { ProviderBanner } from "./provider-banner"
 import type { ProviderState } from "./provider-state"
@@ -110,7 +119,8 @@ import {
   useTurnSource,
 } from "./use-turn-controls"
 
-export const COMPOSER_HINT = "Enter envía · Shift + Enter salto de línea · @ menciona archivos"
+export const COMPOSER_HINT =
+  "Enter envía · Shift + Enter salto de línea · @ menciona archivos · / skills y comandos"
 
 export function composerPlaceholder(client: Client | null): string {
   return client === null ? "Pide algo…" : `Pide algo para ${client.name}…`
@@ -247,7 +257,8 @@ export interface ComposerViewProps {
   readonly client: Client | null
   readonly clients: readonly Client[]
   readonly status: ComposerStatus
-  readonly onDraft: (text: string) => void
+  readonly references?: readonly PromptReference[]
+  readonly onDraft: (text: string, references?: readonly PromptReference[]) => void
   readonly onSubmit: (
     text: string,
     files: readonly ComposerFile[],
@@ -255,10 +266,17 @@ export interface ComposerViewProps {
   ) => Promise<boolean>
   readonly onPickClient: (id: string) => void
   readonly onCreateClient?: () => void
+  readonly onNewChat?: () => void
   readonly turn?: ComposerTurnProps
   readonly platform?: string
   readonly hidden?: boolean
   readonly ask?: AgentAsk | null
+}
+
+const NO_REFERENCES: readonly PromptReference[] = []
+const COMMAND_BUTTONS: Readonly<Record<Exclude<AppCommand, "new-chat">, string>> = {
+  model: '[data-slot-name="model-picker-open"]',
+  attach: 'button[aria-label="Adjuntar"]',
 }
 
 interface PastedWarning {
@@ -273,10 +291,12 @@ export function ComposerView({
   client,
   clients,
   status,
+  references = NO_REFERENCES,
   onDraft,
   onSubmit,
   onPickClient,
   onCreateClient,
+  onNewChat,
   turn,
   platform,
   hidden = false,
@@ -340,6 +360,28 @@ export function ComposerView({
   const provider = picker?.providers.find(
     (entry) => entry.instanceId === (picker.selection.instanceId ?? picker.selection.providerId),
   )
+  const root = useRef<HTMLDivElement>(null)
+  const runCommand = (command: AppCommand): void => {
+    if (command === "new-chat") onNewChat?.()
+    else {
+      requestAnimationFrame(() =>
+        root.current?.querySelector<HTMLButtonElement>(COMMAND_BUTTONS[command])?.click(),
+      )
+    }
+  }
+  const driver = picker?.selection.providerId
+  const menu = useComposerMenu({
+    enabled: !hidden && ask === null,
+    root,
+    draft,
+    references,
+    client,
+    provider: driver === "claude" || driver === "codex" ? driver : undefined,
+    instanceId: picker?.selection.instanceId ?? driver,
+    hasModel: picker !== undefined,
+    onDraft,
+    onCommand: runCommand,
+  })
   const warnedKey = warning === null ? undefined : findPastedKeys(warning.text)[0]
   const answerWarning = (send: boolean): void => {
     warning?.answer(send)
@@ -394,160 +436,179 @@ export function ComposerView({
           />
         </div>
       ) : null}
-      <PromptInput
-        multiple
-        onSubmit={(message) => submit(message.text, message.files)}
-        className="relative **:data-[slot=input-group]:rounded-2xl **:data-[slot=input-group]:border-line-3 **:data-[slot=input-group]:bg-surface-input dark:**:data-[slot=input-group]:bg-surface-input **:data-[slot=input-group]:shadow-composer"
-      >
-        {hidden ? null : (
-          <>
-            <AttachmentsRow client={client} answering={ask !== null} />
-            <PhonePhotos onConverting={setConverting} />
-            <ChatDocuments
-              claude={picker?.selection.providerId === "claude"}
-              onReading={setReading}
-              onRead={setRead}
-            />
-            <BrandFiles />
-            <PromptInputBody>
-              <PromptInputTextarea
-                value={ask === null ? draft : ask.text}
-                disabled={ask?.customAllowed === false}
-                onChange={(event) => write(event.currentTarget.value)}
-                onKeyDownCapture={(event) => {
-                  if (event.key !== "Enter") return
-                  modifier.current = hasDispatchModifier(event, platform)
-                  if (touch && !modifier.current) event.stopPropagation()
-                }}
-                placeholder={
-                  ask === null
-                    ? composerPlaceholder(client)
-                    : ask.customAllowed
-                      ? ASK_OTHER_PLACEHOLDER
-                      : waitsForPerson
-                        ? ASK_WAIT_PLACEHOLDER
-                        : ASK_CLOSED_PLACEHOLDER
-                }
-                className="min-h-15 px-4 pt-4 pb-2 text-sm leading-6"
+      <div ref={root} className="relative">
+        {menu.view}
+        <PromptInput
+          multiple
+          onSubmit={(message) => submit(message.text, message.files)}
+          className="relative z-20 **:data-[slot=input-group]:rounded-2xl **:data-[slot=input-group]:border-line-3 **:data-[slot=input-group]:bg-surface-input dark:**:data-[slot=input-group]:bg-surface-input **:data-[slot=input-group]:shadow-composer"
+        >
+          {hidden ? null : (
+            <>
+              <AttachmentsRow client={client} answering={ask !== null} />
+              <PhonePhotos onConverting={setConverting} />
+              <ChatDocuments
+                claude={picker?.selection.providerId === "claude"}
+                onReading={setReading}
+                onRead={setRead}
               />
-            </PromptInputBody>
-            <PromptInputFooter className="px-2 pt-2 pb-2 pl-3 phone:flex-wrap phone:pl-2">
-              <PromptInputTools
-                data-slot-name="composer-tools"
-                className="min-w-0 gap-2 phone:max-w-full"
-              >
-                <AttachButton />
-                <DictationButton controls={dictation} disabled={ask?.customAllowed === false} />
-                {client === null ? null : (
-                  <ClientPicker
-                    side="top"
-                    title="Cambiar de cliente"
-                    clients={clients}
-                    selectedId={client.id}
-                    onPick={onPickClient}
-                    onCreate={onCreateClient}
-                    onPicked={focusComposer}
-                  >
-                    <Button
-                      type="button"
-                      variant="ghost"
+              <BrandFiles />
+              <PromptInputBody>
+                <PromptInputTextarea
+                  value={ask === null ? draft : ask.text}
+                  disabled={ask?.customAllowed === false}
+                  {...menu.input}
+                  onChange={(event) => {
+                    const { value, selectionStart } = event.currentTarget
+                    write(value)
+                    menu.onEdit(value, selectionStart)
+                  }}
+                  onSelect={(event) => {
+                    const { selectionStart, selectionEnd } = event.currentTarget
+                    menu.onCaret(selectionStart === selectionEnd ? selectionStart : -1)
+                  }}
+                  onKeyDownCapture={(event) => {
+                    if (menu.onKey(event)) {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      return
+                    }
+                    if (event.key !== "Enter") return
+                    modifier.current = hasDispatchModifier(event, platform)
+                    if (touch && !modifier.current) event.stopPropagation()
+                  }}
+                  placeholder={
+                    ask === null
+                      ? composerPlaceholder(client)
+                      : ask.customAllowed
+                        ? ASK_OTHER_PLACEHOLDER
+                        : waitsForPerson
+                          ? ASK_WAIT_PLACEHOLDER
+                          : ASK_CLOSED_PLACEHOLDER
+                  }
+                  className="min-h-15 px-4 pt-4 pb-2 text-sm leading-6"
+                />
+              </PromptInputBody>
+              <PromptInputFooter className="px-2 pt-2 pb-2 pl-3 phone:flex-wrap phone:pl-2">
+                <PromptInputTools
+                  data-slot-name="composer-tools"
+                  className="min-w-0 gap-2 phone:max-w-full"
+                >
+                  <AttachButton />
+                  <DictationButton controls={dictation} disabled={ask?.customAllowed === false} />
+                  {client === null ? null : (
+                    <ClientPicker
+                      side="top"
                       title="Cambiar de cliente"
-                      className="h-8 max-w-[200px] min-w-24 justify-start gap-2 rounded-[7px] bg-surface-selected px-2 text-sm font-normal text-(--ink-150) hover:bg-surface-card phone:shrink"
+                      clients={clients}
+                      selectedId={client.id}
+                      onPick={onPickClient}
+                      onCreate={onCreateClient}
+                      onPicked={focusComposer}
                     >
-                      <span
-                        aria-hidden="true"
-                        className="size-2 shrink-0 rounded-full"
-                        style={{ background: client.color }}
-                      />
-                      <span className="min-w-0 flex-1 truncate text-left">{client.name}</span>
-                      <ChevronDown
-                        strokeWidth={2}
-                        aria-hidden="true"
-                        className="size-3 shrink-0 text-(--ink-250)"
-                      />
-                    </Button>
-                  </ClientPicker>
-                )}
-                {picker === undefined ||
-                picker.selection.runtimeMode === DEFAULT_RUNTIME_MODE ? null : (
-                  <RuntimeModeChip
-                    provider={provider}
-                    current={picker.selection.runtimeMode}
-                    onPick={(runtimeMode) => picker.onChange({ ...picker.selection, runtimeMode })}
-                  />
-                )}
-              </PromptInputTools>
-              <div
-                data-slot-name="composer-actions"
-                className="flex flex-none items-center gap-2 phone:ml-auto phone:min-w-0 phone:max-w-full phone:flex-initial"
-              >
-                {turn?.meter ?? null}
-                {picker === undefined ? (
-                  <ModelPickerEmpty loading={blockedReason === ""} />
-                ) : (
-                  <ModelPicker
-                    providers={picker.providers}
-                    selection={picker.selection}
-                    lock={picker.lock}
-                    onModel={(model) =>
-                      picker.onChange(
-                        selectModel(
-                          picker.selection,
-                          picker.providers,
-                          model.provider,
-                          model.slug,
-                          model.instanceId,
-                        ),
-                      )
-                    }
-                    onOption={(id, value) =>
-                      picker.onChange(setOption(picker.selection, id, value))
-                    }
-                    onRuntimeMode={(runtimeMode) =>
-                      picker.onChange({ ...picker.selection, runtimeMode })
-                    }
-                  />
-                )}
-                {!running && turn?.backgroundWork === true ? (
-                  <StopButton phase={turn.stopPhase} onStop={turn.onStop} background />
-                ) : null}
-                {turn !== undefined && (showStop || (ask !== null && running)) ? (
-                  <StopButton phase={turn.stopPhase} onStop={turn.onStop} />
-                ) : null}
-                {ask !== null ? (
-                  <PromptInputSubmit
-                    size="sm"
-                    disabled={!armed}
-                    aria-label={primaryLabel(ask.questions, ask.state)}
-                    className="h-8 rounded-[9px] px-3 text-sm font-medium disabled:bg-(--ink-500) disabled:text-(--ink-200) disabled:opacity-100"
-                  >
-                    {primaryLabel(ask.questions, ask.state)}
-                  </PromptInputSubmit>
-                ) : showStop && turn !== undefined ? null : (
-                  <PromptInputSubmit
-                    title={turn === undefined ? "Enviar" : tooltip}
-                    aria-label={turn === undefined ? "Enviar" : label}
-                    data-guard={guarding || undefined}
-                    disabled={!armed}
-                    status={sending ? "submitted" : undefined}
-                    onClickCapture={(event) => {
-                      modifier.current = hasDispatchModifier(event, platform)
-                    }}
-                    className={cn(
-                      "size-8 rounded-[9px] transition-colors disabled:opacity-100",
-                      !armed && "bg-(--ink-500) text-(--ink-250)",
-                    )}
-                  >
-                    {sending ? undefined : (
-                      <ArrowUp strokeWidth={2.2} aria-hidden="true" className="size-4" />
-                    )}
-                  </PromptInputSubmit>
-                )}
-              </div>
-            </PromptInputFooter>
-          </>
-        )}
-      </PromptInput>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        title="Cambiar de cliente"
+                        className="h-8 max-w-[200px] min-w-24 justify-start gap-2 rounded-[7px] bg-surface-selected px-2 text-sm font-normal text-(--ink-150) hover:bg-surface-card phone:shrink"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ background: client.color }}
+                        />
+                        <span className="min-w-0 flex-1 truncate text-left">{client.name}</span>
+                        <ChevronDown
+                          strokeWidth={2}
+                          aria-hidden="true"
+                          className="size-3 shrink-0 text-(--ink-250)"
+                        />
+                      </Button>
+                    </ClientPicker>
+                  )}
+                  {picker === undefined ||
+                  picker.selection.runtimeMode === DEFAULT_RUNTIME_MODE ? null : (
+                    <RuntimeModeChip
+                      provider={provider}
+                      current={picker.selection.runtimeMode}
+                      onPick={(runtimeMode) =>
+                        picker.onChange({ ...picker.selection, runtimeMode })
+                      }
+                    />
+                  )}
+                </PromptInputTools>
+                <div
+                  data-slot-name="composer-actions"
+                  className="flex flex-none items-center gap-2 phone:ml-auto phone:min-w-0 phone:max-w-full phone:flex-initial"
+                >
+                  {turn?.meter ?? null}
+                  {picker === undefined ? (
+                    <ModelPickerEmpty loading={blockedReason === ""} />
+                  ) : (
+                    <ModelPicker
+                      providers={picker.providers}
+                      selection={picker.selection}
+                      lock={picker.lock}
+                      onModel={(model) =>
+                        picker.onChange(
+                          selectModel(
+                            picker.selection,
+                            picker.providers,
+                            model.provider,
+                            model.slug,
+                            model.instanceId,
+                          ),
+                        )
+                      }
+                      onOption={(id, value) =>
+                        picker.onChange(setOption(picker.selection, id, value))
+                      }
+                      onRuntimeMode={(runtimeMode) =>
+                        picker.onChange({ ...picker.selection, runtimeMode })
+                      }
+                    />
+                  )}
+                  {!running && turn?.backgroundWork === true ? (
+                    <StopButton phase={turn.stopPhase} onStop={turn.onStop} background />
+                  ) : null}
+                  {turn !== undefined && (showStop || (ask !== null && running)) ? (
+                    <StopButton phase={turn.stopPhase} onStop={turn.onStop} />
+                  ) : null}
+                  {ask !== null ? (
+                    <PromptInputSubmit
+                      size="sm"
+                      disabled={!armed}
+                      aria-label={primaryLabel(ask.questions, ask.state)}
+                      className="h-8 rounded-[9px] px-3 text-sm font-medium disabled:bg-(--ink-500) disabled:text-(--ink-200) disabled:opacity-100"
+                    >
+                      {primaryLabel(ask.questions, ask.state)}
+                    </PromptInputSubmit>
+                  ) : showStop && turn !== undefined ? null : (
+                    <PromptInputSubmit
+                      title={turn === undefined ? "Enviar" : tooltip}
+                      aria-label={turn === undefined ? "Enviar" : label}
+                      data-guard={guarding || undefined}
+                      disabled={!armed}
+                      status={sending ? "submitted" : undefined}
+                      onClickCapture={(event) => {
+                        modifier.current = hasDispatchModifier(event, platform)
+                      }}
+                      className={cn(
+                        "size-8 rounded-[9px] transition-colors disabled:opacity-100",
+                        !armed && "bg-(--ink-500) text-(--ink-250)",
+                      )}
+                    >
+                      {sending ? undefined : (
+                        <ArrowUp strokeWidth={2.2} aria-hidden="true" className="size-4" />
+                      )}
+                    </PromptInputSubmit>
+                  )}
+                </div>
+              </PromptInputFooter>
+            </>
+          )}
+        </PromptInput>
+      </div>
       {warnedKey === undefined ? null : (
         <PastedKeyDialog
           pastedKey={warnedKey}
@@ -589,12 +650,14 @@ export function Composer(): JSX.Element {
   const {
     draftOf,
     taskOf,
+    referencesOf,
     setDraft: setThreadDraft,
     client,
     pickClient,
     appendLocalMessage,
     markSending,
   } = useNewChat()
+  const startChat = useStartChat()
   const [statuses, setStatuses] = useState<Readonly<Record<string, ComposerStatus>>>({})
   const { change: changeTask } = useTasks()
   const { providers, loading, error, refresh } = useProviders()
@@ -607,7 +670,8 @@ export function Composer(): JSX.Element {
   )
   const threadKey = activeConversationId ?? NEW_THREAD_KEY
   const draft = draftOf(threadKey)
-  const setDraft = (text: string): void => setThreadDraft(threadKey, text)
+  const setDraft = (text: string, references?: readonly PromptReference[]): void =>
+    setThreadDraft(threadKey, text, undefined, references)
   const setThreadStatus = (thread: string, status: ComposerStatus): void => {
     setStatuses((previous) => ({ ...previous, [thread]: status }))
     markSending(thread, status.kind === "sending")
@@ -663,7 +727,7 @@ export function Composer(): JSX.Element {
     setEditingThread(threadKey)
     if (editing !== null) {
       setEditing(null)
-      setThreadDraft(editingThread, editing.saved)
+      setThreadDraft(editingThread, editing.saved, undefined, editing.savedReferences ?? [])
     }
   }
 
@@ -673,6 +737,7 @@ export function Composer(): JSX.Element {
     mode: DispatchMode,
   ): Promise<boolean> => {
     if (blockedReason !== undefined) return false
+    const references = usedReferences(text, referencesOf(threadKey))
     if (source !== null && editing !== null) {
       if (saving) return false
       if (files.length > 0) {
@@ -680,15 +745,22 @@ export function Composer(): JSX.Element {
         return false
       }
       setStatus(IDLE)
-      const saved = editing.saved
+      const { saved, savedReferences = [] } = editing
       setSaving(true)
       void source.control
-        .edit(editing.run.runId, text)
-        .catch(() => undefined)
+        .edit(editing.run.runId, text, references)
+        .then(
+          (result) => {
+            if (!result.ok && result.message !== undefined) {
+              setStatus({ kind: "refused", text: result.message })
+            }
+          },
+          () => undefined,
+        )
         .finally(() => {
           setSaving(false)
           setEditing((current) => (current === editing ? null : current))
-          setDraft(saved)
+          setDraft(saved, savedReferences)
         })
       return true
     }
@@ -701,15 +773,17 @@ export function Composer(): JSX.Element {
             files.flatMap((file) => [file, ...picturesOf(file)]),
           )
     if (source !== null && mode !== "send") {
-      source.setTurn?.(selection === null ? undefined : promptTurn(selection, providers))
-      setDraft("")
+      source.setTurn?.(
+        selection === null ? undefined : { ...promptTurn(selection, providers), references },
+      )
+      setDraft("", [])
       await offered
       const result = await source.control.prompt(text, mode, files)
       if (result.ok) {
         setStatus(IDLE)
         return true
       }
-      setDraft(text)
+      setDraft(text, references)
       setStatus({ kind: "refused", text: result.message ?? "No se pudo enviar el mensaje." })
       return false
     }
@@ -736,7 +810,10 @@ export function Composer(): JSX.Element {
             setActiveConversationId(id)
           },
           setWaiting,
-          setDraft: (thread, value) => setThreadDraft(thread, value, value === "" ? null : task),
+          setDraft: (thread, value) =>
+            value === ""
+              ? setThreadDraft(thread, value, null, [])
+              : setThreadDraft(thread, value, task, references),
           setStatus: setThreadStatus,
         }),
         appendLocal: (message) => appendLocalMessage(threadId, message),
@@ -746,6 +823,7 @@ export function Composer(): JSX.Element {
         ? undefined
         : {
             ...promptTurn(selection, providers),
+            references,
             threadId: liveThreadId(threadId),
             ...(activeConversationId !== null || client === null ? {} : { clientId: client.id }),
           },
@@ -792,9 +870,11 @@ export function Composer(): JSX.Element {
           ? { kind: "refused", text: ASK_LOST_MESSAGE }
           : (statuses[slot.thread] ?? IDLE)
       }
+      references={referencesOf(slot.thread)}
       onDraft={setDraft}
       onSubmit={submit}
       onPickClient={pick}
+      onNewChat={startChat}
       onCreateClient={() => {
         focusComposer()
         openForm(undefined, (created) => pick(created.id))
@@ -851,7 +931,8 @@ export function Composer(): JSX.Element {
               ),
             )
             if (rejected && lastRunId !== null && !canSend(draft)) {
-              setDraft(userText(liveState, lastRunId))
+              const { text, references = [] } = sentMessage(liveState, lastRunId)
+              setDraft(text, references)
             }
           },
         }
@@ -888,12 +969,12 @@ export function Composer(): JSX.Element {
           editingRunId={editing?.run.runId ?? null}
           savingRunId={saving ? (editing?.run.runId ?? null) : null}
           onEdit={(run) => {
-            const next = beginQueueEdit(editing, draft, run)
+            const next = beginQueueEdit(editing, draft, run, referencesOf(threadKey))
             setEditing(next.editing)
-            setDraft(next.draft)
+            setDraft(next.draft, run.references ?? [])
           }}
           onCancelEdit={() => {
-            setDraft(cancelQueueEdit(editing, draft))
+            setDraft(cancelQueueEdit(editing, draft), editing?.savedReferences)
             setEditing(null)
           }}
         />

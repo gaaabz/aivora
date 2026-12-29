@@ -469,6 +469,25 @@ export {
   WORD_TYPE,
 } from "./prompt-attachment.ts"
 export type {
+  CommandProvider,
+  FileTarget,
+  MentionCommand,
+  MentionFile,
+  MentionFiles,
+  PromptPart,
+  PromptReference,
+  ReferenceTarget,
+} from "./prompt-reference.ts"
+export {
+  isCommandName,
+  MENTION_COMMANDS_PATH,
+  MENTION_FILES_PATH,
+  parsePromptReferences,
+  REFERENCE_LIMITS,
+  splitReferences,
+  usedReferences,
+} from "./prompt-reference.ts"
+export type {
   ProviderCustomModel,
   ProviderEnvironmentVariable,
   ProviderInstanceConfig,
@@ -568,6 +587,8 @@ export {
   ROUTINE_LIMITS,
   ROUTINES_PATH,
 } from "./routine.ts"
+export type { SearchFields } from "./search-ranking.ts"
+export { normalizeSearchText, rankMatches } from "./search-ranking.ts"
 export type { SessionThreadSummary } from "./session-thread.ts"
 export { EMPTY_THREAD_ID, isSessionThreadId, MAIN_THREAD_ID } from "./session-thread.ts"
 export type {

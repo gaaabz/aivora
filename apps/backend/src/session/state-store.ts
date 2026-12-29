@@ -6,6 +6,7 @@ import {
   MAIN_THREAD_ID,
   type ModelSelection,
   type PromptAttachment,
+  type PromptReference,
   type ProviderId,
   type ProviderRun,
   parseProviderEvent,
@@ -68,6 +69,7 @@ export interface QueuedTurn {
   readonly runtimeMode?: RuntimeMode
   readonly interactionMode?: InteractionMode
   readonly attachments?: readonly PromptAttachment[]
+  references?: readonly PromptReference[]
 }
 
 export interface ThreadState {

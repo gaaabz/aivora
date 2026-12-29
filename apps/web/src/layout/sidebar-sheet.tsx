@@ -1,12 +1,11 @@
-import { PanelLeft } from "lucide-react"
+import { PanelLeft, X } from "lucide-react"
 import { createContext, type JSX, type ReactNode, useContext, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet"
 
 import { type ActiveConversation, useActiveConversation } from "./conversation-context"
-import { useActiveView } from "./view-context"
-import type { View } from "./views"
+import { type ActiveView, useActiveView } from "./view-context"
 
 const ShowSidebarContext = createContext<(() => void) | undefined>(undefined)
 
@@ -35,10 +34,10 @@ export interface SidebarSheetProps {
 
 export function SidebarSheet({ phone, content, children }: SidebarSheetProps): JSX.Element {
   const conversation = useActiveConversation()
-  const { view } = useActiveView()
+  const view = useActiveView()
   const [opened, setOpened] = useState<{
     readonly conversation: ActiveConversation
-    readonly view: View
+    readonly view: ActiveView
   }>()
   const open = phone && opened?.conversation === conversation && opened.view === view
   if (opened !== undefined && !open) setOpened(undefined)
@@ -53,10 +52,27 @@ export function SidebarSheet({ phone, content, children }: SidebarSheetProps): J
             side="left"
             showCloseButton={false}
             aria-describedby={undefined}
-            className="w-[calc(100vw-12px)] max-w-none flex-row gap-0 bg-surface-sidebar pt-[env(safe-area-inset-top)] pb-(--safe-bottom) pl-[env(safe-area-inset-left)] sm:max-w-none"
+            onOpenAutoFocus={(event) => {
+              event.preventDefault()
+              if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
+            }}
+            className="w-[calc(100vw-12px)] max-w-none gap-0 outline-none bg-surface-sidebar pt-[env(safe-area-inset-top)] pb-(--safe-bottom) pl-[env(safe-area-inset-left)] sm:max-w-none"
           >
-            <SheetTitle className="sr-only">Chats y secciones</SheetTitle>
-            {content}
+            <header className="flex h-(--layout-header) shrink-0 items-center justify-between border-b border-line-subtle pr-2 pl-4">
+              <SheetTitle className="text-sm font-medium">Chats y secciones</SheetTitle>
+              <SheetClose asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Cerrar chats y secciones"
+                  className="size-11 text-(--ink-150)"
+                >
+                  <X strokeWidth={1.8} aria-hidden="true" className="size-5" />
+                </Button>
+              </SheetClose>
+            </header>
+            <div className="flex min-h-0 flex-1">{content}</div>
           </SheetContent>
         </Sheet>
       ) : null}

@@ -57,7 +57,7 @@ export interface QueueControlViewProps {
 }
 
 const ACTION =
-  "flex size-8 items-center justify-center rounded-md text-(--ink-250) hover:bg-surface-hover hover:text-(--ink-100) disabled:opacity-50 disabled:hover:bg-transparent"
+  "touch-target flex size-8 items-center justify-center rounded-md text-(--ink-250) hover:bg-surface-hover hover:text-(--ink-100) disabled:opacity-50 disabled:hover:bg-transparent"
 
 export function QueueControlView(props: QueueControlViewProps): JSX.Element | null {
   const [open, setOpen] = useState(props.initialOpen ?? true)
@@ -77,7 +77,7 @@ export function QueueControlView(props: QueueControlViewProps): JSX.Element | nu
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-(--ink-200)"
+        className="touch-target flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-(--ink-200)"
       >
         <ChevronDown
           aria-hidden="true"
@@ -127,7 +127,7 @@ export function QueueControlView(props: QueueControlViewProps): JSX.Element | nu
                       type="button"
                       disabled={busy}
                       onClick={props.onCancelEdit}
-                      className="rounded-md px-2 py-1 text-xs text-(--ink-200) hover:bg-surface-hover disabled:opacity-50"
+                      className="touch-target rounded-md px-2 py-1 text-xs text-(--ink-200) hover:bg-surface-hover disabled:opacity-50"
                     >
                       {QUEUE_COPY.cancelEdit}
                     </button>

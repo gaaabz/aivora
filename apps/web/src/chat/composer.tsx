@@ -20,6 +20,7 @@ import {
 } from "@/components/ai-elements/prompt-input"
 import { Button } from "@/components/ui/button"
 import { useActiveConversation } from "@/layout/conversation-context"
+import { useTouch } from "@/lib/use-media"
 import { cn } from "@/lib/utils"
 import { offerPhotos } from "@/media/library-api"
 import { useTasks } from "@/tasks/tasks-context"
@@ -281,6 +282,7 @@ export function ComposerView({
   hidden = false,
   ask = null,
 }: ComposerViewProps): JSX.Element {
+  const touch = useTouch()
   const modifier = useRef(false)
   const [warning, setWarning] = useState<PastedWarning | null>(null)
   const [converting, setConverting] = useState(false)
@@ -375,7 +377,11 @@ export function ComposerView({
   }
 
   return (
-    <div className="shrink-0 px-6 pb-5" data-slot-name="composer" hidden={hidden}>
+    <div
+      className="shrink-0 px-6 pb-5 phone:px-3 phone:pb-[calc(var(--safe-bottom)+1rem)]"
+      data-slot-name="composer"
+      hidden={hidden}
+    >
       <AttachedQuestion ask={ask} />
       {dictation.missing && !hidden ? (
         <div className={ATTACHED_CARD}>
@@ -409,7 +415,9 @@ export function ComposerView({
                 disabled={ask?.customAllowed === false}
                 onChange={(event) => write(event.currentTarget.value)}
                 onKeyDownCapture={(event) => {
-                  if (event.key === "Enter") modifier.current = hasDispatchModifier(event, platform)
+                  if (event.key !== "Enter") return
+                  modifier.current = hasDispatchModifier(event, platform)
+                  if (touch && !modifier.current) event.stopPropagation()
                 }}
                 placeholder={
                   ask === null
@@ -423,8 +431,11 @@ export function ComposerView({
                 className="min-h-15 px-4 pt-4 pb-2 text-sm leading-6"
               />
             </PromptInputBody>
-            <PromptInputFooter className="px-2 pt-2 pb-2 pl-3">
-              <PromptInputTools data-slot-name="composer-tools" className="min-w-0 gap-2">
+            <PromptInputFooter className="px-2 pt-2 pb-2 pl-3 phone:flex-wrap phone:pl-2">
+              <PromptInputTools
+                data-slot-name="composer-tools"
+                className="min-w-0 gap-2 phone:max-w-full"
+              >
                 <AttachButton />
                 <DictationButton controls={dictation} disabled={ask?.customAllowed === false} />
                 {client === null ? null : (
@@ -441,7 +452,7 @@ export function ComposerView({
                       type="button"
                       variant="ghost"
                       title="Cambiar de cliente"
-                      className="h-8 max-w-[200px] min-w-24 justify-start gap-2 rounded-[7px] bg-surface-selected px-2 text-sm font-normal text-(--ink-150) hover:bg-surface-card"
+                      className="h-8 max-w-[200px] min-w-24 justify-start gap-2 rounded-[7px] bg-surface-selected px-2 text-sm font-normal text-(--ink-150) hover:bg-surface-card phone:shrink"
                     >
                       <span
                         aria-hidden="true"
@@ -466,7 +477,10 @@ export function ComposerView({
                   />
                 )}
               </PromptInputTools>
-              <div data-slot-name="composer-actions" className="flex flex-none items-center gap-2">
+              <div
+                data-slot-name="composer-actions"
+                className="flex flex-none items-center gap-2 phone:ml-auto phone:min-w-0 phone:max-w-full phone:flex-initial"
+              >
                 {turn?.meter ?? null}
                 {picker === undefined ? (
                   <ModelPickerEmpty loading={blockedReason === ""} />
@@ -561,7 +575,7 @@ export function ComposerView({
         </p>
       )}
       {hidden ? null : (
-        <p className="px-1 pt-2 text-xs text-(--ink-250)">
+        <p className="px-1 pt-2 text-xs text-(--ink-250) touch:hidden">
           {ask === null ? COMPOSER_HINT : waitsForPerson ? null : ASK_HINT}
         </p>
       )}
@@ -855,7 +869,7 @@ export function Composer(): JSX.Element {
   if (source === null) {
     return (
       <>
-        <div data-slot-name="turn-panels" className="shrink-0 px-6">
+        <div data-slot-name="turn-panels" className="shrink-0 px-6 phone:px-3">
           {chatSource.note === null ? null : <ErrorBannerView text={chatSource.note} />}
           {banner}
         </div>
@@ -913,7 +927,7 @@ function TurnPanels({
   const { snapshot } = source
   const latestRunId = snapshot.activeRunId ?? snapshot.state.runOrder.at(-1) ?? null
   return (
-    <div data-slot-name="turn-panels" className="shrink-0 px-6">
+    <div data-slot-name="turn-panels" className="shrink-0 px-6 phone:px-3">
       {banner}
       <ErrorBanner
         state={snapshot.state}

@@ -94,6 +94,7 @@ export function pairingPage(nonce: string): {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0a0b">
 <title>Vincular con Aivora</title>
 <style nonce="${nonce}">${STYLE}</style>
 </head>

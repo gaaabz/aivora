@@ -6,6 +6,21 @@
 @source "../node_modules/streamdown/dist/*.js";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant remote (&:is(:root[data-remote] *));
+@custom-variant phone {
+  @media (width < 48rem) {
+    &:is(:root[data-remote] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant touch {
+  @media (pointer: coarse) {
+    &:is(:root[data-remote] *) {
+      @slot;
+    }
+  }
+}
 
 :root {
   --ink-950: #0a0a0b;
@@ -73,6 +88,7 @@
   --layout-panel: 400px;
   --layout-chat: 800px;
   --list-pad: 8px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 
   --background: var(--ink-950);
   --foreground: var(--ink-50);
@@ -247,6 +263,48 @@
   ::selection {
     background: var(--brand-ring);
   }
+
+  @media (pointer: coarse) {
+    :root[data-remote]
+      :is(button[data-variant][data-size], [data-slot="toggle"], [data-slot-name="composer-stop"], .touch-target) {
+      position: relative;
+    }
+
+    :root[data-remote]
+      :is(
+        button[data-variant][data-size],
+        [data-slot="toggle"],
+        [data-slot-name="composer-stop"],
+        .touch-target
+      )::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      min-width: 44px;
+      min-height: 44px;
+      translate: -50% -50%;
+    }
+  }
+}
+
+:root[data-remote] body {
+  overscroll-behavior: none;
+}
+
+:root[data-remote] #root {
+  position: fixed;
+  top: var(--app-top, 0px);
+  right: 0;
+  left: 0;
+  height: var(--app-height, 100dvh);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+:root[data-keyboard] {
+  --safe-bottom: 0px;
 }
 
 ::-webkit-scrollbar {
@@ -349,6 +407,50 @@
 @media (width < 1200px) {
   [data-slot-name="workspace"]:has(> [data-side-panel]) > [data-slot-name="sidebar"] {
     display: none;
+  }
+}
+
+@media (width < 48rem) {
+  :root[data-remote] {
+    --layout-titlebar: 0px;
+  }
+
+  :root[data-remote] [data-side-panel] {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    width: auto;
+    border: 0;
+  }
+
+  :root[data-remote] [data-slot-name="workspace"]:has(> [data-side-panel]) > [data-slot-name="main"] {
+    visibility: hidden;
+  }
+
+  :root[data-remote] [data-slot="dialog-content"] {
+    max-height: calc(var(--app-height, 100dvh) - 32px);
+    overflow-y: auto;
+  }
+}
+
+@media (pointer: coarse) {
+  :root[data-remote] :is(input, textarea, select, [data-slot="select-trigger"]) {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  :root[data-remote]
+    :is(
+      [data-slot="input"],
+      [data-slot="select-trigger"],
+      [data-slot="select-item"],
+      [data-slot="command-item"],
+      [data-slot="toggle-group-item"],
+      [data-slot="dropdown-menu-item"],
+      [data-slot="dropdown-menu-checkbox-item"],
+      [data-slot="dropdown-menu-radio-item"]
+    ) {
+    min-height: 44px;
   }
 }
 

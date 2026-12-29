@@ -171,7 +171,7 @@ export function ConversationNotices({
     <div
       role="status"
       data-slot-name="conversation-notices"
-      className="fixed right-4 bottom-4 z-50 flex flex-col gap-2"
+      className="fixed right-4 bottom-4 z-50 flex flex-col gap-2 phone:top-[calc(env(safe-area-inset-top)+4rem)] phone:bottom-auto"
     >
       {toasts.map((notice) => (
         <NoticeToast key={notice.threadId} notice={notice} onOpen={open} onClose={close} />

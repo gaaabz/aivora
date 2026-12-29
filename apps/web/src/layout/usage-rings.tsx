@@ -1,8 +1,9 @@
 import type { UsageLimitWindow } from "@aivora/contracts"
-import type { JSX } from "react"
+import { type JSX, useState } from "react"
 
 import { useLiveChat } from "@/chat/live-chat"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
+import { useTouch } from "@/lib/use-media"
 
 import { type Provider, ProviderLogo } from "./provider-logo"
 import { type MeasuredWindow, remainingOf, UsageCardBody, type UsageProvider } from "./usage-card"
@@ -28,14 +29,19 @@ export function usageOf(
 
 export function UsageRingsView({ usage }: { readonly usage: UsageProvider }): JSX.Element | null {
   const [primary, secondary] = usage.windows
+  const touch = useTouch()
+  const [open, setOpen] = useState(false)
   if (primary === undefined) return null
   return (
-    <HoverCard openDelay={80} closeDelay={80}>
+    <HoverCard open={open} onOpenChange={setOpen} openDelay={80} closeDelay={80}>
       <HoverCardTrigger asChild>
         <button
           type="button"
           aria-label={`Uso de ${usage.name}`}
-          className="flex size-10 cursor-default items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          onClick={() => {
+            if (touch) setOpen(true)
+          }}
+          className="touch-target flex size-10 cursor-default items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <UsageRing
             primary={remainingOf(primary)}

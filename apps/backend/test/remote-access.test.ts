@@ -176,8 +176,17 @@ const session = (aivora: Aivora, key?: string) =>
 
 const CLIENT = { name: "Casa Lima", initials: "CL", color: "#112233", brandNotes: "notas privadas" }
 
-const DEVICE_ROUTES = [
+const INTERFACE_ROUTES = [
   "GET /",
+  "GET /apple-touch-icon.png",
+  "GET /icon-192.png",
+  "GET /icon-512.png",
+  "GET /icon-maskable-512.png",
+  "GET /manifest.webmanifest",
+  "GET /sw.js",
+]
+const DEVICE_ROUTES = [
+  ...INTERFACE_ROUTES,
   "GET /assets/",
   "GET /brand",
   "GET /brand/fonts",
@@ -221,7 +230,12 @@ const DEVICE_ROUTES = [
   "POST /tasks",
   "PUT /clients",
 ]
-const PUBLIC_ROUTES = ["GET /", "GET /assets/", "GET /vincular", "POST /remote/pair"]
+const PUBLIC_ROUTES = [
+  ...INTERFACE_ROUTES,
+  "GET /assets/",
+  "GET /vincular",
+  "POST /remote/pair",
+].sort()
 const PERSON_ROUTES = [...PUBLIC_ROUTES, "GET /remote/session"].sort()
 const TICKET_ROUTES = ["GET /media"]
 const CLOSED_ROUTES = [

@@ -7,6 +7,7 @@ import { Toggle } from "@/components/ui/toggle"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useBrowser } from "@/layout/browser-context"
 import { useActiveConversation } from "@/layout/conversation-context"
+import { SidebarTrigger } from "@/layout/sidebar-sheet"
 import { isRemote } from "@/remote/only-on-computer"
 
 import { useLiveChat } from "./live-chat"
@@ -25,7 +26,7 @@ export interface ChatHeaderViewProps {
 }
 
 const TOGGLE_CLASS =
-  "size-8 min-w-0 shrink-0 rounded-[7px] p-0 text-(--ink-250) hover:bg-surface-hover hover:text-(--ink-250) data-[state=on]:bg-surface-selected data-[state=on]:text-foreground data-[state=on]:hover:bg-surface-hover"
+  "touch-target size-8 min-w-0 shrink-0 rounded-[7px] p-0 text-(--ink-250) hover:bg-surface-hover hover:text-(--ink-250) data-[state=on]:bg-surface-selected data-[state=on]:text-foreground data-[state=on]:hover:bg-surface-hover"
 
 function Hint({
   label,
@@ -57,10 +58,11 @@ export function ChatHeaderView({
   return (
     <TooltipProvider>
       <header
-        className="flex shrink-0 items-center gap-3 overflow-hidden border-b border-line-subtle pr-4 pl-6"
+        className="flex shrink-0 items-center gap-3 overflow-hidden border-b border-line-subtle pr-4 pl-6 phone:gap-2 phone:px-2"
         style={{ height: "var(--layout-header)" }}
         data-slot-name="chat-header"
       >
+        <SidebarTrigger />
         {title === null ? null : (
           <span
             className="min-w-0 truncate text-sm font-medium whitespace-nowrap"

@@ -1,7 +1,8 @@
 import type { ContextUsage, UsageLimitWindow } from "@aivora/contracts"
-import type { JSX } from "react"
+import { type JSX, useState } from "react"
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { useTouch } from "@/lib/use-media"
 import { formatContextWindowTokens } from "@/vendor/t3code/contextWindow"
 
 import { UsageLimits } from "./usage-limits"
@@ -95,16 +96,25 @@ export function ContextMeter({
   limits,
 }: ContextMeterProps): JSX.Element | null {
   const model = contextMeterOf(usage, reportsContextWindow)
+  const touch = useTouch()
+  const [open, setOpen] = useState(false)
   if (model === null) return null
   return (
     <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
+      <Tooltip open={open} onOpenChange={setOpen}>
+        <TooltipTrigger
+          asChild
+          onClick={(event) => {
+            if (!touch) return
+            event.preventDefault()
+            setOpen(true)
+          }}
+        >
           <span
             role="img"
             aria-label={model.label}
             data-slot-name="context-meter"
-            className="flex size-8 items-center justify-center"
+            className="touch-target flex size-8 items-center justify-center"
           >
             <ContextRing model={model} />
           </span>

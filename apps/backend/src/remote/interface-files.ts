@@ -12,8 +12,19 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".wasm": "application/wasm",
+  ".webmanifest": "application/manifest+json",
   ".woff2": "font/woff2",
 }
+
+const FILES: ReadonlyMap<string, string> = new Map([
+  ["/", "index.html"],
+  ["/manifest.webmanifest", "manifest.webmanifest"],
+  ["/sw.js", "sw.js"],
+  ["/icon-192.png", "icon-192.png"],
+  ["/icon-512.png", "icon-512.png"],
+  ["/icon-maskable-512.png", "icon-maskable-512.png"],
+  ["/apple-touch-icon.png", "apple-touch-icon.png"],
+])
 
 export const INTERFACE_POLICY = [
   "default-src 'self'",
@@ -58,7 +69,7 @@ export class InterfaceFiles {
     }
     response.writeHead(200, {
       ...headers,
-      "cache-control": path === "/" ? "no-cache" : "public, max-age=31536000, immutable",
+      "cache-control": FILES.has(path) ? "no-cache" : "public, max-age=31536000, immutable",
       "content-length": body.length,
       "content-type": CONTENT_TYPES[extname(file)] ?? "application/octet-stream",
     })
@@ -67,7 +78,8 @@ export class InterfaceFiles {
 
   #find(path: string): string | undefined {
     if (this.#dir === undefined) return undefined
-    if (path === "/") return join(this.#dir, "index.html")
+    const known = FILES.get(path)
+    if (known !== undefined) return join(this.#dir, known)
     const folder = join(this.#dir, "assets")
     const name = path.slice(ASSETS_PATH.length)
     this.#assets ??= new Set(readdirSync(folder))

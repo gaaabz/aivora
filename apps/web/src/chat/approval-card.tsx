@@ -85,7 +85,10 @@ function OptionButton({
         <TooltipTrigger asChild>{button}</TooltipTrigger>
         <TooltipContent>{option.warning}</TooltipContent>
       </Tooltip>
-      <span id={warningId(requestId, option.decision)} className="sr-only">
+      <span
+        id={warningId(requestId, option.decision)}
+        className="sr-only touch:not-sr-only touch:basis-full touch:text-xs"
+      >
         {option.warning}
       </span>
     </>
@@ -137,7 +140,10 @@ function MoreMenu({
                 <TooltipTrigger asChild>{item}</TooltipTrigger>
                 <TooltipContent side="left">{option.warning}</TooltipContent>
               </Tooltip>
-              <span id={warningId(requestId, option.decision)} className="sr-only">
+              <span
+                id={warningId(requestId, option.decision)}
+                className="sr-only touch:not-sr-only touch:block touch:px-2 touch:text-xs"
+              >
                 {option.warning}
               </span>
             </div>

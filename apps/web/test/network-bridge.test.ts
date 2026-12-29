@@ -27,6 +27,7 @@ const devices: Device[] = []
 interface Device {
   readonly bridge: ReturnType<typeof createNetworkBridge>
   readonly unauthorized: ReturnType<typeof vi.fn>
+  readonly trouble: ReturnType<typeof vi.fn>
   readonly network: {
     up: boolean
     lostAnswers: number
@@ -67,12 +68,14 @@ async function device(): Promise<Device> {
     return response
   }
   const unauthorized = vi.fn()
+  const trouble = vi.fn()
   const one: Device = {
     bridge: createNetworkBridge({
       origin: ADDRESS,
       key,
       fetch: viaNetwork,
       onUnauthorized: unauthorized,
+      onTrouble: trouble,
       retryMs: [1],
       onWake: (listener) => {
         wake = listener
@@ -80,6 +83,7 @@ async function device(): Promise<Device> {
       },
     }),
     unauthorized,
+    trouble,
     network,
     seqs: [],
     snapshots: [],
@@ -249,6 +253,21 @@ describe("the chat over the network", () => {
       refusal: { code: "backend_unreachable" },
     })
     expect(starts()).toBe(0)
+    expect(one.trouble).toHaveBeenCalled()
+  })
+
+  it("reports trouble when the open chat is cut, and not when it is closed", async () => {
+    const one = await device()
+    await follow(one)
+    await waitFor("the open chat", () => one.network.cursors.length === 1)
+    expect(one.trouble).not.toHaveBeenCalled()
+    one.cut()
+    await waitFor("the trouble", () => one.trouble.mock.calls.length > 0)
+
+    const other = await device()
+    await follow(other)
+    await other.bridge.session.stop()
+    expect(other.trouble).not.toHaveBeenCalled()
   })
 })
 

@@ -335,7 +335,7 @@ export function LoteFooter({
   return (
     <div className="flex flex-col gap-2">
       {unfinished ? <p className="m-0 text-sm text-(--ink-200)">{MISSING_MEDIA_MESSAGE}</p> : null}
-      <div className="flex gap-2 empty:hidden">
+      <div className="flex gap-2 empty:hidden phone:flex-wrap">
         {approval === undefined ? null : action("approve", approval, onApprove, unfinished)}
         {piece.status === "approved" && !unfinished
           ? action("schedule", "Programar pieza", onSchedule)
@@ -540,7 +540,10 @@ function OpenLotePanel(): JSX.Element {
       ? notice
       : undefined
   const footer = (
-    <div data-slot-name="lote-footer" className="shrink-0 border-t border-line-1 px-4 py-3">
+    <div
+      data-slot-name="lote-footer"
+      className="shrink-0 border-t border-line-1 px-4 py-3 phone:pb-[calc(var(--safe-bottom)+0.75rem)]"
+    >
       <div aria-live="polite" className="*:mb-2">
         {report?.loteId === lote.id ? (
           <LoteReport

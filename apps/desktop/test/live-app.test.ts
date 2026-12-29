@@ -10,6 +10,8 @@ import { build as bundle } from "esbuild"
 import { createServer as createVite, preview, build as viteBuild } from "vite"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
+// @ts-expect-error
+import { BACKEND_BUNDLE_OPTIONS, RUNTIME_BUNDLE_OPTIONS } from "../../../scripts/lib/stack.mjs"
 import { closeDatabases, readRecord } from "../../backend/src/database.ts"
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url))
@@ -164,18 +166,16 @@ beforeAll(async () => {
   closers.push(() => new Promise((resolve) => server.close(resolve)))
   foreign = `http://localhost:${(server.address() as AddressInfo).port}`
   const bundles = Promise.all(
-    ["apps/desktop/src/main.ts", "apps/desktop/src/preload.ts", "apps/backend/src/index.ts"].map(
-      (entry, index) =>
-        bundle({
-          entryPoints: [join(ROOT, entry)],
-          outfile: join(scratch, ["main.cjs", "preload.cjs", "backend.cjs"][index] as string),
-          bundle: true,
-          platform: "node",
-          target: "node22",
-          format: "cjs",
-          external: ["electron"],
-          logLevel: "silent",
-        }),
+    [
+      { entry: "apps/desktop/src/main.ts", file: "main.cjs", options: RUNTIME_BUNDLE_OPTIONS },
+      {
+        entry: "apps/desktop/src/preload.ts",
+        file: "preload.cjs",
+        options: RUNTIME_BUNDLE_OPTIONS,
+      },
+      { entry: "apps/backend/src/index.ts", file: "backend.cjs", options: BACKEND_BUNDLE_OPTIONS },
+    ].map(({ entry, file, options }) =>
+      bundle({ ...options, entryPoints: [join(ROOT, entry)], outfile: join(scratch, file) }),
     ),
   )
   for (const [name, serve] of Object.entries(renderers)) urls[name] = await serve()

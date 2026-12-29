@@ -543,7 +543,11 @@ export type {
   RemoteTailscale,
 } from "./remote.ts"
 export {
+  IDEMPOTENCY_HEADER,
   parseRemoteCommand,
+  REMOTE_KEY_ITEM,
+  REMOTE_MEDIA_PATH,
+  REMOTE_MEDIA_TICKET_PATH,
   REMOTE_NAME_LENGTH,
   REMOTE_PAGE_PATH,
   REMOTE_PAIR_PATH,

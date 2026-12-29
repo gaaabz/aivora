@@ -42,7 +42,8 @@ computer publishes on other ports.
 | `closed` | nobody from outside |
 | `device` | "Mi dispositivo" (My device) |
 | `any` | any paired device |
-| `public` | no key needed: the pairing page and the exchange of the code |
+| `ticket` | who has a ticket that a "Mi dispositivo" asked for: only `GET /media` |
+| `public` | no key needed: the pairing page, the exchange of the code and the files of the interface |
 
 A route that is not in the list does not exist, not even for the window. **To add a route**, write it there and in the
 lists of `apps/backend/test/remote-access.test.ts`.
@@ -52,6 +53,60 @@ must check the client of each request against `clients` of the pairing.
 
 "Mi dispositivo" can send prompts, so it can make the agents work on the computer. It is as powerful as sitting in
 front of the chat.
+
+## The interface
+
+`GET /` and `GET /assets/…` serve the same web build that the window shows. They need no key because they hold no
+data and no secret: a page without a key goes to `/vincular`, and `/vincular` sends "Mi dispositivo" back to `/`. A
+person stays on the pairing page.
+
+- Only `index.html` and the names found in the `assets` folder are served. The requested path is never turned into a
+  path of the disk.
+- The content security policy is the one of the window without its connections to `127.0.0.1`, plus
+  `frame-ancestors 'none'`. A test compares it with `apps/web/index.html`.
+- From the source code, run `pnpm build` once: the backend serves `apps/web/dist`.
+
+There is one interface and two bridges. `createBridge` (`apps/desktop/src/bridge.ts`) gives both the same shape: in the
+window it speaks to Electron, and in the browser `apps/web/src/remote/network-bridge.ts` answers the same channels
+with requests to the backend.
+
+## Images and videos
+
+`<img>` and `<video>` cannot send `Authorization`, so the page asks for a ticket:
+
+1. `POST /media/ticket` with the key and `{ clientId, id, mime }` answers `{ url: "/media?ticket=…" }`.
+2. `GET /media?ticket=…` sends the file. It accepts `Range`, so a video can start in the middle, and it reads the file
+   as a stream, so a large video is never whole in memory.
+
+A ticket has 256 random bits, opens one file and lives in memory. It ends 6 hours after its last use, when its device is
+revoked or loses the permission, and when Aivora closes. After that, the piece must be opened again. A copied address
+can open that one file until then, but only from the tailnet.
+
+The other options were worse. The key in the URL would leave it in histories. A cookie would reach the other programs
+that the same computer publishes on other ports. A service worker would have to hold the key and to answer the ranges
+of Safari itself. The ticket needs no worker, so an installed web app can add one later without touching this.
+
+The backend takes the client, the identifier and the type of a file, never a path. It checks their format, builds the
+path, resolves it and refuses the file if a link changed it.
+
+## Connection and repeated messages
+
+- The chat arrives at `GET /session/events`. After a cut, the page connects again with the last event it saw in
+  `Last-Event-ID` and receives only the later ones. If the backend no longer has them, it sends the whole chat.
+- The backend writes an empty comment every 15 seconds on remote streams. The page connects again after 40 seconds of
+  silence, when the network returns, and when it is shown after a while.
+- Every request that changes a chat carries an `Idempotency-Key`. The page repeats it with the same key when the answer
+  does not arrive, and the backend gives the first answer again. It remembers the last 200, in memory: if Aivora
+  restarts between two attempts, the message could run twice.
+- Several devices can follow the same chat. The first answer to a question wins and the others are refused. Two stops
+  of the same run are one.
+
+Only the chat is live. Pieces and tasks are read again when the open chat changes them, and clients when the page opens.
+
+## What stays on the computer
+
+The built-in browser, the vault, the settings of providers, video, memory and devices, and the updates of the app. The
+backend refuses them, and the interface hides them or says that they are done on the computer.
 
 ## Identifiers
 

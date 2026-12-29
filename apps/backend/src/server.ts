@@ -7,6 +7,7 @@ import {
   BRAND_PATH,
   BRAND_POSTS_PATH,
   DICTATION_PATH,
+  IDEMPOTENCY_HEADER,
   isSessionThreadId,
   LIBRARY_FILES_PATH,
   LIBRARY_PATH,
@@ -193,6 +194,8 @@ const NOT_FOUND_BODY = "not found"
 const INTERNAL_ERROR_BODY = "internal error"
 const TEXT_PLAIN = "text/plain; charset=utf-8"
 const APPLICATION_JSON = "application/json; charset=utf-8"
+const HEARTBEAT_MS = 15_000
+const KEPT_ANSWERS = 200
 const UNAUTHORIZED_HEADERS = { "www-authenticate": 'Bearer realm="aivora"' }
 
 /** What a launch may dispatch and where its audit lives, re-exported for the boot code and tests. */
@@ -266,6 +269,23 @@ function createHandler(options: BackendServerOptions) {
   const memory = options.memory
   const providerSetup = options.providerSetup
   const remote = options.remote
+
+  const answers = new Map<string, Promise<RouteAnswer>>()
+  const answerOnce = (
+    key: string | string[] | undefined,
+    pathname: string,
+    answer: () => Promise<RouteAnswer>,
+  ): Promise<RouteAnswer> => {
+    if (typeof key !== "string") return answer()
+    const id = `${pathname} ${key}`
+    const known = answers.get(id)
+    if (known !== undefined) return known
+    const pending = answer()
+    answers.set(id, pending)
+    const [oldest] = answers.keys()
+    if (answers.size > KEPT_ANSWERS && oldest !== undefined) answers.delete(oldest)
+    return pending
+  }
 
   return function handleRequest(
     request: IncomingMessage,
@@ -480,7 +500,13 @@ function createHandler(options: BackendServerOptions) {
         },
         threadId,
       )
-      response.once("close", release)
+      const heartbeat = viaRemote
+        ? setInterval(() => response.write(":\n\n"), HEARTBEAT_MS)
+        : undefined
+      response.once("close", () => {
+        clearInterval(heartbeat)
+        release()
+      })
     }
 
     const serveProviderRoute = async (
@@ -723,7 +749,9 @@ function createHandler(options: BackendServerOptions) {
       }
       if (orchestrator !== undefined && isSessionPostPath(pathname)) {
         return servePost(sessionPostLimit(pathname), (body) =>
-          answerSessionPost(orchestrator, pathname, body),
+          answerOnce(request.headers[IDEMPOTENCY_HEADER], pathname, () =>
+            answerSessionPost(orchestrator, pathname, body),
+          ),
         )
       }
       if (orchestrator !== undefined && pathname === SESSION_EVENTS_PATH) {

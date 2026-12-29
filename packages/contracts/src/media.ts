@@ -34,6 +34,7 @@ export type MediaOutcome =
 
 export interface MediaBridge {
   readMedia(target: MediaTarget): Promise<MediaOutcome>
+  mediaUrl?(target: MediaTarget): Promise<string>
 }
 
 export interface ImageFitCall {

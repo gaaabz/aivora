@@ -4,6 +4,10 @@ export const REMOTE_PATH = "/remote"
 export const REMOTE_PAIR_PATH = "/remote/pair"
 export const REMOTE_SESSION_PATH = "/remote/session"
 export const REMOTE_PAGE_PATH = "/vincular"
+export const REMOTE_MEDIA_PATH = "/media"
+export const REMOTE_MEDIA_TICKET_PATH = "/media/ticket"
+export const REMOTE_KEY_ITEM = "aivora.session"
+export const IDEMPOTENCY_HEADER = "idempotency-key"
 
 export const REMOTE_NAME_LENGTH = 60
 

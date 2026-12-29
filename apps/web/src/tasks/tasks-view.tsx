@@ -33,7 +33,11 @@ import {
 
 type Notice = { readonly kind: "done" | "failed"; readonly text: string }
 
-export function TasksView(): JSX.Element {
+export function TasksView({
+  initialSelectedId,
+}: {
+  readonly initialSelectedId?: string | undefined
+}): JSX.Element {
   const { status, tasks, error, reload, change } = useTasks()
   const { clients } = useClients()
   const { threads } = useLiveChat()
@@ -43,7 +47,7 @@ export function TasksView(): JSX.Element {
   const [form, setForm] = useState<{ readonly taskId?: string } | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [layout, setLayout] = useState(() => readTasksLayout(browserStorage()))
-  const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
+  const [selectedId, setSelectedId] = useState(initialSelectedId)
   const today = dateKey(useToday())
   const moving = useRef(false)
   useEffect(() => {

@@ -1,8 +1,13 @@
 const electron = require("electron")
 
 const { app, BrowserWindow, session } = electron
-const { AIVORA_PHONE_USERDATA, AIVORA_PHONE_ADDRESS, AIVORA_PHONE_PORT, AIVORA_PHONE_CODE } =
-  process.env
+const {
+  AIVORA_PHONE_USERDATA,
+  AIVORA_PHONE_ADDRESS,
+  AIVORA_PHONE_PORT,
+  AIVORA_PHONE_CODE,
+  AIVORA_PHONE_CLIENT,
+} = process.env
 app.setPath("userData", AIVORA_PHONE_USERDATA)
 
 const FORWARDED = [
@@ -16,6 +21,7 @@ const FORWARDED = [
 const WIDTH = 360
 const HEIGHT = 740
 const KEYBOARD = 330
+const WIDE = 1440
 let pcIsOn = true
 
 async function toPc(request) {
@@ -82,6 +88,25 @@ function measure() {
   }
 }
 
+function seeCard() {
+  const card = document.querySelector("[data-slot-name=client-card]")
+  const toggle = document.querySelector('button[aria-label="Datos del cliente"]')
+  const box = card?.getBoundingClientRect()
+  const meets = (element) => {
+    const { left, right, top, bottom } = element.getBoundingClientRect()
+    return left < box.right && right > box.left && top < box.bottom && bottom > box.top
+  }
+  const others = document.querySelectorAll(
+    "[data-slot-name=composer] *, [data-slot-name=empty-state] *, [data-side-panel], header",
+  )
+  return {
+    shown: card !== null,
+    covers: card === null ? [] : [...others].filter(meets).map((one) => one.tagName),
+    pressed: toggle?.getAttribute("aria-pressed") ?? null,
+    disabled: toggle?.getAttribute("aria-disabled") ?? null,
+  }
+}
+
 async function drive() {
   await app.whenReady()
   session.defaultSession.protocol.handle("https", toPc)
@@ -130,9 +155,9 @@ async function drive() {
     )
     report[stage] = await run(`(${measure})()`)
   }
-  const screen = (height) =>
+  const screen = (height, width = WIDTH) =>
     webContents.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
-      width: WIDTH,
+      width,
       height,
       deviceScaleFactor: 1,
       mobile: true,
@@ -204,6 +229,34 @@ async function drive() {
   await press("Reintentar")
   pcIsOn = true
   await until("the recovery", `!${says("Tu PC no responde")}`)
+
+  const shown = `document.querySelector("[data-slot-name=client-card]") !== null`
+  await run(
+    `localStorage.setItem("aivora.sidebar-client-filter", ${JSON.stringify(AIVORA_PHONE_CLIENT)})`,
+  )
+  await screen(HEIGHT, WIDE)
+  await webContents.loadURL(`${AIVORA_PHONE_ADDRESS}/`)
+  await until("the wide chat", `document.querySelector("[data-slot-name=chat-header]")`)
+  await press("Nuevo chat")
+  await until("the approved piece in the card", `${shown} && ${says("1 aprobada sin fecha")}`)
+  report.card = { wide: await run(`(${seeCard})()`) }
+  await press("Datos del cliente")
+  await until("the closed card", `!(${shown})`)
+  report.card.closed = await run(`(${seeCard})()`)
+  await press("Datos del cliente")
+  await until("the card again", shown)
+  report.card.reopened = await run(`(${seeCard})()`)
+  await press("Barra lateral")
+  await until("the card without room", `!(${shown})`)
+  report.card.panel = await run(`(${seeCard})()`)
+  await press("Barra lateral")
+  await until("the card with room", shown)
+  await screen(HEIGHT)
+  await until(
+    "the phone again",
+    `!(${shown}) && ${button("Abrir chats y secciones")} !== undefined`,
+  )
+  report.card.phone = await run(`(${seeCard})()`)
   return report
 }
 

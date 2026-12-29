@@ -1,4 +1,4 @@
-import { Globe, PanelRight, Plus } from "lucide-react"
+import { Globe, IdCard, PanelRight, Plus } from "lucide-react"
 import type { JSX } from "react"
 
 import { Badge } from "@/components/ui/badge"
@@ -14,12 +14,19 @@ import { useLiveChat } from "./live-chat"
 import { useLote } from "./lote-context"
 import { useStartChat } from "./new-chat-context"
 
+export interface ClientCardToggle {
+  readonly open: boolean
+  readonly fits: boolean
+  readonly onToggle: () => void
+}
+
 export interface ChatHeaderViewProps {
   readonly title: string | null
   readonly client: { readonly name: string; readonly color: string } | null
   readonly browserOpen: boolean
   readonly browserMessage?: string
   readonly panelOpen: boolean
+  readonly clientCard?: ClientCardToggle
   readonly onNewConversation: () => void
   readonly onToggleBrowser: (() => void) | null
   readonly onTogglePanel: () => void
@@ -51,6 +58,7 @@ export function ChatHeaderView({
   browserOpen,
   browserMessage,
   panelOpen,
+  clientCard,
   onNewConversation,
   onToggleBrowser,
   onTogglePanel,
@@ -98,6 +106,25 @@ export function ChatHeaderView({
             <Plus strokeWidth={2} aria-hidden="true" className="size-4" />
           </Button>
         </Hint>
+        {clientCard === undefined ? null : (
+          <Hint
+            label={
+              clientCard.fits ? "Datos del cliente" : "No hay espacio para los datos del cliente"
+            }
+          >
+            <Toggle
+              aria-label="Datos del cliente"
+              aria-disabled={!clientCard.fits}
+              className={`${TOGGLE_CLASS} aria-disabled:opacity-50`}
+              pressed={clientCard.open && clientCard.fits}
+              onPressedChange={() => {
+                if (clientCard.fits) clientCard.onToggle()
+              }}
+            >
+              <IdCard strokeWidth={1.8} aria-hidden="true" className="size-4" />
+            </Toggle>
+          </Hint>
+        )}
         {onToggleBrowser === null ? null : (
           <Hint label={browserMessage ?? "Navegador"}>
             <Toggle
@@ -125,7 +152,7 @@ export function ChatHeaderView({
   )
 }
 
-export function ChatHeader(): JSX.Element {
+export function ChatHeader({ clientCard }: Pick<ChatHeaderViewProps, "clientCard">): JSX.Element {
   const { activeConversationId } = useActiveConversation()
   const { threads } = useLiveChat()
   const thread = threads?.find((candidate) => candidate.id === activeConversationId)
@@ -140,6 +167,7 @@ export function ChatHeader(): JSX.Element {
       browserOpen={browser.state.open}
       {...(browser.state.message === null ? {} : { browserMessage: browser.state.message })}
       panelOpen={lote.state.open}
+      {...(clientCard === undefined ? {} : { clientCard })}
       onNewConversation={startChat}
       onToggleBrowser={isRemote() ? null : browser.toggle}
       onTogglePanel={lote.toggle}

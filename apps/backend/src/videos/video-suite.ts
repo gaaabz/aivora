@@ -1,6 +1,13 @@
 import { existsSync } from "node:fs"
+import { release } from "node:os"
 import { join } from "node:path"
-import type { InstallablePart, SuitePart, VideoDownload, VideoStatus } from "@aivora/contracts"
+import {
+  type InstallablePart,
+  PART_SYSTEMS,
+  type SuitePart,
+  type VideoDownload,
+  type VideoStatus,
+} from "@aivora/contracts"
 import { AgentToolError } from "../agent-tools/agent-tool.ts"
 import {
   type Artifact,
@@ -23,18 +30,25 @@ export interface DesignFont extends Artifact {
   readonly style: string
 }
 
-export interface BrowserPins {
+export type Builds<T> = Readonly<Partial<Record<string, T>>>
+
+export interface BrowserBuild {
   readonly version: string
   readonly installedBytes: number
-  readonly chromeVersion: string
   readonly chrome: Artifact
+}
+
+export interface BrowserPins {
+  readonly chromeVersion: string
+  readonly builds: Builds<BrowserBuild>
   readonly fonts: readonly DesignFont[]
   readonly licenses: readonly Artifact[]
 }
 
-export interface FfmpegPins {
+export interface FfmpegBuild {
   readonly version: string
   readonly installedBytes: number
+  readonly source: string
   readonly license: string
   readonly author: string
   readonly sourceCode: string
@@ -48,9 +62,8 @@ interface CreditedArtifact extends Artifact {
 
 export interface SpeechPins {
   readonly version: string
-  readonly installedBytes: number
   readonly license: string
-  readonly engine: CreditedArtifact
+  readonly builds: Builds<{ readonly installedBytes: number; readonly engine: CreditedArtifact }>
   readonly model: CreditedArtifact
   readonly detector: CreditedArtifact
   readonly font: CreditedArtifact
@@ -59,9 +72,12 @@ export interface SpeechPins {
 
 export interface SuitePins {
   readonly version: string
-  readonly installedBytes: number
+  readonly builds: Builds<{
+    readonly installedBytes: number
+    readonly packages: readonly Artifact[]
+  }>
   readonly browser: BrowserPins
-  readonly ffmpeg: FfmpegPins
+  readonly ffmpeg: { readonly builds: Builds<FfmpegBuild> }
   readonly speech: SpeechPins
   readonly packages: readonly Artifact[]
 }
@@ -121,7 +137,7 @@ export interface VideoSuiteOptions {
   readonly env?: Record<string, string | undefined>
   readonly fetch?: typeof fetch
   readonly extract?: Extract
-  readonly supported?: boolean
+  readonly system?: string | undefined
 }
 
 type VideoPiece = "browser" | "engine" | "ffmpeg" | "speech"
@@ -136,7 +152,7 @@ interface Step {
 }
 
 const GSAP = "dist/vendor/npm/gsap@3.15.0/dist/gsap.min.js"
-const EXECUTABLE = "chrome-headless-shell.exe"
+const FIRST_DARWIN = 22
 const MODEL_HOST = ".hf.co"
 const RUNTIME = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "vcomp140.dll"]
 const NO_RUNTIME =
@@ -146,57 +162,10 @@ function sizeOf(artifacts: readonly Artifact[]): number {
   return artifacts.reduce((sum, { bytes }) => sum + bytes, 0)
 }
 
-export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
-  const { version, installedBytes, browser, ffmpeg, speech, packages } = options.pins ?? VIDEO_SUITE
-  const env = options.env ?? process.env
-  const doFetch = options.fetch ?? fetch
-  const extract =
-    options.extract ?? extractWithTar(env, ["--strip-components=1", "--exclude=*/bin/ffplay.exe"])
-  const extractSpeech =
-    options.extract ??
-    extractWithTar(env, [
-      "--strip-components=1",
-      "*/whisper-cli.exe",
-      "*/whisper.dll",
-      "*/ggml*.dll",
-    ])
-  const supported = options.supported ?? (process.platform === "win32" && process.arch === "x64")
-  const suites = options.dir === undefined ? undefined : join(options.dir, "suites")
-  const home = suites === undefined ? undefined : join(suites, "video", version)
-  const browserHome = suites === undefined ? undefined : join(suites, "browser", browser.version)
-  const ffmpegHome = suites === undefined ? undefined : join(suites, "ffmpeg", ffmpeg.version)
-  const speechHome = suites === undefined ? undefined : join(suites, "speech", speech.version)
-  const browserFiles = [browser.chrome, ...browser.fonts, ...browser.licenses]
-  const engine = packages.find(({ path }) => path === "node_modules/hyperframes")?.bytes ?? 0
-  const browserDownloads: readonly VideoDownload[] = [
+function speechDownloads(speech: SpeechPins, engine: CreditedArtifact): readonly VideoDownload[] {
+  return [
     {
-      name: `Chrome Headless Shell ${browser.chromeVersion}`,
-      source: "storage.googleapis.com",
-      bytes: browser.chrome.bytes,
-    },
-    {
-      name: `${new Set(browser.fonts.map(({ family }) => family)).size} tipos de letra libres`,
-      source: "raw.githubusercontent.com",
-      bytes: sizeOf(browserFiles) - browser.chrome.bytes,
-    },
-  ]
-  const videoDownloads: readonly VideoDownload[] = [
-    { name: `HyperFrames ${version}`, source: "registry.npmjs.org", bytes: engine },
-    {
-      name: `${packages.length - 1} dependencias de HyperFrames`,
-      source: "registry.npmjs.org",
-      bytes: sizeOf(packages) - engine,
-    },
-  ]
-  const ffmpegDownload: VideoDownload = {
-    name: `FFmpeg y FFprobe ${ffmpeg.version}`,
-    source: "github.com/GyanD/codexffmpeg",
-    bytes: ffmpeg.archive.bytes,
-    legal: { license: ffmpeg.license, author: ffmpeg.author, sourceCode: ffmpeg.sourceCode },
-  }
-  const speechDownloads: readonly VideoDownload[] = [
-    {
-      ...speech.engine,
+      ...engine,
       name: `Motor de voz whisper.cpp ${speech.version}`,
       source: "github.com/ggml-org/whisper.cpp",
       license: speech.license,
@@ -225,31 +194,130 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
     bytes,
     legal: { license, author, sourceCode },
   }))
-  let failure: { readonly part: SuitePart; readonly message: string } | undefined
+}
+
+export function systemOf(platform: string, arch: string, kernel: string): string | undefined {
+  return platform === "darwin" && Number.parseInt(kernel, 10) < FIRST_DARWIN
+    ? undefined
+    : `${platform}-${arch}`
+}
+
+export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
+  const { version, builds, browser, ffmpeg, speech, packages } = options.pins ?? VIDEO_SUITE
+  const system = options.system ?? systemOf(process.platform, process.arch, release()) ?? ""
+  const engineBuild = builds[system]
+  const browserBuild = browser.builds[system]
+  const ffmpegBuild = ffmpeg.builds[system]
+  const speechBuild = speech.builds[system]
+  const supports: Readonly<Record<SuitePart, boolean>> = {
+    browser: browserBuild !== undefined,
+    ffmpeg: ffmpegBuild !== undefined,
+    video: ![browserBuild, engineBuild, ffmpegBuild].includes(undefined),
+    speech: ![speechBuild, ffmpegBuild].includes(undefined),
+  }
+  const program = (name: string): string => (system.startsWith("win32") ? `${name}.exe` : name)
+  const executable = program("chrome-headless-shell")
+  const env = options.env ?? process.env
+  const doFetch = options.fetch ?? fetch
+  const extract =
+    options.extract ?? extractWithTar(env, ["--strip-components=1", "--exclude=*/bin/ffplay.exe"])
+  const extractSpeech =
+    options.extract ??
+    extractWithTar(env, [
+      "--strip-components=1",
+      "*/whisper-cli.exe",
+      "*/whisper.dll",
+      "*/ggml*.dll",
+    ])
+  const suites = options.dir === undefined ? undefined : join(options.dir, "suites")
+  const home = suites === undefined ? undefined : join(suites, "video", version)
+  const browserHome =
+    suites === undefined || browserBuild === undefined
+      ? undefined
+      : join(suites, "browser", browserBuild.version)
+  const ffmpegHome =
+    suites === undefined || ffmpegBuild === undefined
+      ? undefined
+      : join(suites, "ffmpeg", ffmpegBuild.version)
+  const speechHome = suites === undefined ? undefined : join(suites, "speech", speech.version)
+  const letters = [...browser.fonts, ...browser.licenses]
+  const enginePackages = [...packages, ...(engineBuild?.packages ?? [])]
+  const engine = packages.find(({ path }) => path === "node_modules/hyperframes")?.bytes ?? 0
   const pieces: Record<VideoPiece, Pick<InstallablePart, "downloads" | "installedBytes">> = {
-    browser: { downloads: browserDownloads, installedBytes: browser.installedBytes },
-    engine: { downloads: videoDownloads, installedBytes },
-    ffmpeg: { downloads: [ffmpegDownload], installedBytes: ffmpeg.installedBytes },
+    browser: {
+      downloads:
+        browserBuild === undefined
+          ? []
+          : [
+              {
+                name: `Chrome Headless Shell ${browser.chromeVersion}`,
+                source: "storage.googleapis.com",
+                bytes: browserBuild.chrome.bytes,
+              },
+              {
+                name: `${new Set(browser.fonts.map(({ family }) => family)).size} tipos de letra libres`,
+                source: "raw.githubusercontent.com",
+                bytes: sizeOf(letters),
+              },
+            ],
+      installedBytes: browserBuild?.installedBytes ?? 0,
+    },
+    engine: {
+      downloads:
+        engineBuild === undefined
+          ? []
+          : [
+              { name: `HyperFrames ${version}`, source: "registry.npmjs.org", bytes: engine },
+              {
+                name: `${enginePackages.length - 1} dependencias de HyperFrames`,
+                source: "registry.npmjs.org",
+                bytes: sizeOf(enginePackages) - engine,
+              },
+            ],
+      installedBytes: engineBuild?.installedBytes ?? 0,
+    },
+    ffmpeg: {
+      downloads:
+        ffmpegBuild === undefined
+          ? []
+          : [
+              {
+                name: `FFmpeg y FFprobe ${ffmpegBuild.version}`,
+                source: ffmpegBuild.source,
+                bytes: ffmpegBuild.archive.bytes,
+                legal: {
+                  license: ffmpegBuild.license,
+                  author: ffmpegBuild.author,
+                  sourceCode: ffmpegBuild.sourceCode,
+                },
+              },
+            ],
+      installedBytes: ffmpegBuild?.installedBytes ?? 0,
+    },
     speech: {
-      downloads: speechDownloads,
-      installedBytes: speech.installedBytes,
+      downloads: speechBuild === undefined ? [] : speechDownloads(speech, speechBuild.engine),
+      installedBytes: speechBuild?.installedBytes ?? 0,
     },
   }
+  let failure: { readonly part: SuitePart; readonly message: string } | undefined
   let percent = 0
   let running:
     | { readonly part: SuitePart; readonly stop: AbortController; readonly done: Promise<void> }
     | undefined
 
   function browserPath(): string | undefined {
-    if (home === undefined || browserHome === undefined) return undefined
-    if (isInstalled(browserHome)) return join(browserHome, browser.chrome.path, EXECUTABLE)
-    const earlier = join(home, browser.chrome.path, EXECUTABLE)
+    if (home === undefined || browserHome === undefined || browserBuild === undefined) {
+      return undefined
+    }
+    const { path } = browserBuild.chrome
+    if (isInstalled(browserHome)) return join(browserHome, path, executable)
+    const earlier = join(home, path, executable)
     return isInstalled(home) && existsSync(earlier) ? earlier : undefined
   }
 
   function installed(part: SuitePart): boolean {
-    if (browserHome === undefined) return false
-    if (part === "browser") return isInstalled(browserHome)
+    if (!supports[part]) return false
+    if (part === "browser") return browserHome !== undefined && isInstalled(browserHome)
     if (part === "speech") return missingForSpeech().length === 0
     return part === "ffmpeg" ? !missing().includes("ffmpeg") : missing().length === 0
   }
@@ -291,45 +359,45 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
   }
 
   function stateOf(part: SuitePart): InstallablePart["install"] {
-    if (installed(part)) return { state: "installed" }
     if (running?.part === part) return { state: "installing", percent }
+    if (installed(part)) return { state: "installed" }
     return failure?.part === part
       ? { state: "failed", message: failure.message }
       : { state: "absent" }
   }
 
   function stepsFor(part: SuitePart): readonly Step[] {
-    if (
-      home === undefined ||
-      browserHome === undefined ||
-      ffmpegHome === undefined ||
-      speechHome === undefined
-    ) {
-      return []
-    }
     const lacking = part === "video" ? missing() : part === "speech" ? missingForSpeech() : [part]
     return [
-      ...(lacking.includes("browser")
-        ? [{ target: browserHome, version: browser.version, artifacts: browserFiles }]
+      ...(lacking.includes("browser") && browserHome !== undefined && browserBuild !== undefined
+        ? [
+            {
+              target: browserHome,
+              version: browserBuild.version,
+              artifacts: [browserBuild.chrome, ...letters],
+            },
+          ]
         : []),
-      ...(lacking.includes("engine") ? [{ target: home, version, artifacts: packages }] : []),
-      ...(lacking.includes("ffmpeg")
+      ...(lacking.includes("engine") && home !== undefined && engineBuild !== undefined
+        ? [{ target: home, version, artifacts: enginePackages }]
+        : []),
+      ...(lacking.includes("ffmpeg") && ffmpegHome !== undefined && ffmpegBuild !== undefined
         ? [
             {
               target: ffmpegHome,
-              version: ffmpeg.version,
-              artifacts: [ffmpeg.archive],
+              version: ffmpegBuild.version,
+              artifacts: [ffmpegBuild.archive],
               redirectHosts: RELEASE_REDIRECT_HOSTS,
             },
           ]
         : []),
-      ...(lacking.includes("speech")
+      ...(lacking.includes("speech") && speechHome !== undefined && speechBuild !== undefined
         ? [
             {
               target: speechHome,
               version: speech.version,
               artifacts: [
-                speech.engine,
+                speechBuild.engine,
                 speech.model,
                 speech.detector,
                 speech.font,
@@ -361,10 +429,10 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
   }
 
   function ffmpegTools(): FfmpegTools | undefined {
-    if (!supported || ffmpegHome === undefined || !isInstalled(ffmpegHome)) return undefined
+    if (ffmpegHome === undefined || !isInstalled(ffmpegHome)) return undefined
     return {
-      ffmpeg: join(ffmpegHome, "bin", "ffmpeg.exe"),
-      ffprobe: join(ffmpegHome, "bin", "ffprobe.exe"),
+      ffmpeg: join(ffmpegHome, "bin", program("ffmpeg")),
+      ffprobe: join(ffmpegHome, "bin", program("ffprobe")),
     }
   }
 
@@ -373,30 +441,31 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
     return RUNTIME.some((file) => !existsSync(join(system, file)))
   }
 
-  function requireSupport(what: string): void {
-    if (supported) return
+  function requireSupport(part: SuitePart, what: string): void {
+    if (supports[part]) return
     throw new AgentToolError(
       "video_unsupported",
-      `Aivora solo puede crear ${what} en Windows de 64 bits.`,
+      `Aivora solo puede crear ${what} en ${PART_SYSTEMS[part]}.`,
     )
   }
 
   return {
     version,
     status: () => ({
-      supported,
+      supported: supports.video,
       install: stateOf("video"),
       ...videoPart(),
       browser: {
+        supported: supports.browser,
         install: stateOf("browser"),
-        downloads: browserDownloads,
-        installedBytes: browser.installedBytes,
+        ...pieces.browser,
       },
-      ffmpeg: { install: stateOf("ffmpeg"), ...pieces.ffmpeg },
-      speech: { install: stateOf("speech"), ...speechPart() },
+      ffmpeg: { supported: supports.ffmpeg, install: stateOf("ffmpeg"), ...pieces.ffmpeg },
+      speech: { supported: supports.speech, install: stateOf("speech"), ...speechPart() },
     }),
     install(part) {
-      if (home === undefined || !supported || running !== undefined || installed(part)) return false
+      if (home === undefined || !supports[part] || running !== undefined || installed(part))
+        return false
       if (part === "speech" && lacksRuntime()) {
         failure = { part, message: NO_RUNTIME }
         return false
@@ -419,7 +488,7 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
       await running?.done
     },
     tools() {
-      requireSupport("vídeos")
+      requireSupport("video", "vídeos")
       const chrome = browserPath()
       const ffmpegs = ffmpegTools()
       if (
@@ -443,20 +512,21 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
     },
     ffmpegTools,
     speechTools() {
-      requireSupport("subtítulos")
+      requireSupport("speech", "subtítulos")
       if (speechHome === undefined || !installed("speech")) {
         throw new MissingPartError("speech_missing", "speech", "Falta instalar el motor de voz.")
       }
       return {
-        cli: join(speechHome, "whisper-cli.exe"),
+        cli: join(speechHome, program("whisper-cli")),
         model: join(speechHome, speech.model.path, speech.model.file ?? ""),
         detector: join(speechHome, speech.detector.path, speech.detector.file ?? ""),
         font: join(speechHome, speech.font.path, speech.font.file ?? ""),
       }
     },
     designTools() {
-      requireSupport("imágenes diseñadas")
-      if (browserHome === undefined || !installed("browser")) {
+      requireSupport("browser", "imágenes diseñadas")
+      const chrome = browserBuild?.chrome
+      if (browserHome === undefined || chrome === undefined || !installed("browser")) {
         throw new MissingPartError(
           "browser_missing",
           "browser",
@@ -464,7 +534,7 @@ export function createVideoSuite(options: VideoSuiteOptions): VideoSuite {
         )
       }
       return {
-        browser: join(browserHome, browser.chrome.path, EXECUTABLE),
+        browser: join(browserHome, chrome.path, executable),
         fonts: join(browserHome, "fonts"),
       }
     },

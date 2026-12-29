@@ -1861,7 +1861,7 @@ describe("a program that is not installed", () => {
     suite = fakeSuite({
       status: () => {
         const status = ready.status()
-        return { ...status, supported, browser: { ...status.browser, install } }
+        return { ...status, browser: { ...status.browser, supported, install } }
       },
       designTools: () => {
         if (install.state === "installed") return ready.designTools()

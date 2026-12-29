@@ -1,4 +1,4 @@
-import { DICTATION_SECONDS } from "@aivora/contracts"
+import { DICTATION_SECONDS, PART_SYSTEMS } from "@aivora/contracts"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { askVideo, readVideoBridge } from "@/media/video-status"
@@ -30,8 +30,8 @@ async function engineInstalled(): Promise<boolean> {
     undefined,
   )
   if (!outcome.ok) throw new Error(outcome.message)
-  const { supported, speech } = outcome.status
-  if (!supported) throw new Error("El dictado solo funciona en Windows de 64 bits.")
+  const { speech } = outcome.status
+  if (!speech.supported) throw new Error(`El dictado solo funciona en ${PART_SYSTEMS.speech}.`)
   return speech.install.state === "installed"
 }
 

@@ -2,7 +2,12 @@ import { spawn } from "node:child_process"
 import { constants, setPriority } from "node:os"
 import { dirname } from "node:path"
 import type { Readable } from "node:stream"
-import { type AudioFormat, type ConversionProgress, LIBRARY_LIMITS } from "@aivora/contracts"
+import {
+  type AudioFormat,
+  type ConversionProgress,
+  LIBRARY_LIMITS,
+  PART_SYSTEMS,
+} from "@aivora/contracts"
 import { type Fields, isFields } from "../agent-tools/agent-tool.ts"
 import { killTree } from "../providers/probe-cli.ts"
 import { mp4FileInfo } from "../videos/mp4.ts"
@@ -368,7 +373,7 @@ export function createMediaConverter({
           supported ? "converter_missing" : "library_failed",
           supported
             ? `Para ${use} falta instalar FFmpeg en Ajustes › Vídeo e imágenes.`
-            : `Para ${use} hace falta FFmpeg, que Aivora solo puede instalar en Windows de 64 bits.`,
+            : `Para ${use} hace falta FFmpeg, que Aivora solo puede instalar en ${PART_SYSTEMS.ffmpeg}.`,
         ),
       )
     }

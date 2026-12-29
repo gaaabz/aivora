@@ -104,7 +104,7 @@ export function VoicePane({
           <span className="flex-none text-xs text-[#A1A1AA]">
             {status === undefined
               ? (error ?? "Consultando…")
-              : status.supported
+              : status.speech.supported
                 ? installText(status.speech)
                 : "No disponible en este equipo"}
           </span>

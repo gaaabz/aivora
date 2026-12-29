@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   createVideoSuite,
   type SuitePins,
+  systemOf,
   VIDEO_SUITE,
   type VideoSuiteOptions,
 } from "../src/videos/video-suite.ts"
@@ -28,20 +29,29 @@ const ARTIFACT = {
 const CREDIT = { author: "Autor", sourceCode: "https://source.example.test" }
 const PINS: SuitePins = {
   version: "1.0.0",
-  installedBytes: 10,
+  builds: { "win32-x64": { installedBytes: 10, packages: [] } },
   ffmpeg: {
-    version: "9",
-    installedBytes: 7,
-    license: "GPLv3",
-    author: "Autor",
-    sourceCode: "https://source.example.test",
-    archive: { ...ARTIFACT, path: "" },
+    builds: {
+      "win32-x64": {
+        ...CREDIT,
+        version: "9",
+        installedBytes: 7,
+        license: "GPLv3",
+        source: "ffmpeg.example.test",
+        archive: { ...ARTIFACT, path: "" },
+      },
+    },
   },
   browser: {
-    version: "2",
-    installedBytes: 5,
     chromeVersion: "2",
-    chrome: { ...ARTIFACT, path: "browser" },
+    builds: {
+      "win32-x64": { version: "2", installedBytes: 5, chrome: { ...ARTIFACT, path: "browser" } },
+      "darwin-arm64": {
+        version: "2-mac",
+        installedBytes: 4,
+        chrome: { ...ARTIFACT, path: "browser" },
+      },
+    },
     fonts: [
       {
         ...ARTIFACT,
@@ -56,9 +66,10 @@ const PINS: SuitePins = {
   },
   speech: {
     version: "3",
-    installedBytes: 3,
     license: "MIT",
-    engine: { ...ARTIFACT, ...CREDIT, path: "" },
+    builds: {
+      "win32-x64": { installedBytes: 3, engine: { ...ARTIFACT, ...CREDIT, path: "" } },
+    },
     model: { ...ARTIFACT, ...CREDIT, path: "models", file: "model.bin" },
     detector: { ...ARTIFACT, ...CREDIT, path: "models", file: "detector.bin" },
     font: { ...ARTIFACT, ...CREDIT, path: "fonts", file: "Bold.ttf" },
@@ -82,7 +93,7 @@ function suite(options: Partial<VideoSuiteOptions> = {}) {
     dir,
     pins: PINS,
     env: { PATH: "" },
-    supported: true,
+    system: "win32-x64",
     fetch: async () => new Response(BODY),
     extract: async (_archive, into) => writeFileSync(join(into, "file"), "x"),
     ...options,
@@ -96,14 +107,16 @@ async function settled(target: ReturnType<typeof suite>) {
 
 describe("the pinned video tools", () => {
   it("pins every download by exact address, size and sha256", () => {
-    const { chrome, fonts, licenses } = VIDEO_SUITE.browser
-    const { engine, model, detector, font, fontLicense } = VIDEO_SUITE.speech
+    const { builds, fonts, licenses } = VIDEO_SUITE.browser
+    const { model, detector, font, fontLicense } = VIDEO_SUITE.speech
     for (const { url, sha256, bytes, path } of [
-      chrome,
+      ...Object.values(builds).flatMap((build) => build?.chrome ?? []),
       ...fonts,
       ...licenses,
-      VIDEO_SUITE.ffmpeg.archive,
-      ...[engine, model, detector, font, fontLicense],
+      ...Object.values(VIDEO_SUITE.ffmpeg.builds).flatMap((build) => build?.archive ?? []),
+      ...Object.values(VIDEO_SUITE.speech.builds).flatMap((build) => build?.engine ?? []),
+      ...[model, detector, font, fontLicense],
+      ...Object.values(VIDEO_SUITE.builds).flatMap((build) => build?.packages ?? []),
       ...VIDEO_SUITE.packages,
     ]) {
       expect(url).toMatch(
@@ -117,6 +130,27 @@ describe("the pinned video tools", () => {
       expect(licenses.map(({ file }) => file)).toContain(`${family.replaceAll(" ", "")}-OFL.txt`)
     }
     expect(VIDEO_SUITE.packages.map(({ path }) => path)).toContain("node_modules/hyperframes")
+  })
+
+  it("keeps on Windows the folders and files of whoever already has the tools", () => {
+    const { builds, browser, ffmpeg, speech, packages, version } = VIDEO_SUITE
+    expect([
+      version,
+      browser.builds["win32-x64"]?.version,
+      ffmpeg.builds["win32-x64"]?.version,
+      speech.version,
+      packages.length + (builds["win32-x64"]?.packages.length ?? 0),
+    ]).toEqual(["0.10.63", "158.0.8127.107-1", "9.1", "1.9.2", 80])
+  })
+
+  it("gives each Mac its own browser, and none to a macOS that cannot open it", () => {
+    for (const arch of ["arm64", "x64"]) {
+      const build = VIDEO_SUITE.browser.builds[systemOf("darwin", arch, "22.0.0") ?? ""]
+      expect(build?.chrome.url).toContain(`/mac-${arch}/`)
+      expect(build?.version).toContain(arch)
+    }
+    expect(systemOf("darwin", "x64", "21.6.0")).toBeUndefined()
+    expect(systemOf("win32", "x64", "10.0.26100")).toBe("win32-x64")
   })
 })
 
@@ -284,8 +318,35 @@ describe("the video suite", () => {
       ffmpeg: join(bin, "ffmpeg.exe"),
       ffprobe: join(bin, "ffprobe.exe"),
     })
-    const other = suite({ supported: false })
+    const other = suite({ system: "linux-x64" })
     expect(other.install("video")).toBe(false)
     expect(() => other.tools()).toThrow(expect.objectContaining({ code: "video_unsupported" }))
+  })
+
+  it("offers on a Mac only the browser for designed images", async () => {
+    const fetched = vi.fn(async () => new Response(BODY))
+    const mac = suite({ system: "darwin-arm64", fetch: fetched })
+    const none = { supported: false, install: { state: "absent" }, downloads: [] }
+    expect(mac.status()).toMatchObject({
+      supported: false,
+      browser: { supported: true, installedBytes: 4 },
+      ffmpeg: none,
+      speech: none,
+    })
+    for (const part of ["video", "ffmpeg", "speech"] as const) {
+      expect(mac.install(part)).toBe(false)
+    }
+    expect(fetched).not.toHaveBeenCalled()
+    expect(mac.ffmpegTools()).toBeUndefined()
+    for (const refused of [mac.tools, mac.speechTools]) {
+      expect(refused).toThrow(expect.objectContaining({ code: "video_unsupported" }))
+    }
+    expect(mac.install("browser")).toBe(true)
+    await vi.waitFor(() => expect(mac.status().browser.install).toEqual({ state: "installed" }))
+    expect(fetched).toHaveBeenCalledTimes(3)
+    expect(mac.designTools().browser).toBe(
+      join(dir, "suites", "browser", "2-mac", "browser", "chrome-headless-shell"),
+    )
+    expect(mac.status()).toMatchObject({ install: { state: "absent" }, partial: false })
   })
 })

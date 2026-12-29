@@ -25,6 +25,7 @@ const FLAGS = [
   "--hide-scrollbars",
   "--host-resolver-rules=MAP * ~NOTFOUND",
   "--mute-audio",
+  "--use-mock-keychain",
 ]
 
 export interface ChromePage {
@@ -48,6 +49,8 @@ function browserEnvironment(temporary: string): Record<string, string> {
     TMP: temporary,
     LOCALAPPDATA: temporary,
     USERPROFILE: temporary,
+    HOME: temporary,
+    TMPDIR: temporary,
   }
 }
 

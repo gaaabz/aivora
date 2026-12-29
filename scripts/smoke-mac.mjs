@@ -1,5 +1,5 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process"
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -100,6 +100,30 @@ async function quit(window) {
 
 const visible = (window) => window.run("document.visibilityState === 'visible'")
 
+async function installBrowser(window, { browser, ffmpeg, speech }) {
+  expect(
+    browser.supported && !ffmpeg.supported && !speech.supported,
+    "solo se ofrece el navegador de las imágenes diseñadas",
+  )
+  await window.run(`window.aivora.changeVideoSuite("install_browser")`)
+  const install = await until(
+    "la instalación del navegador",
+    async () => {
+      const { status } = await window.run("window.aivora.videoStatus()")
+      return status?.browser.install.state === "installing" ? undefined : status?.browser.install
+    },
+    180,
+  )
+  expect(install.state === "installed", "la app instala el navegador", install)
+  const suites = join(DATA, "suites/browser")
+  const [folder] = readdirSync(suites)
+  const program = join(suites, folder, "browser/chrome-headless-shell")
+  const marks = command("xattr", program)
+  expect(!marks.includes("com.apple.quarantine"), "el navegador no queda en cuarentena", marks)
+  const shown = execFileSync(program, ["--version"], { encoding: "utf8", timeout: 60_000 }).trim()
+  expect(/\d+\.\d+/.test(shown), "macOS permite abrir el navegador instalado", shown)
+}
+
 async function firstOpening() {
   const window = await open()
   expect((await window.run("location.origin")) === ORIGIN, "la interfaz usa su propio origen")
@@ -111,6 +135,7 @@ async function firstOpening() {
   expect(secret.ok, "la bóveda guarda una clave con el llavero", secret)
   const video = await window.run("window.aivora.videoStatus()")
   expect(video.ok && !video.status.supported, "el vídeo se declara no disponible", video)
+  await installBrowser(window, video.status)
   const update = await window.run(`window.aivora.changeAppUpdate("check")`)
   expect(
     ["up-to-date", "available"].includes(update.status) && update.opensDownloadPage,

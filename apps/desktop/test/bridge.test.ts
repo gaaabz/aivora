@@ -42,8 +42,10 @@ describe("the bridge preload exposes on window.aivora", () => {
 
     expect(Object.keys(bridge).sort()).toEqual([
       "appUpdate",
+      "backgroundSettings",
       "browser",
       "changeAppUpdate",
+      "changeBackgroundSettings",
       "changeLote",
       "changeMemory",
       "changeProviderSetup",

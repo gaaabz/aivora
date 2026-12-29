@@ -173,7 +173,10 @@ async function main(): Promise<void> {
   })
   const brand = new BrandStore({ ...sessionDir, clients })
   const suite = createVideoSuite(sessionDir)
-  const converter = createMediaConverter({ tools: suite.ffmpegTools })
+  const converter = createMediaConverter({
+    tools: suite.ffmpegTools,
+    supported: suite.status().supported,
+  })
   const fit = createImageFitter(createIpcBrowserPort())
   library = new LibraryStore({
     ...sessionDir,

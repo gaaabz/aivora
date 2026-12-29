@@ -9,7 +9,10 @@ import { OFFICIAL_SOURCE } from "./lib/release-source.mjs"
 
 const ROOT = join(import.meta.dirname, "..")
 const APP_BINARY = "Aivora.exe"
+const MAC_APP = `${APP_NAME}.app`
+const MAC_LICENSES = `${MAC_APP}/Contents/Resources/LICENSES.chromium.html`
 const UPDATE_SOURCE = "resources/app-update.yml"
+const MAC_UPDATE_SOURCE = `${MAC_APP}/Contents/Resources/app-update.yml`
 const TOOL_EMAILS = ["noreply@github.com", "t3code@users.noreply.github.com"]
 
 const NAMES = [
@@ -82,6 +85,12 @@ function* packaged(folder) {
   }
 }
 
+function electronName(name) {
+  if (name === APP_BINARY) return "electron.exe"
+  if (name === MAC_LICENSES) return "LICENSES.chromium.html"
+  return name.startsWith(`${MAC_APP}/`) ? name.replaceAll(APP_NAME, "Electron") : name
+}
+
 export function inspectPackage(folder, { owner, machine, runtime }) {
   if (owner.length === 0) throw new Error("Falta el nombre del owner: la revisión no serviría.")
   const rules = [
@@ -98,17 +107,18 @@ export function inspectPackage(folder, { owner, machine, runtime }) {
       ),
     ],
   ]
-  const source = join(folder, UPDATE_SOURCE)
+  const updateSource = existsSync(join(folder, MAC_APP)) ? MAC_UPDATE_SOURCE : UPDATE_SOURCE
+  const source = join(folder, updateSource)
   const official =
     existsSync(source) && sortedLines(readFileSync(source, "utf8")) === sortedLines(OFFICIAL_SOURCE)
   const findings = official
     ? []
-    : [{ name: UPDATE_SOURCE, reason: "origen de las actualizaciones distinto del oficial" }]
+    : [{ name: updateSource, reason: "origen de las actualizaciones distinto del oficial" }]
   let files = 0
   for (const { name, data } of packaged(folder)) {
     files += 1
-    if (official && name === UPDATE_SOURCE) continue
-    const electron = join(runtime, name === APP_BINARY ? "electron.exe" : name)
+    if (official && name === updateSource) continue
+    const electron = join(runtime, electronName(name))
     const original = existsSync(electron) ? readFileSync(electron) : undefined
     if (original?.equals(data)) continue
     for (const [reason, pattern] of NAMES) if (pattern.test(name)) findings.push({ name, reason })

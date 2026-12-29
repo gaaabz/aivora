@@ -18,6 +18,14 @@ hour. Publishing a release is what reaches the people who already have it.
 
 If the workflow fails nothing is attached and nobody is offered the version. Fix it and publish the next number.
 
+The **macOS installer** workflow runs on its own at the same time. It attaches `Aivora-X.Y.Z-mac-arm64.dmg` (Apple
+Silicon) and `Aivora-X.Y.Z-mac-x64.dmg` (Intel), and last `latest-mac.yml`, which announces the version to the Macs.
+Windows never waits for it: if it fails, the Windows release is complete and the Macs say they are up to date. Run
+its failed jobs again to add the files to the same release.
+
+On macOS the app only shows the notice and opens the page of the release. It reads the version number from
+`latest-mac.yml` and downloads nothing.
+
 ## If a version is bad
 
 Publish a higher version with the fix. The app never goes back to a lower one. Marking the bad release as a
@@ -29,11 +37,16 @@ pre-release stops new computers from getting it, and does not change the ones th
   a variable, an argument or a data file, and the workflow checks it on the package it attaches.
 - `latest.yml` and the installer come over HTTPS, and the installer must match the SHA-512 of `latest.yml`.
   A file that does not match is thrown away and the installed version keeps working.
-- Updating replaces the program only. The data in `%APPDATA%\Aivora` is not touched.
+- Updating replaces the program only. The data in `%APPDATA%\Aivora`, or `~/Library/Application Support/Aivora` on
+  macOS, is not touched.
 
 ## What does not protect it
 
-The installer has no code signature. The SHA-512 proves that the file arrived whole, not who published it, because
+The macOS app has an ad-hoc signature, without an Apple certificate. It lets the app open on Apple Silicon and shows
+that its files are complete, but macOS cannot check who published it. Each version has a different signature, so the
+keychain asks again for permission after an update.
+
+The Windows installer has no code signature. The SHA-512 proves that the file arrived whole, not who published it, because
 it comes from the same place as the file. **Whoever controls this repository can send code to every computer that
 has Aivora.** So:
 

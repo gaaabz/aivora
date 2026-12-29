@@ -215,6 +215,31 @@ describe("the content check", () => {
     rmSync(electron, { recursive: true })
   })
 
+  it("checks a macOS package against the files of Electron", () => {
+    const electron = mkdtempSync(join(tmpdir(), "aivora-electron-"))
+    const contents = "Aivora.app/Contents"
+    const helper = "Frameworks/Aivora Helper (GPU).app/Contents/MacOS/Aivora Helper (GPU)"
+    const original = join(
+      electron,
+      "Electron.app/Contents",
+      helper.replaceAll("Aivora", "Electron"),
+    )
+    const own = "/Users/compilador/x the FFmpeg developers"
+    mkdirSync(dirname(original), { recursive: true })
+    writeFileSync(original, `${own} firma de Electron`)
+    writeFileSync(join(electron, "LICENSES.chromium.html"), own)
+    rmSync(join(folder, SOURCE))
+    write(`${contents}/${helper}`, `${own} otra firma`)
+    write(`${contents}/Resources/LICENSES.chromium.html`, own)
+    const missing = "origen de las actualizaciones distinto del oficial"
+    expect(check(electron)).toEqual([`${contents}/Resources/app-update.yml: ${missing}`])
+    write(`${contents}/Resources/app-update.yml`, OFFICIAL_SOURCE)
+    expect(check(electron)).toEqual([])
+    write(`${contents}/${helper}`, `${own} ${OWNER}`)
+    expect(check(electron)).toEqual([`${contents}/${helper}: nombre o correo del owner`])
+    rmSync(electron, { recursive: true })
+  })
+
   it("looks inside app.asar", () => {
     const secret = Buffer.from('path = "/home/persona/x"')
     const files = {

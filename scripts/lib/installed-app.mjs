@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join, relative, resolve } from "node:path"
 
-const { APPDATA, LOCALAPPDATA, SystemRoot, USERPROFILE } = process.env
+const { APPDATA = "", LOCALAPPDATA = "", SystemRoot, USERPROFILE = "" } = process.env
 export const debugging = { port: 9333 }
 export const ORIGIN = "aivora://app"
 const INSTALLED = join(LOCALAPPDATA, "Programs", "aivora")

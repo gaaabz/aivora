@@ -24,6 +24,7 @@ function state(change: Partial<AppUpdateState>): AppUpdateState {
     notes: { items: [], totalItems: 0 },
     downloadPercent: null,
     message: null,
+    opensDownloadPage: false,
     ...change,
   }
 }
@@ -80,6 +81,16 @@ describe("the update button", () => {
       "En desarrollo.",
     )
     expect(versionDescription(downloaded)).toBe("Actualización disponible.")
+  })
+
+  it("offers the download page where the app cannot install the update", () => {
+    const page = state({ ...available, opensDownloadPage: true })
+    expect(nextUpdateAction(page)).toBe("download")
+    expect(updateTooltip(page)).toBe(
+      "Versión 1.1.0 disponible. Pulsa para abrir la página de descarga.",
+    )
+    expect(updateCardTitle(page)).toBe("Versión nueva disponible")
+    expect(updateButtonLabel(page)).toBe("Abrir la descarga")
   })
 
   it("draws the notes as text, with the address of the official release", () => {

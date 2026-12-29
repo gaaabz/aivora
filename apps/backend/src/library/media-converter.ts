@@ -78,6 +78,7 @@ export interface MediaWork {
 
 export interface MediaConverterOptions {
   readonly tools: () => FfmpegTools | undefined
+  readonly supported?: boolean
   readonly videoTimeoutMs?: number
 }
 
@@ -349,6 +350,7 @@ async function run(
 
 export function createMediaConverter({
   tools,
+  supported = true,
   videoTimeoutMs = VIDEO_TIMEOUT_MS,
 }: MediaConverterOptions): MediaConverter {
   const closing = new AbortController()
@@ -363,8 +365,10 @@ export function createMediaConverter({
     if (found === undefined) {
       return Promise.reject(
         new LibraryError(
-          "converter_missing",
-          `Para ${use} falta instalar FFmpeg en Ajustes › Vídeo e imágenes.`,
+          supported ? "converter_missing" : "library_failed",
+          supported
+            ? `Para ${use} falta instalar FFmpeg en Ajustes › Vídeo e imágenes.`
+            : `Para ${use} hace falta FFmpeg, que Aivora solo puede instalar en Windows de 64 bits.`,
         ),
       )
     }

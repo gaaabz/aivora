@@ -27,6 +27,7 @@ export interface AppUpdateState {
   readonly notes: AppUpdateNotes
   readonly downloadPercent: number | null
   readonly message: string | null
+  readonly opensDownloadPage: boolean
 }
 
 export interface AppUpdateBridge {

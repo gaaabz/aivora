@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { type Client, mediaPath, type ProviderStatus } from "@aivora/contracts"
 import { build } from "vite"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { LotesStore } from "../../backend/src/lotes/lotes-store.ts"
 import type { ProviderRegistry } from "../../backend/src/providers/registry.ts"
 import { RequestBroker } from "../../backend/src/providers/request-broker.ts"
@@ -163,10 +163,17 @@ describe("the interface at 360 px with a finger", () => {
         RUN_TIMEOUT_MS,
       ).then(() => adapter.openApproval("ask-1"))
       asking.catch(() => undefined)
-      const report = await visit
+      const answers = vi.spyOn(adapter, "respond")
+      const { tooltips, ...report } = await visit
       expect(report).not.toHaveProperty("failed")
       await asking
 
+      expect(tooltips).toBe(0)
+      expect(answers).toHaveBeenCalledWith(
+        "main",
+        "ask-1",
+        expect.objectContaining({ decision: "accept" }),
+      )
       expect(Object.keys(report)).toEqual(STAGES)
       for (const [stage, seen] of Object.entries(report)) {
         expect(seen, stage).toMatchObject({

@@ -57,7 +57,11 @@ function measure() {
     return left < -1 || right > innerWidth + 1
   })
   const small = all.filter((element) => {
-    if (!element.matches("[data-slot-name=composer] button, [data-slot-name=main] > header button"))
+    if (
+      !element.matches(
+        "[data-slot-name=composer] button, [data-slot-name=main] > header button, [role=dialog] > header button",
+      )
+    )
       return false
     const box = element.getBoundingClientRect()
     const area = getComputedStyle(element, "::after")
@@ -103,6 +107,17 @@ async function drive() {
   const press = async (label) => {
     await until(`the button ${label}`, `${button(label)} !== undefined`)
     await run(`${button(label)}.click()`)
+  }
+  const touch = async (label) => {
+    await until(
+      `nothing over the button ${label}`,
+      `(() => {
+        const one = ${button(label)}
+        const { left, top, width, height } = one.getBoundingClientRect()
+        return one.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+      })()`,
+    )
+    await press(label)
   }
   const says = (text) => `document.body.innerText.includes(${JSON.stringify(text)})`
   const fills = (height) =>
@@ -158,22 +173,25 @@ async function drive() {
   await until("the approval", `${button("Approve")} !== undefined`)
   await look("approval")
   await press("Approve")
-  await until("the answer", `${button("Approve")} === undefined`)
+  await until("the answer", `!${says("Approve")}`)
   await press("Detener generación")
   await until("the stop", `document.querySelector("[data-slot-name=composer-stop]") === null`)
 
   await press("Abrir chats y secciones")
   await until("the chat list", `document.querySelector("[role=dialog] [data-slot-name=sidebar]")`)
   await look("chats")
-  await run(
-    `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
-  )
-  await until("the chat again", `document.querySelector("[role=dialog]") === null`)
+  report.tooltips = await run(`document.querySelectorAll("[role=tooltip]").length`)
+  const closed = `document.querySelector("[role=dialog]") === null`
+  await touch("Cerrar chats y secciones")
+  await until("the chat again", closed)
+  await press("Abrir chats y secciones")
+  await touch("Chat")
+  await until("the chat after its own section", closed)
 
   await press("Revisar en lote")
   await until(
     "the piece image",
-    `document.querySelector("[data-side-panel] img")?.naturalWidth > 0`,
+    `document.querySelector("[data-side-panel] img[data-slot-name=piece-image]")?.naturalWidth > 0`,
   )
   await look("piece")
   await run(`document.querySelector("[data-slot-name=lote-approve]").click()`)

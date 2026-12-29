@@ -424,6 +424,9 @@ export type {
   MemoryEntry,
   MemoryEntryKind,
   MemoryEntryRef,
+  MemoryLesson,
+  MemoryLessonEdit,
+  MemoryLessonRef,
   MemoryOutcome,
   MemoryState,
   MemoryStatus,
@@ -432,6 +435,7 @@ export type {
 export {
   isMemoryAction,
   MAX_MEMORY_QUERY_LENGTH,
+  MEMORY_LESSON_LIMITS,
   parseMemoryEntriesRequest,
 } from "./memory.ts"
 export type {

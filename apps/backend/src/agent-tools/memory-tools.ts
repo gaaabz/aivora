@@ -1,8 +1,14 @@
+import { MEMORY_LESSON_LIMITS } from "@aivora/contracts"
 import type { ConversationMemory } from "../memory/client-memory.ts"
 import { type AgentToolDefinition, AgentToolError, type Fields } from "./agent-tool.ts"
 
 const TYPES = ["preference", "decision", "approval", "rejection", "discovery"] as const
-const LIMITS = { title: 160, content: 4_000, topic: 80, query: 200 } as const
+const LIMITS = {
+  title: MEMORY_LESSON_LIMITS.titleLength,
+  content: MEMORY_LESSON_LIMITS.textLength,
+  topic: 80,
+  query: 200,
+} as const
 
 export interface MemoryTool extends AgentToolDefinition {
   run(input: Fields, memory: ConversationMemory): Promise<unknown>

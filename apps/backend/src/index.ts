@@ -25,6 +25,7 @@ import { LibraryStore } from "./library/library-store.ts"
 import { createMediaConverter } from "./library/media-converter.ts"
 import { LotesStore } from "./lotes/lotes-store.ts"
 import { createMemories } from "./memory/client-memory.ts"
+import { LessonApprovals } from "./memory/lesson-approvals.ts"
 import { createMemoryService, type MemoryService } from "./memory/memory-service.ts"
 import { installParentDeathWatchdog } from "./parent-watchdog.ts"
 import {
@@ -331,7 +332,7 @@ async function main(): Promise<void> {
     publications,
     videos: { studio: videos, audit },
     dictation: createDictation({ ...sessionDir, suite, converter }),
-    memory: { service: memory, audit },
+    memory: { service: memory, approvals: new LessonApprovals(sessionDir), audit },
     providers,
     providerSetup: { service: providerSetup, audit },
     harness: {

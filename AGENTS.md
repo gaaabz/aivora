@@ -106,6 +106,7 @@ Issue numbers here belong to the repository used before this one was public.
   merges `origin/dev` into its branch and pushes, so that they run on the current combination before the TL merges:
   parallel lote issues share `lote-panel.tsx`.
 - UI that T3 Code already has is replicated from its source, with its structure and measures; never approximate it by eye (#283).
+- Tests match a file name, never a fragment of a full temporary path: the random folder name can contain it (#12).
 
 ## Reference repositories
 

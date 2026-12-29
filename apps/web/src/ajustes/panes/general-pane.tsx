@@ -2,6 +2,7 @@ import type { JSX } from "react"
 
 import { VersionSection } from "../../updates/version-section"
 import { type ClientOrder, preferences, usePreferences } from "../preferences"
+import { BackgroundSection } from "./background-section"
 import { NotificationsSection } from "./notifications-pane"
 import {
   SettingsCard,
@@ -89,6 +90,7 @@ export function GeneralPane(): JSX.Element {
           />
         </SettingsCard>
       </SettingsSection>
+      <BackgroundSection />
       <VersionSection />
     </>
   )

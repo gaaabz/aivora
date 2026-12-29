@@ -28,14 +28,16 @@ solo si lo aceptas.
 
 ## Instalación
 
-**Todavía no hay ninguna versión publicada.** Cuando la haya:
-
-1. Descarga `Aivora-Setup-X.Y.Z-x64.exe` desde la página de
-   [versiones](https://github.com/gaaabz/aivora/releases).
+1. Descarga `Aivora-Setup-X.Y.Z-x64.exe` desde la
+   [última versión publicada](https://github.com/gaaabz/aivora/releases/latest).
 2. Ábrelo. El instalador no está firmado, así que Windows puede avisar de que el editor es desconocido: elige
    **Más información** y luego **Ejecutar de todas formas**.
 
 Se instala solo para tu usuario y no pide permisos de administrador.
+
+Aivora busca versiones nuevas al abrirse y cada hora. Cuando hay una, muestra un botón en el pie de la barra
+lateral para descargarla, y no instala nada hasta que lo confirmas. También puedes buscarla en
+**Ajustes › General**.
 
 ## Desarrollo
 

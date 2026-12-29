@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, LoaderCircle, SquarePen } from "lucide-react"
+import { ChevronDown, ChevronRight, SquarePen } from "lucide-react"
 import type { JSX } from "react"
 
 import { ClientAvatar } from "@/clients/client-avatar"
@@ -35,7 +35,9 @@ function GroupHeader({
 }): JSX.Element {
   const Chevron = folded ? ChevronRight : ChevronDown
   const alerts = folded
-    ? ALERTS.filter((alert) => conversations.some(({ status }) => status === alert))
+    ? ALERTS.filter(
+        (alert) => alert !== section && conversations.some(({ status }) => status === alert),
+      )
     : []
   return (
     <div className="group/header relative">
@@ -47,7 +49,7 @@ function GroupHeader({
           <ClientAvatar client={client} className="size-5" />
         ) : (
           <span className="flex size-5 shrink-0 items-center justify-center">
-            <LoaderCircle strokeWidth={2} aria-hidden="true" className="size-4" />
+            <StatusIcon status="working" />
           </span>
         )}
         <span className="min-w-0 truncate text-sm font-medium text-foreground">{client.name}</span>

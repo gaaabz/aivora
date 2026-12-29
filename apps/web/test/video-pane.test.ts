@@ -17,16 +17,19 @@ const STATUS: VideoStatus = {
   ],
   installedBytes: 410_000_000,
   browser: {
+    supported: true,
     install: { state: "installed" },
     downloads: [{ name: "Navegador", source: "browser.test", bytes: 133_000_000 }],
     installedBytes: 304_000_000,
   },
   ffmpeg: {
+    supported: true,
     install: { state: "installed" },
     downloads: [{ name: "FFmpeg", source: "ffmpeg.test", bytes: 119_000_000 }],
     installedBytes: 233_000_000,
   },
   speech: {
+    supported: true,
     install: { state: "installed" },
     downloads: [{ name: "Motor de voz", source: "speech.test", bytes: 200_000_000 }],
     installedBytes: 201_000_000,
@@ -122,9 +125,28 @@ describe("the video settings", () => {
     expect(html).not.toContain("winget")
   })
 
+  it("offers on a Mac only the browser for images and explains the rest", () => {
+    const missing = { supported: false, install: { state: "absent" }, downloads: [] } as const
+    const mac = draw({
+      ...missing,
+      browser: { ...STATUS.browser, install: { state: "absent" } },
+      ffmpeg: { ...STATUS.ffmpeg, ...missing },
+      speech: { ...STATUS.speech, ...missing },
+    })
+    expect(mac).toContain("Descarga 133 MB y ocupa 304 MB")
+    expect(mac.match(/Descargar e instalar/g)).toHaveLength(1)
+    expect(mac.match(/Solo funciona en Windows de 64 bits\./g)).toHaveLength(3)
+  })
+
   it("explains an unsupported computer", () => {
-    const unsupported = draw({ supported: false })
-    expect(unsupported).toContain("Windows de 64 bits")
+    const missing = { supported: false }
+    const unsupported = draw({
+      ...missing,
+      browser: { ...STATUS.browser, ...missing },
+      ffmpeg: { ...STATUS.ffmpeg, ...missing },
+      speech: { ...STATUS.speech, ...missing },
+    })
+    expect(unsupported).toContain("Windows de 64 bits y macOS 13 o posterior")
     expect(unsupported).not.toContain("<button")
   })
 })

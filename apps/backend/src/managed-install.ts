@@ -51,7 +51,9 @@ export function extractWithTar(
   const tar =
     process.platform === "win32"
       ? join(env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
-      : "tar"
+      : process.platform === "darwin"
+        ? "/usr/bin/tar"
+        : "tar"
   return async (archive, into, signal) => {
     await run(tar, ["-xf", archive, "-C", into, ...options], { signal, windowsHide: true })
   }

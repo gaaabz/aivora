@@ -1,5 +1,6 @@
 import {
   type InstallablePart,
+  PART_SYSTEMS,
   type SuitePart,
   suitePart,
   type VideoStatus,
@@ -110,6 +111,29 @@ function InstallSection({
   )
 }
 
+function UnavailableSection({
+  part,
+  status,
+}: {
+  readonly part: SuitePart
+  readonly status: VideoStatus
+}): JSX.Element {
+  const { title, name } = partText(part, status)
+  return (
+    <SettingsSection title={title}>
+      <SettingsCard>
+        <SettingsRow
+          first
+          title={name}
+          desc={`Todavía no está disponible en este equipo. Solo funciona en ${PART_SYSTEMS[part]}.`}
+        >
+          <span className="flex-none text-xs text-[#A1A1AA]">No disponible</span>
+        </SettingsRow>
+      </SettingsCard>
+    </SettingsSection>
+  )
+}
+
 export function VideoPaneView({ status, error, onChange }: VideoPaneViewProps): JSX.Element {
   const busy = status !== undefined && installingPart(status) !== undefined
   return (
@@ -126,22 +150,22 @@ export function VideoPaneView({ status, error, onChange }: VideoPaneViewProps): 
           {error}
         </p>
       )}
-      {status === undefined ? null : !status.supported ? (
-        <p className="m-0 text-[#A1A1AA]">
-          Aivora solo puede crear imágenes diseñadas, vídeos y subtítulos en Windows de 64 bits.
-        </p>
-      ) : (
-        PANE_ORDER.map((part) => (
-          <InstallSection
-            key={part}
-            {...partText(part, status)}
-            part={suitePart(status, part)}
-            action={INSTALL_ACTIONS[part]}
-            busy={busy}
-            onChange={onChange}
-          />
-        ))
-      )}
+      {status === undefined
+        ? null
+        : PANE_ORDER.map((part) =>
+            suitePart(status, part).supported ? (
+              <InstallSection
+                key={part}
+                {...partText(part, status)}
+                part={suitePart(status, part)}
+                action={INSTALL_ACTIONS[part]}
+                busy={busy}
+                onChange={onChange}
+              />
+            ) : (
+              <UnavailableSection key={part} part={part} status={status} />
+            ),
+          )}
     </>
   )
 }

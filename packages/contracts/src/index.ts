@@ -673,6 +673,7 @@ export {
   CREATE_VIDEO_TOOL,
   EDIT_VIDEO_TOOL,
   isVideoSuiteAction,
+  PART_SYSTEMS,
   SUITE_PARTS,
   suitePart,
   TRANSCRIBE_VIDEO_TOOL,

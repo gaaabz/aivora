@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises"
 import {
+  PART_SYSTEMS,
   type SuitePart,
   suitePart,
   type UserInputAnswers,
@@ -55,10 +56,10 @@ export function createInstallWait({ suite, ask, timing }: InstallWaitOptions): I
   const waits = new Map<string, Map<SuitePart, Promise<void>>>()
 
   async function wait(threadId: string, part: SuitePart, signal: AbortSignal): Promise<void> {
-    if (!suite.status().supported) {
+    if (!suitePart(suite.status(), part).supported) {
       throw new AgentToolError(
         "video_unsupported",
-        `Este equipo no es compatible con ${NAMES[part]}: solo funciona en Windows de 64 bits. Díselo a la persona y termina lo que puedas sin eso.`,
+        `Este equipo no es compatible con ${NAMES[part]}: solo funciona en ${PART_SYSTEMS[part]}. Díselo a la persona y termina lo que puedas sin eso.`,
       )
     }
     const card = new AbortController()

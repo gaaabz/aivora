@@ -6,13 +6,13 @@ import { describe, expect, it } from "vitest"
 import { AGENT_GOES_ON, InstallRequestView } from "../src/chat/install-request"
 
 const PART: InstallablePart = {
+  supported: true,
   install: { state: "absent" },
   downloads: [{ name: "Navegador", source: "browser.test", bytes: 133_000_000 }],
   installedBytes: 304_000_000,
 }
 const STATUS: VideoStatus = {
   ...PART,
-  supported: true,
   partial: false,
   browser: PART,
   ffmpeg: PART,

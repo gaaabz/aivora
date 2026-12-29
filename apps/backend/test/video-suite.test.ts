@@ -89,6 +89,12 @@ const PINS: SuitePins = {
         source: "speech.example.test",
         engine: { ...ARTIFACT, ...CREDIT, path: "" },
       },
+      "darwin-arm64": {
+        version: "3-mac",
+        installedBytes: 2,
+        source: "speech.example.test",
+        engine: { ...ARTIFACT, ...CREDIT, path: "" },
+      },
     },
     model: { ...ARTIFACT, ...CREDIT, path: "models", file: "model.bin" },
     detector: { ...ARTIFACT, ...CREDIT, path: "models", file: "detector.bin" },
@@ -140,7 +146,7 @@ describe("the pinned video tools", () => {
       ...VIDEO_SUITE.packages,
     ]) {
       expect(url).toMatch(
-        /^https:\/\/(registry\.npmjs\.org|storage\.googleapis\.com|github\.com\/GyanD\/codexffmpeg\/releases\/download\/9\.1|ffmpeg\.martin-riedl\.de\/download\/macos\/(arm64|amd64)\/\d+_9\.1|raw\.githubusercontent\.com\/(google\/fonts|JulietaUla\/Montserrat)\/[0-9a-f]{40}|github\.com\/ggml-org\/whisper\.cpp\/releases\/download\/v1\.9\.2|huggingface\.co\/(ggerganov\/whisper\.cpp|ggml-org\/whisper-vad)\/resolve\/[0-9a-f]{40})\//,
+        /^https:\/\/(registry\.npmjs\.org|storage\.googleapis\.com|github\.com\/GyanD\/codexffmpeg\/releases\/download\/9\.1|ffmpeg\.martin-riedl\.de\/download\/macos\/(arm64|amd64)\/\d+_9\.1|raw\.githubusercontent\.com\/(google\/fonts|JulietaUla\/Montserrat)\/[0-9a-f]{40}|github\.com\/ggml-org\/whisper\.cpp\/releases\/download\/v1\.9\.2|github\.com\/gaaabz\/aivora\/releases\/download\/whisper-cli-1\.9\.2-mac|huggingface\.co\/(ggerganov\/whisper\.cpp|ggml-org\/whisper-vad)\/resolve\/[0-9a-f]{40})\//,
       )
       expect(sha256).toMatch(/^[0-9a-f]{64}$/)
       expect(bytes).toBeGreaterThan(0)
@@ -158,7 +164,7 @@ describe("the pinned video tools", () => {
       builds["win32-x64"]?.version,
       browser.builds["win32-x64"]?.version,
       ffmpeg.builds["win32-x64"]?.version,
-      speech.version,
+      speech.builds["win32-x64"]?.version,
       packages.length + (builds["win32-x64"]?.packages.length ?? 0),
     ]).toEqual(["0.10.63", "158.0.8127.107-1", "9.1", "1.9.2", 80])
   })
@@ -183,7 +189,9 @@ describe("the pinned video tools", () => {
         "ffprobe.zip",
       ])
       for (const { url } of ffmpeg?.archives ?? []) expect(url).toContain(`/macos/${name}/`)
-      for (const build of [browser, engine, ffmpeg]) expect(build?.version).toContain(arch)
+      const speech = VIDEO_SUITE.speech.builds[system]
+      expect(speech?.engine.url).toContain(`/whisper-cli-1.9.2-mac-${arch}.tar.gz`)
+      for (const build of [browser, engine, ffmpeg, speech]) expect(build?.version).toContain(arch)
     }
     expect(systemOf("darwin", "x64", "21.6.0")).toBeUndefined()
     expect(systemOf("win32", "x64", "10.0.26100")).toBe("win32-x64")
@@ -359,7 +367,7 @@ describe("the video suite", () => {
     expect(() => other.tools()).toThrow(expect.objectContaining({ code: "video_unsupported" }))
   })
 
-  it("offers on a Mac everything but the subtitles, in the folders of its processor", async () => {
+  it("offers everything on a Mac, in the folders of its processor", async () => {
     const fetched = vi.fn(async () => new Response(BODY))
     const mac = suite({ system: "darwin-arm64", fetch: fetched })
     expect(mac.status()).toMatchObject({
@@ -371,16 +379,12 @@ describe("the video suite", () => {
         installedBytes: 6,
         downloads: [{ name: "FFmpeg y FFprobe 9", bytes: 14, legal: { license: "GPLv3" } }],
       },
-      speech: { supported: false, install: { state: "absent" }, downloads: [] },
+      speech: { supported: true, installedBytes: 8, install: { state: "absent" } },
     })
-    expect(mac.install("speech")).toBe(false)
-    expect(fetched).not.toHaveBeenCalled()
-    expect(mac.speechTools).toThrow(
-      expect.objectContaining({
-        code: "video_unsupported",
-        message: expect.stringContaining("subtítulos en Windows de 64 bits."),
-      }),
-    )
+    expect(mac.status().speech.downloads[0]).toMatchObject({
+      source: "speech.example.test",
+      legal: { license: "MIT", author: "Autor" },
+    })
     expect(mac.install("browser")).toBe(true)
     await vi.waitFor(() => expect(mac.status().browser.install).toEqual({ state: "installed" }))
     expect(fetched).toHaveBeenCalledTimes(3)
@@ -392,5 +396,9 @@ describe("the video suite", () => {
     expect(fetched).toHaveBeenCalledTimes(6)
     expect(readdirSync(join(dir, "suites", "video"))).toEqual(["1.0.0-mac"])
     expect(mac.tools().ffprobe).toBe(join(dir, "suites", "ffmpeg", "9-mac", "bin", "ffprobe"))
+    expect(mac.install("speech")).toBe(true)
+    await vi.waitFor(() => expect(mac.status().speech.install).toEqual({ state: "installed" }))
+    expect(fetched).toHaveBeenCalledTimes(11)
+    expect(mac.speechTools().cli).toBe(join(dir, "suites", "speech", "3-mac", "whisper-cli"))
   })
 })

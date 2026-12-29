@@ -9,6 +9,7 @@ on:
       - apps/backend/src/library/media-converter.ts
       - apps/backend/src/managed-install.ts
       - apps/backend/src/videos/**
+      - apps/backend/test/speech-mac.test.ts
       - apps/backend/test/video-mac.test.ts
 
 permissions: {}
@@ -21,7 +22,7 @@ concurrency:
 
 jobs:
   video:
-    name: Install the video tools and use them (${{ matrix.os }})
+    name: Install the ${{ matrix.tools }} tools and use them (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
@@ -30,6 +31,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["macos-26-intel"]' || '["macos-26", "macos-26-intel"]') }}
+        tools: [video, speech]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
@@ -37,13 +39,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Install, create, convert, edit and cancel with the code of the app
+      - name: Install, use and cancel them with the code of the app
         env:
           AIVORA_REAL_VIDEO: "1"
-        run: pnpm vitest run apps/backend/test/video-mac.test.ts
+        run: pnpm vitest run "apps/backend/test/${{ matrix.tools }}-mac.test.ts"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: videos-${{ matrix.os }}
+          name: ${{ matrix.tools }}-${{ matrix.os }}
           path: evidence
           retention-days: 3

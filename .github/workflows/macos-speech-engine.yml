@@ -61,6 +61,7 @@ jobs:
       - name: Compare the ways to compile it
         if: ${{ !cancelled() }}
         run: |
+          set +e
           cd "$RUNNER_TEMP/voz de prueba"
           for number in 1 2 3; do afconvert -f WAVE -d LEI16@16000 audio.wav "part$number.wav"; done
           /usr/bin/python3 - <<'PY'
@@ -72,18 +73,17 @@ jobs:
               out.writeframes(part.readframes(part.getnframes()))
           out.close()
           PY
-          for kind in cpu blas metal; do
+          for kind in cpu metal; do
             (
               cp -R "$GITHUB_WORKSPACE/whisper.cpp" "$RUNNER_TEMP/$kind"
               cd "$GITHUB_WORKSPACE"
               flags=""
-              [ "$kind" = blas ] && flags="-DGGML_BLAS=ON"
               [ "$kind" = metal ] && flags="-DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON"
               EXTRA="$flags" CHECK=no bash scripts/build-whisper-mac.sh "$RUNNER_TEMP/$kind" "$RUNNER_TEMP/$kind.tar.gz" > "$RUNNER_TEMP/$kind.log" 2>&1 || tail -30 "$RUNNER_TEMP/$kind.log"
             )
           done
           sysctl -n machdep.cpu.brand_string hw.ncpu
-          for kind in cpu blas metal; do
+          for kind in cpu metal; do
             mkdir "$kind"; tar -xf "$RUNNER_TEMP/$kind.tar.gz" -C "$kind"
             echo "$kind: $(stat -f %z "$RUNNER_TEMP/$kind.tar.gz") bytes, new symbols: $(nm -u "$kind/whisper-cli" | grep -c NEWLAPACK)"
             for gpu in -ng ""; do

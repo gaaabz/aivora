@@ -139,7 +139,7 @@ describe.skipIf(!REAL)("the real video tools on a Mac", { timeout: WORK_MS }, ()
     expect(suite.status()).toMatchObject({
       install: { state: "installed" },
       ffmpeg: { install: { state: "installed" } },
-      speech: { supported: false },
+      speech: { supported: true, install: { state: "absent" } },
     })
     const tools = suite.tools()
     const modules = join(dirname(tools.cli), "..", "..")

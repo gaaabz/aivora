@@ -45,6 +45,14 @@ function install() {
   const plist = join(INSTALLED, "Contents/Info.plist")
   const shown = command("plutil", "-extract", "CFBundleShortVersionString", "raw", plist)
   expect(shown === version, `la versión instalada es ${version}`, shown)
+  const reason = command("plutil", "-extract", "NSMicrophoneUsageDescription", "raw", plist)
+  expect(
+    reason.startsWith("Aivora usa el micrófono"),
+    "macOS can say why it wants to listen",
+    reason,
+  )
+  const allowed = command("codesign", "-d", "--entitlements", "-", "--xml", INSTALLED)
+  expect(allowed.includes("com.apple.security.device.audio-input"), "the signature lets it ask")
 }
 
 async function open() {
@@ -102,19 +110,25 @@ const visible = (window) => window.run("document.visibilityState === 'visible'")
 
 async function installVideo(window, { supported, browser, ffmpeg, speech }) {
   expect(
-    supported && browser.supported && ffmpeg.supported && !speech.supported,
-    "se ofrecen las imágenes, los vídeos y FFmpeg, pero no los subtítulos",
+    supported && browser.supported && ffmpeg.supported && speech.supported,
+    "the images, the videos, FFmpeg and the speech engine are offered",
   )
-  await window.run(`window.aivora.changeVideoSuite("install")`)
-  const install = await until(
-    "la instalación de las herramientas de vídeo",
-    async () => {
-      const { status } = await window.run("window.aivora.videoStatus()")
-      return status?.install.state === "installing" ? undefined : status?.install
-    },
-    300,
-  )
-  expect(install.state === "installed", "la app instala las herramientas de vídeo", install)
+  for (const [action, partOf] of [
+    ["install", (status) => status],
+    ["install_speech", (status) => status.speech],
+  ]) {
+    await window.run(`window.aivora.changeVideoSuite("${action}")`)
+    const install = await until(
+      `the end of ${action}`,
+      async () => {
+        const { status } = await window.run("window.aivora.videoStatus()")
+        const found = status && partOf(status).install
+        return found?.state === "installing" ? undefined : found
+      },
+      300,
+    )
+    expect(install.state === "installed", `the app finishes ${action}`, install)
+  }
   const inside = (part, path) => {
     const suites = join(DATA, "suites", part)
     return join(suites, readdirSync(suites)[0], path)
@@ -123,6 +137,7 @@ async function installVideo(window, { supported, browser, ffmpeg, speech }) {
     [inside("browser", "browser/chrome-headless-shell"), "--version"],
     [inside("ffmpeg", "bin/ffmpeg"), "-version"],
     [inside("ffmpeg", "bin/ffprobe"), "-version"],
+    [inside("speech", "whisper-cli"), "--version"],
   ]) {
     const marks = command("xattr", program)
     expect(!marks.includes("com.apple.quarantine"), `${program} no queda en cuarentena`, marks)

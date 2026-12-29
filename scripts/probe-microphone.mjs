@@ -11,59 +11,44 @@ const shell = (script) => {
   })
   return `${stdout}${stderr}`.trim()
 }
-const status = async () => {
-  const [target] = await (await fetch("http://127.0.0.1:9229/json/list")).json()
-  const socket = new WebSocket(target.webSocketDebuggerUrl)
-  await new Promise((done) => socket.addEventListener("open", done, { once: true }))
-  const answer = new Promise((done) => socket.addEventListener("message", done, { once: true }))
-  const expression = `process.mainModule.require("electron").systemPreferences.getMediaAccessStatus("microphone")`
-  socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression } }))
-  const { result } = JSON.parse((await answer).data)
-  socket.close()
-  return result.result.value
-}
-console.log(shell(`tccutil reset Microphone com.aivora.app`))
-execFileSync("open", [
-  "-a",
-  APP,
-  "--args",
-  ...debuggingArgs(),
-  "--inspect=127.0.0.1:9229",
-  "--use-fake-device-for-media-stream",
-])
-const window = await connect()
-await pause(4000)
-console.log("status before:", await status())
+const TCC = `"$HOME/Library/Application Support/com.apple.TCC/TCC.db"`
 const ask = `navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => { for (const track of stream.getTracks()) track.stop(); return "opened" }, (error) => error.name + ": " + error.message)`
-const asked = window.run(ask)
-await pause(5000)
-shell(`screencapture -x "${EVIDENCE}/microphone-prompt.png"`)
-console.log("status while asking:", await status())
-console.log(
-  shell(
-    `osascript -e 'tell application "System Events" to get {name, name of windows} of (processes whose name contains "Notification" or name contains "UserNotification")'`,
-  ),
-)
-console.log(
-  shell(
-    `osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to get entire contents of window 1'`,
-  ),
-)
-console.log(
-  shell(
-    `osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click (first button of window 1 whose name starts with "Don")'`,
-  ),
-)
-console.log("answer:", await Promise.race([asked, pause(15_000).then(() => "nobody answered")]))
-console.log("status after:", await status())
-console.log(
-  "second time:",
-  await Promise.race([window.run(ask), pause(5_000).then(() => "nobody answered")]),
-)
-console.log(
-  shell(
-    `/usr/bin/log show --last 2m --style compact --predicate 'subsystem == "com.apple.TCC"' | grep -iE 'microphone|aivora' | cut -c1-600 | tail -30`,
-  ),
-)
-shell("pkill -9 -f /Applications/Aivora.app")
+for (const [name, value] of [
+  ["not asked yet", undefined],
+  ["denied in the system", 0],
+  ["allowed in the system", 2],
+]) {
+  shell("tccutil reset Microphone com.aivora.app")
+  if (value !== undefined) {
+    console.log(
+      shell(
+        `sqlite3 ${TCC} "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) VALUES ('kTCCServiceMicrophone', 'com.aivora.app', 0, ${value}, 2, 1, 'UNUSED', 0)"; killall tccd`,
+      ),
+    )
+  }
+  execFileSync("open", [
+    ...["-a", APP, "--args", ...debuggingArgs(), "--inspect=127.0.0.1:9229"],
+    "--use-fake-device-for-media-stream",
+  ])
+  const window = await connect()
+  await pause(3000)
+  const asked = window.run(ask)
+  const answer = await Promise.race([asked, pause(12_000).then(() => "waiting for the person")])
+  console.log(`${name}: ${answer}`)
+  if (value === undefined) {
+    shell(`screencapture -x "${EVIDENCE}/microphone-prompt.png"`)
+    console.log(
+      shell(
+        `osascript -e 'tell application "System Events" to get name of every process whose (count of windows) > 0'`,
+      ),
+    )
+    console.log(
+      shell(
+        `/usr/bin/log show --last 1m --style compact --predicate 'subsystem == "com.apple.TCC"' | grep PROMPTING | cut -c1-400`,
+      ),
+    )
+  }
+  window.close()
+  shell("pkill -9 -f [/]Applications/Aivora.app; sleep 2")
+}
 process.exit(0)

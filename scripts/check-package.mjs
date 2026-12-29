@@ -18,33 +18,33 @@ const MAC_LEGAL_FOLDER = `${MAC_APP}/Contents/Resources/licenses`
 const TOOL_EMAILS = ["noreply@github.com", "t3code@users.noreply.github.com"]
 
 const NAMES = [
-  ["mapa de código", /\.map$/i],
+  ["source map", /\.map$/i],
   [
-    "archivo de prueba",
+    "test file",
     /(^|\/)(tests?|__tests__|__snapshots__|fixtures)\/|\.(test|spec)\.\w+$|(^|\/)vitest\./i,
   ],
-  ["dependencia sin empaquetar", /(^|\/)node_modules\//],
-  ["FFmpeg, FFprobe o GSAP", /(^|\/)(ffmpeg|ffprobe|gsap)[^/]*(\/|$)/i],
-  ["documentación interna", /(^|\/)(AGENTS|CLAUDE|README|HARNESS-CONTRACT|DECISIONS)\.md$/i],
-  ["archivo de claves o variables", /(^|\/)\.env|\.(pem|key|pfx|p12)$|(^|\/)(\.npmrc|id_\w+)$/i],
+  ["unbundled dependency", /(^|\/)node_modules\//],
+  ["FFmpeg, FFprobe or GSAP", /(^|\/)(ffmpeg|ffprobe|gsap)[^/]*(\/|$)/i],
+  ["internal documentation", /(^|\/)(AGENTS|CLAUDE|README|HARNESS-CONTRACT|DECISIONS)\.md$/i],
+  ["file of keys or variables", /(^|\/)\.env|\.(pem|key|pfx|p12)$|(^|\/)(\.npmrc|id_\w+)$/i],
   [
-    "datos locales",
+    "local data",
     /(^|\/)(Local State|vault\.json|providers-secrets\.json|clients\.json|session-\w+\.json)$|\.(db|sqlite3?|log)$/i,
   ],
 ]
 
 const CONTENTS = [
-  ["mapa de código incrustado", /sourceMappingURL=data:application\/json/g],
+  ["embedded source map", /sourceMappingURL=data:application\/json/g],
   [
-    "clave",
+    "key",
     /-----BEGIN [A-Z ]*PRIVATE KEY-----(\\n|\s)*[A-Za-z0-9+/=]{40}|\bsk-(ant-|proj-)?[A-Za-z0-9_-]{32,}|\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{40,}|\bAKIA[0-9A-Z]{16}\b|\bAIza[\w-]{35}|\bxox[abprs]-[0-9A-Za-z-]{20,}/g,
   ],
   [
-    "código de FFmpeg, FFprobe o GSAP",
+    "code of FFmpeg, FFprobe or GSAP",
     /the FFmpeg developers|@license Copyright 2008-\d{4}, GreenSock/g,
   ],
   [
-    "ruta de un equipo",
+    "path of a computer",
     /\b[A-Za-z]:[\\/]+(Users[\\/]+(?!Public\b|Default\b)|a[\\/]+|projects[\\/]+)[\w.-]+[\\/]|(?<![\w.])\/(home\/(?!linuxbrew\/|user\/)|Users\/)[\w.-]+\//g,
   ],
 ]
@@ -94,12 +94,13 @@ function electronName(name) {
 }
 
 export function inspectPackage(folder, { owner, machine, runtime }) {
-  if (owner.length === 0) throw new Error("Falta el nombre del owner: la revisión no serviría.")
+  if (owner.length === 0)
+    throw new Error("Missing the name of the owner: the check would be useless.")
   const rules = [
     ...CONTENTS,
-    ["nombre o correo del owner", matcher(owner)],
+    ["name or email of the owner", matcher(owner)],
     [
-      "ruta del equipo que lo generó",
+      "path of the computer that built it",
       matcher(
         machine.flatMap((path) => [
           path.replaceAll("\\", "/"),
@@ -116,7 +117,7 @@ export function inspectPackage(folder, { owner, machine, runtime }) {
     existsSync(source) && sortedLines(readFileSync(source, "utf8")) === sortedLines(OFFICIAL_SOURCE)
   const findings = official
     ? []
-    : [{ name: updateSource, reason: "origen de las actualizaciones distinto del oficial" }]
+    : [{ name: updateSource, reason: "source of the updates different from the official one" }]
   const legal = new Set()
   for (const file of LEGAL_FILES) {
     const name = `${mac ? MAC_LEGAL_FOLDER : LEGAL_FOLDER}/${file}`
@@ -168,9 +169,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     runtime: join(ROOT, "node_modules/electron/dist"),
   })
   for (const { name, reason, at } of findings) {
-    console.error(`${name}: ${reason}${at === undefined ? "" : ` (posición ${at})`}`)
+    console.error(`${name}: ${reason}${at === undefined ? "" : ` (position ${at})`}`)
   }
-  if (files === 0) throw new Error(`No hay nada que revisar en ${folder}.`)
-  console.log(`${files} archivos revisados, ${findings.length} problemas.`)
+  if (files === 0) throw new Error(`There is nothing to check in ${folder}.`)
+  console.log(`${files} files checked, ${findings.length} problems.`)
   if (findings.length > 0) process.exitCode = 1
 }

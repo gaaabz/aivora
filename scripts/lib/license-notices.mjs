@@ -27,7 +27,7 @@ export function licenseNotices(sources) {
     const texts = readdirSync(folder, { withFileTypes: true })
       .filter((entry) => entry.isFile() && LICENSE_FILE.test(entry.name))
       .map((entry) => read(folder, entry.name).trim())
-    notices.set(`${name} ${version}`, [`Licencia: ${license ?? "ver el texto"}`, ...texts])
+    notices.set(`${name} ${version}`, [`License: ${license ?? "see the text"}`, ...texts])
   }
   notices.set("T3 Code", [read(ROOT, "LICENSE-t3code.md").split("\n---\n")[0].trim()])
   notices.set("HyperFrames skills", [read(ROOT, "LICENSE-hyperframes.md").trim()])

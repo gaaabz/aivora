@@ -138,33 +138,29 @@ describe("the content check", () => {
   })
 
   it.each([
-    ["web/a.js.map", "{}", "mapa de código"],
-    [
-      "web/a.js",
-      "//# sourceMappingURL=data:application/json;base64,e30=",
-      "mapa de código incrustado",
-    ],
-    ["test/a.js", "", "archivo de prueba"],
-    ["a.test.js", "", "archivo de prueba"],
-    ["node_modules/a/index.js", "", "dependencia sin empaquetar"],
-    ["ffmpeg.dll", "otro", "FFmpeg, FFprobe o GSAP"],
-    ["suites/ffprobe.exe", "", "FFmpeg, FFprobe o GSAP"],
-    ["web/gsap.min.js", "", "FFmpeg, FFprobe o GSAP"],
-    ["a.exe", "2000-2026 the FFmpeg developers", "código de FFmpeg, FFprobe o GSAP"],
-    ["a.js", "/*! @license Copyright 2008-2026, GreenSock. */", "código de FFmpeg, FFprobe o GSAP"],
-    ["AGENTS.md", "", "documentación interna"],
-    [".env.local", "", "archivo de claves o variables"],
-    ["clients.json", "[]", "datos locales"],
-    ["a.js", `key = "sk-ant-${"a1".repeat(20)}"`, "clave"],
-    ["a.js", `key = "ghp_${"a1".repeat(18)}"`, "clave"],
-    ["a.js", `-----BEGIN PRIVATE KEY-----\n${"A1".repeat(32)}`, "clave"],
-    ["a.js", 'path = "C:\\\\Users\\\\persona\\\\x"', "ruta de un equipo"],
-    ["a.js", 'path = "/home/persona/x"', "ruta de un equipo"],
-    ["a.js", 'path = "D:/trabajo/aivora/x"', "ruta del equipo que lo generó"],
-    ["a.js", 'path = "d:\\\\trabajo\\\\aivora"', "ruta del equipo que lo generó"],
-    ["a.js", "persona inventada", "nombre o correo del owner"],
-    ["a.exe", Buffer.from(OWNER, "utf16le"), "nombre o correo del owner"],
-    ["a.js", "inventada@example.com", "nombre o correo del owner"],
+    ["web/a.js.map", "{}", "source map"],
+    ["web/a.js", "//# sourceMappingURL=data:application/json;base64,e30=", "embedded source map"],
+    ["test/a.js", "", "test file"],
+    ["a.test.js", "", "test file"],
+    ["node_modules/a/index.js", "", "unbundled dependency"],
+    ["ffmpeg.dll", "otro", "FFmpeg, FFprobe or GSAP"],
+    ["suites/ffprobe.exe", "", "FFmpeg, FFprobe or GSAP"],
+    ["web/gsap.min.js", "", "FFmpeg, FFprobe or GSAP"],
+    ["a.exe", "2000-2026 the FFmpeg developers", "code of FFmpeg, FFprobe or GSAP"],
+    ["a.js", "/*! @license Copyright 2008-2026, GreenSock. */", "code of FFmpeg, FFprobe or GSAP"],
+    ["AGENTS.md", "", "internal documentation"],
+    [".env.local", "", "file of keys or variables"],
+    ["clients.json", "[]", "local data"],
+    ["a.js", `key = "sk-ant-${"a1".repeat(20)}"`, "key"],
+    ["a.js", `key = "ghp_${"a1".repeat(18)}"`, "key"],
+    ["a.js", `-----BEGIN PRIVATE KEY-----\n${"A1".repeat(32)}`, "key"],
+    ["a.js", 'path = "C:\\\\Users\\\\persona\\\\x"', "path of a computer"],
+    ["a.js", 'path = "/home/persona/x"', "path of a computer"],
+    ["a.js", 'path = "D:/trabajo/aivora/x"', "path of the computer that built it"],
+    ["a.js", 'path = "d:\\\\trabajo\\\\aivora"', "path of the computer that built it"],
+    ["a.js", "persona inventada", "name or email of the owner"],
+    ["a.exe", Buffer.from(OWNER, "utf16le"), "name or email of the owner"],
+    ["a.js", "inventada@example.com", "name or email of the owner"],
   ])("refuses %s with %s", (name, content, reason) => {
     write(name, content)
     expect(check()).toContain(`${name}: ${reason}`)
@@ -183,7 +179,7 @@ describe("the content check", () => {
       `${RELEASES_URL} ${ACCOUNT}`,
     ]) {
       write("a.js", `x = "${other}"`)
-      expect(check()).toContain("a.js: nombre o correo del owner")
+      expect(check()).toContain("a.js: name or email of the owner")
     }
   })
 
@@ -195,7 +191,7 @@ describe("the content check", () => {
   })
 
   it("refuses a package whose updates come from anywhere else", () => {
-    const refused = `${SOURCE}: origen de las actualizaciones distinto del oficial`
+    const refused = `${SOURCE}: source of the updates different from the official one`
     for (const other of [
       "provider: generic\nurl: http://127.0.0.1:47831/\nupdaterCacheDirName: aivora-updater\n",
       OFFICIAL_SOURCE.replace("repo: ", "repo: other-"),
@@ -215,7 +211,7 @@ describe("the content check", () => {
     write("ffmpeg.dll", "de Electron")
     expect(check(electron)).toEqual([])
     write("ffmpeg.dll", "otro")
-    expect(check(electron)).toEqual(["ffmpeg.dll: FFmpeg, FFprobe o GSAP"])
+    expect(check(electron)).toEqual(["ffmpeg.dll: FFmpeg, FFprobe or GSAP"])
     rmSync(electron, { recursive: true })
   })
 
@@ -226,9 +222,9 @@ describe("the content check", () => {
     write("Aivora.exe", `${own} con otro icono`)
     expect(check(electron)).toEqual([])
     write("Aivora.exe", `${own} ${OWNER}`)
-    expect(check(electron)).toEqual(["Aivora.exe: nombre o correo del owner"])
+    expect(check(electron)).toEqual(["Aivora.exe: name or email of the owner"])
     write("Aivora.exe", `${own} C:\\Users\\persona\\x`)
-    expect(check(electron)).toEqual(["Aivora.exe: ruta de un equipo"])
+    expect(check(electron)).toEqual(["Aivora.exe: path of a computer"])
     rmSync(electron, { recursive: true })
   })
 
@@ -250,12 +246,12 @@ describe("the content check", () => {
     write(`${contents}/Resources/LICENSES.chromium.html`, own)
     rmSync(join(folder, "licenses"), { recursive: true })
     writeLegalFiles(`${contents}/Resources/licenses`)
-    const missing = "origen de las actualizaciones distinto del oficial"
+    const missing = "source of the updates different from the official one"
     expect(check(electron)).toEqual([`${contents}/Resources/app-update.yml: ${missing}`])
     write(`${contents}/Resources/app-update.yml`, OFFICIAL_SOURCE)
     expect(check(electron)).toEqual([])
     write(`${contents}/${helper}`, `${own} ${OWNER}`)
-    expect(check(electron)).toEqual([`${contents}/${helper}: nombre o correo del owner`])
+    expect(check(electron)).toEqual([`${contents}/${helper}: name or email of the owner`])
     rmSync(electron, { recursive: true })
   })
 
@@ -273,7 +269,7 @@ describe("the content check", () => {
       sizes.writeUInt32LE(value, index * 4)
     }
     write("resources/app.asar", Buffer.concat([sizes, padded, secret]))
-    expect(check()).toEqual(["resources/app.asar/web/a.js: ruta de un equipo"])
+    expect(check()).toEqual(["resources/app.asar/web/a.js: path of a computer"])
   })
 
   it("looks for the people of the history, not for the tools", () => {

@@ -7,7 +7,7 @@ Anyone can open an issue, fork the repository and propose a change.
 1. If the change is large, open an issue first to agree on it.
 2. Fork the repository and create your branch from `dev`.
 3. Install and start the project as [`README.md`](README.md#development) explains.
-4. Run `pnpm lint` and `pnpm typecheck`.
+4. Run `pnpm lint` and `pnpm typecheck`, and push when both pass.
 5. Open the PR into `dev`, not into `main`. Explain what changes and why.
 
 Do not include keys, client data or paths of your computer in the code, the messages or the screenshots.
@@ -16,8 +16,12 @@ Contributions are accepted under the same license as the project, [Apache-2.0](L
 
 ## Checks
 
-Each PR runs the format, the types and all the tests on Linux and Windows. The final result is **All checks**. If your PR
-comes from a fork, the checks start when the maintainer authorizes them.
+Each PR into `dev` runs one job on Linux, **All checks**: the format, the types and all the tests. A PR into `main` runs all
+the tests on Windows instead. Nothing runs for a draft, or when only documents, their images or the license change. If your
+PR comes from a fork, the checks start when the maintainer authorizes them.
+
+The maintainer can start by hand the workflow **Checks**, to run the tests on Windows or macOS, and the workflows
+**Windows installer**, **macOS installer**, **macOS designed images** and **macOS videos**.
 
 To run on Linux the tests that open Electron, you need a display and permission for its sandbox:
 

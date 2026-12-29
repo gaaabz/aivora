@@ -1,18 +1,30 @@
 {
   "version": "0.10.63",
-  "installedBytes": 129990133,
+  "builds": {
+    "win32-x64": {
+      "installedBytes": 129990133,
+      "packages": [
+        {
+          "path": "node_modules/@esbuild/win32-x64",
+          "url": "https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.28.2.tgz",
+          "sha256": "7286c3611b6f1f4c4d9ec90adcbc478407ff0d28ead96567f361d53e67613e19",
+          "bytes": 4829680
+        },
+        {
+          "path": "node_modules/@img/sharp-win32-x64",
+          "url": "https://registry.npmjs.org/@img/sharp-win32-x64/-/sharp-win32-x64-0.35.6.tgz",
+          "sha256": "06ef6ca2a5f796e0ee177765089e65c26eb5cbbe244e1843620c82846ce7bb37",
+          "bytes": 8673686
+        }
+      ]
+    }
+  },
   "packages": [
     {
       "path": "node_modules/@emnapi/runtime",
       "url": "https://registry.npmjs.org/@emnapi/runtime/-/runtime-1.11.3.tgz",
       "sha256": "e6eb8913a08b551436d65f9a5cfbdcc8006f58e6798226d24e695c25679b5e49",
       "bytes": 68501
-    },
-    {
-      "path": "node_modules/@esbuild/win32-x64",
-      "url": "https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.28.2.tgz",
-      "sha256": "7286c3611b6f1f4c4d9ec90adcbc478407ff0d28ead96567f361d53e67613e19",
-      "bytes": 4829680
     },
     {
       "path": "node_modules/@hono/node-server",
@@ -31,12 +43,6 @@
       "url": "https://registry.npmjs.org/@img/sharp-wasm32/-/sharp-wasm32-0.35.6.tgz",
       "sha256": "011130ad2328435c4bedb619466518ea5429150b5ae20eed9db8d5a40d65d5d9",
       "bytes": 3512237
-    },
-    {
-      "path": "node_modules/@img/sharp-win32-x64",
-      "url": "https://registry.npmjs.org/@img/sharp-win32-x64/-/sharp-win32-x64-0.35.6.tgz",
-      "sha256": "06ef6ca2a5f796e0ee177765089e65c26eb5cbbe244e1843620c82846ce7bb37",
-      "bytes": 8673686
     },
     {
       "path": "node_modules/@puppeteer/browsers",

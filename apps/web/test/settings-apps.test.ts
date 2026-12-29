@@ -44,7 +44,7 @@ describe("integrations", () => {
   })
 
   it("tells the real state of a tool", () => {
-    const part = { downloads: [], installedBytes: 0 }
+    const part = { supported: true, downloads: [], installedBytes: 0 }
     expect(installText({ ...part, install: { state: "absent" } })).toBe("Sin instalar")
     expect(installText({ ...part, install: { state: "installing", percent: 40 } })).toBe(
       "Instalando, 40 %",

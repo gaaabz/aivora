@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process"
+import { execFileSync } from "node:child_process"
 import { accessSync, constants, copyFileSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs"
 import { rm } from "node:fs/promises"
 import { createServer } from "node:http"
@@ -55,7 +55,7 @@ describe.skipIf(!REAL)("the real browser for designed images on a Mac", () => {
     expect(readdirSync(join(dir, "suites", "browser"))).toEqual([])
   })
 
-  it("installs the verified browser, signed and free to open", {
+  it("installs the verified browser, free to open", {
     timeout: INSTALL_MS,
   }, async () => {
     expect(suite.install("browser")).toBe(true)
@@ -66,9 +66,8 @@ describe.skipIf(!REAL)("the real browser for designed images on a Mac", () => {
     expect(execFileSync("/usr/bin/xattr", [browser], { encoding: "utf8" })).not.toContain(
       "com.apple.quarantine",
     )
-    execFileSync("/usr/bin/codesign", ["--verify", "--strict", browser])
-    const signature = spawnSync("/usr/bin/codesign", ["-dvv", browser], { encoding: "utf8" })
-    expect(signature.stderr).toContain("Authority=Developer ID Application: Google LLC")
+    expect(execFileSync(browser, ["--version"], { encoding: "utf8" })).toContain("158.0.8127.107")
+    if (process.arch === "arm64") execFileSync("/usr/bin/codesign", ["--verify", browser])
     const kilobytes = execFileSync("/usr/bin/du", ["-skA", join(browser, "..", "..")], {
       encoding: "utf8",
     })

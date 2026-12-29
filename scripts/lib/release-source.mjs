@@ -2,6 +2,8 @@ import { RELEASES_URL } from "../../packages/contracts/src/app-update.ts"
 
 const [owner, repo] = new URL(RELEASES_URL).pathname.split("/").slice(1)
 
+export const LEGAL_FILES = ["LICENSE", "NOTICE"]
+
 export const OFFICIAL_SOURCE = `owner: ${owner}
 repo: ${repo}
 provider: github

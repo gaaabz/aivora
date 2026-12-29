@@ -96,7 +96,7 @@ describe("the groups of the menu", () => {
     const { own, reviewed } = await loadSkillLibrary()
     expect(own.length).toBeGreaterThan(0)
     expect(reviewed.length).toBeGreaterThan(0)
-    const tools = createAgentTools({} as Parameters<typeof createAgentTools>[0])
+    const tools = createAgentTools({ videos: {} } as Parameters<typeof createAgentTools>[0])
     const known = JSON.stringify(tools.definitions)
     for (const { id, texts } of [...own, ...reviewed]) {
       const call = skillCall(id)

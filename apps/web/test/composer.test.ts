@@ -156,7 +156,11 @@ function renderComposer(initialDraft: string, conversationId: string | null): st
       createElement(
         ConversationProvider,
         { initialConversationId: conversationId },
-        createElement(NewChatProvider, { initialDraft }, createElement(Composer)),
+        createElement(
+          ViewProvider,
+          null,
+          createElement(NewChatProvider, { initialDraft }, createElement(Composer)),
+        ),
       ),
     ),
   )

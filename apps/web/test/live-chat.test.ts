@@ -29,6 +29,7 @@ import { readControlBridge } from "../src/chat/session-control"
 import { createRequestResponder } from "../src/chat/use-request-responder"
 import { createTurnActions } from "../src/chat/use-turn-controls"
 import { ConversationProvider } from "../src/layout/conversation-context"
+import { ViewProvider } from "../src/layout/view-context"
 
 const AT = "2026-01-01T10:00:00.000Z"
 const LATER = "2026-01-01T10:00:20.000Z"
@@ -326,7 +327,11 @@ describe("live chat", () => {
           createElement(
             NewChatProvider,
             null,
-            createElement(LiveChatContext.Provider, { value: chat }, createElement(Composer)),
+            createElement(
+              ViewProvider,
+              null,
+              createElement(LiveChatContext.Provider, { value: chat }, createElement(Composer)),
+            ),
           ),
         ),
       )

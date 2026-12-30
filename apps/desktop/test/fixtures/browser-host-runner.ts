@@ -9,7 +9,15 @@ import type {
   BrowserViewStatus,
   MainMessage,
 } from "@aivora/contracts"
-import { app, BrowserWindow, session, type WebContents, type WebPreferences } from "electron"
+import {
+  app,
+  BaseWindow,
+  BrowserWindow,
+  nativeImage,
+  session,
+  type WebContents,
+  type WebPreferences,
+} from "electron"
 import { type BrowserEvent, createBrowserHost } from "../../src/browser-host.ts"
 import {
   DEFAULT_BROWSER_PROFILE_ID,
@@ -1363,6 +1371,16 @@ async function navigationEvidence(): Promise<Record<string, unknown>> {
   }
 }
 
+function pixelsOf(picture: { image: string; width: number; height: number }) {
+  const image = nativeImage.createFromBuffer(Buffer.from(picture.image, "base64"))
+  const { width, height } = image.getSize()
+  const pixels = image.toBitmap()
+  return {
+    sizeMatches: width === picture.width && height === picture.height,
+    drawn: pixels.some((value, index) => Math.abs(value - (pixels[index % 4] ?? 0)) > 60),
+  }
+}
+
 async function dialogsEvidence(): Promise<Record<string, unknown>> {
   const foreign = await serveForeign()
   const allowed = await serveAllowed(foreign.origin)
@@ -1415,11 +1433,18 @@ async function dialogsEvidence(): Promise<Record<string, unknown>> {
     const postponed = await pressUntil("Ahora no", "Pospuesto")
     const alerted = await pressUntil("Avisar", "Avisado")
     const confirmed = await pressUntil("Confirmar", "Respuesta false")
+    const windows = BaseWindow.getAllWindows().length
     const { answer: picture } = await serve("picture", {})
+    const after = {
+      visible: window.isVisible(),
+      views: window.contentView.children.length,
+      extraWindows: BaseWindow.getAllWindows().length - windows,
+    }
     const shot =
       picture.ok && picture.result.operation === "picture"
         ? {
             jpeg: picture.result.image.startsWith("/9j/"),
+            ...pixelsOf(picture.result),
             width: picture.result.width,
             height: picture.result.height,
             captureId: picture.result.captureId,
@@ -1462,6 +1487,7 @@ async function dialogsEvidence(): Promise<Record<string, unknown>> {
       alerted,
       confirmed,
       shot,
+      after,
       points,
       signIn,
       held,

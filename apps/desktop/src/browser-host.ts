@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto"
 import type { BrowserPageDialog } from "@aivora/contracts"
 import {
+  BaseWindow,
   type BrowserWindow,
   type BrowserWindowConstructorOptions,
   type CallbackResponse,
   type Event as ElectronEvent,
+  type NativeImage,
   type OnBeforeRequestListenerDetails,
   type Rectangle,
   type Session,
@@ -99,6 +101,12 @@ export interface BrowserHostOptions {
   readonly onClientView?: (view: AccessView) => () => void
 }
 
+export interface ViewPicture {
+  readonly jpeg: string
+  readonly width: number
+  readonly height: number
+}
+
 export interface BrowserHost {
   /** The scope's browser profile (§5), recorded with every navigation. */
   readonly profileId: string
@@ -124,6 +132,7 @@ export interface BrowserHost {
     clientId: string | undefined,
     onDialog: (dialog: BrowserPageDialog) => void,
   ): () => void
+  capture(maxSide: number, signal: AbortSignal): Promise<ViewPicture | undefined>
   /** Destroys the view, and clears its session when it has no client. Idempotent. */
   close(): Promise<void>
 }
@@ -132,6 +141,27 @@ export interface BrowserHost {
 const MIN_PANEL_WIDTH = 360
 
 const STOP_LOADING_TIMEOUT_MS = 2_000
+
+const PICTURE_QUALITY = 75
+const NEXT_FRAME_MS = 500
+const CAPTURE_RETRY_MS = 100
+const NEXT_FRAME =
+  "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))"
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+function pictureOf(image: NativeImage, maxSide: number): ViewPicture {
+  const size = image.getSize()
+  const scale = Math.min(1, maxSide / Math.max(size.width, size.height))
+  const fitted =
+    scale === 1
+      ? image
+      : image.resize({
+          width: Math.max(1, Math.round(size.width * scale)),
+          height: Math.max(1, Math.round(size.height * scale)),
+        })
+  return { jpeg: fitted.toJPEG(PICTURE_QUALITY).toString("base64"), ...fitted.getSize() }
+}
 
 const POPUP_SIZE = { width: 620, height: 720 } as const
 
@@ -192,6 +222,7 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
   let requested: Rectangle | null | undefined
   let shownFor: unknown
   let dialogs: DialogWatch | undefined
+  let staged: { readonly view: WebContentsView; giveBack(): void } | undefined
 
   function attachDialogs(open: OpenView): void {
     if (dialogs === undefined || dialogs.clientId !== open.clientId) return
@@ -213,9 +244,71 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
   }
 
   function layout(view: WebContentsView): void {
-    if (view.webContents.isDestroyed()) return
+    if (view.webContents.isDestroyed() || staged?.view === view) return
     view.setVisible(requested !== null)
     view.setBounds(panelBounds())
+  }
+
+  function stage(open: OpenView): () => void {
+    const { view } = open
+    const { width, height } = view.getBounds()
+    const { x, y } = window.getNormalBounds()
+    const host = new BaseWindow({
+      x,
+      y,
+      width,
+      height,
+      useContentSize: true,
+      show: false,
+      frame: false,
+      opacity: 0,
+      focusable: false,
+      skipTaskbar: true,
+      hasShadow: false,
+      resizable: false,
+    })
+    host.setIgnoreMouseEvents(true)
+    const giveBack = (): void => {
+      if (staged?.giveBack !== giveBack) return
+      staged = undefined
+      if (!host.isDestroyed()) host.contentView.removeChildView(view)
+      if (current === open && !window.isDestroyed() && !view.webContents.isDestroyed()) {
+        window.contentView.addChildView(view)
+        layout(view)
+      }
+      if (!host.isDestroyed()) host.destroy()
+    }
+    staged = { view, giveBack }
+    window.contentView.removeChildView(view)
+    host.contentView.addChildView(view)
+    view.setBounds({ x: 0, y: 0, width, height })
+    view.setVisible(true)
+    host.showInactive()
+    return giveBack
+  }
+
+  async function capture(maxSide: number, signal: AbortSignal): Promise<ViewPicture | undefined> {
+    const open = current
+    if (open === undefined || staged !== undefined || window.isDestroyed()) return undefined
+    const contents = open.view.webContents
+    const shown = window.isVisible() && !window.isMinimized() && requested !== null
+    const giveBack = shown ? (): void => {} : stage(open)
+    signal.addEventListener("abort", giveBack, { once: true })
+    try {
+      while (!signal.aborted && !contents.isDestroyed()) {
+        const drawn = contents.executeJavaScript(NEXT_FRAME).catch(() => undefined)
+        await Promise.race([drawn, pause(NEXT_FRAME_MS)])
+        if (signal.aborted || contents.isDestroyed()) return undefined
+        const image = await contents.capturePage().catch(() => undefined)
+        if (signal.aborted) return undefined
+        if (image !== undefined && !image.isEmpty()) return pictureOf(image, maxSide)
+        await pause(CAPTURE_RETRY_MS)
+      }
+      return undefined
+    } finally {
+      signal.removeEventListener("abort", giveBack)
+      giveBack()
+    }
   }
 
   function pageUrl(contents: WebContents): string {
@@ -364,6 +457,7 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
     })
 
     const detach = (): void => {
+      if (staged?.view === view) staged.giveBack()
       releaseAccess?.()
       releaseDialogs()
       if (!window.isDestroyed()) {
@@ -540,6 +634,7 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
         dialogs = undefined
       }
     },
+    capture,
     open,
     close,
   }

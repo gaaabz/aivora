@@ -14,7 +14,7 @@ import {
 } from "@aivora/contracts"
 import type { WebContents } from "electron"
 import type { BrowserAgent } from "./browser-agent.ts"
-import type { BrowserEvent, BrowserHost, BrowserOpenResult } from "./browser-host.ts"
+import type { BrowserEvent, BrowserHost, BrowserOpenResult, ViewPicture } from "./browser-host.ts"
 import {
   checkNavigation,
   createOriginAllowlist,
@@ -176,17 +176,14 @@ const PICTURE_VIEW = `(() => {
   for (const element of document.querySelectorAll("*")) scroll += element.scrollTop
   return {
     mark: [location.href, performance.timeOrigin, Math.round(scroll), innerWidth, innerHeight].join(" "),
-    x: scrollX,
-    y: scrollY,
     width: innerWidth,
     height: innerHeight,
-    ratio: devicePixelRatio,
   }
 })()`
 
 const MAX_PICTURE_SIDE = 1_568
 const MAX_PICTURE_LENGTH = 3_000_000
-const PICTURE_QUALITY = 75
+const DEFAULT_CAPTURE_MS = 4_000
 const FRAME_REF_BASE = 1_000_000_000
 const MAX_ANSWERED_DIALOGS = 10
 const DIALOG_WATCH_MS = 5 * 60_000
@@ -250,6 +247,7 @@ export interface BrowserServiceOptions {
   readonly agent?: Pick<BrowserAgent, "run">
   /** How long one operation inside a live page may take before it is refused as a `timeout`. */
   readonly deadlineMs?: number
+  readonly captureMs?: number
   /** Where a dropped message is reported. Defaults to silence. */
   readonly onLog?: (line: string) => void
 }
@@ -294,6 +292,10 @@ function refusal(
 export interface CallLifecycle {
   /** True once the deadline answered this call. Nothing it queued may run afterwards. */
   abandoned: boolean
+}
+
+interface ServedCall extends CallLifecycle {
+  readonly cleanups: (() => void)[]
 }
 
 /**
@@ -432,6 +434,7 @@ type PointHit = PageHit | { readonly foreign: PageFrame | undefined } | undefine
 class PageFrames {
   readonly list: PageFrame[] = []
   #complete = true
+  #released = false
   readonly #contents: WebContents
   readonly #allows: (url: string) => boolean
   readonly #attached: { readonly sessionId: string; readonly parent: string | undefined }[] = []
@@ -459,6 +462,7 @@ class PageFrames {
   }
 
   async open(): Promise<void> {
+    if (this.#released) throw new Error("the call is over")
     this.#contents.debugger.on("message", this.#listener)
     await this.#attach()
     await this.#add(undefined, undefined)
@@ -472,6 +476,8 @@ class PageFrames {
   }
 
   async release(): Promise<void> {
+    if (this.#released) return
+    this.#released = true
     if (this.#contents.isDestroyed()) return
     this.#contents.debugger.off("message", this.#listener)
     await send(this.#contents, "Target.setAutoAttach", {
@@ -682,11 +688,16 @@ interface FrameElement {
   readonly backendNodeId: number
 }
 
+interface Place {
+  readonly x: number
+  readonly y: number
+}
+
 interface ViewMemory {
   readonly byKey: Map<string, number>
   readonly byRef: Map<number, FrameElement>
   listed: ReadonlySet<number>
-  picture: { readonly id: number; readonly mark: string; readonly scale: number } | undefined
+  picture: { readonly id: number; readonly mark: string; readonly scale: Place } | undefined
 }
 
 function refFor(memory: ViewMemory, frame: PageFrame, backendNodeId: number): number {
@@ -702,11 +713,8 @@ function refFor(memory: ViewMemory, frame: PageFrame, backendNodeId: number): nu
 
 interface PictureView {
   readonly mark: string
-  readonly x: number
-  readonly y: number
   readonly width: number
   readonly height: number
-  readonly ratio: number
 }
 
 interface DialogWatch {
@@ -749,6 +757,7 @@ function nextFileChooser(contents: WebContents): {
     release() {
       clearTimeout(timer)
       contents.debugger.off("message", listener)
+      settle(undefined)
     },
   }
 }
@@ -780,6 +789,7 @@ const MAX_SELECTOR_LENGTH = 512
 const MAX_TEXT_LENGTH = 4_096
 
 export function createBrowserService(options: BrowserServiceOptions): BrowserService {
+  const captureMs = options.captureMs ?? DEFAULT_CAPTURE_MS
   const deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS
   if (!Number.isFinite(deadlineMs) || deadlineMs <= 0) {
     throw new TypeError(
@@ -849,13 +859,15 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     }
   }
 
-  function framesOf(host: BrowserHost, contents: WebContents): PageFrames {
-    return new PageFrames(
+  function framesOf(host: BrowserHost, contents: WebContents, call: ServedCall): PageFrames {
+    const frames = new PageFrames(
       contents,
       (url) =>
         host.checkDocument(url) === undefined &&
         (host.clientId === undefined || checkNavigation(url, AGENT_ALLOWLIST) === undefined),
     )
+    call.cleanups.push(() => void frames.release())
+    return frames
   }
 
   function notOpen(operation: BrowserOperation): BrowserOutcome {
@@ -1049,12 +1061,12 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     return { ok: true, result: { operation: "type", url: page.url } }
   }
 
-  async function snapshot(host: BrowserHost, call: CallLifecycle): Promise<BrowserOutcome> {
+  async function snapshot(host: BrowserHost, call: ServedCall): Promise<BrowserOutcome> {
     const page = livePage(host, "snapshot")
     if (!page.ok) return page.outcome
     if (await evaluate(page.contents, SIGN_IN_CHECK)) return signInRefusal("snapshot")
     const memory = memoryOf(page.contents)
-    const frames = framesOf(host, page.contents)
+    const frames = framesOf(host, page.contents, call)
     try {
       await frames.open()
       if (await frames.signInShown()) return signInRefusal("snapshot")
@@ -1137,12 +1149,23 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     return { nodes: cut.nodes, truncated: truncated || cut.truncated }
   }
 
-  async function picture(host: BrowserHost): Promise<BrowserOutcome> {
+  async function capture(host: BrowserHost, call: ServedCall): Promise<ViewPicture | undefined> {
+    const stop = new AbortController()
+    call.cleanups.push(() => stop.abort())
+    try {
+      const taken = host.capture(MAX_PICTURE_SIDE, stop.signal)
+      return await withinDeadline(taken, captureMs, () => undefined)
+    } finally {
+      stop.abort()
+    }
+  }
+
+  async function picture(host: BrowserHost, call: ServedCall): Promise<BrowserOutcome> {
     const page = livePage(host, "picture")
     if (!page.ok) return page.outcome
     const { contents, url } = page
     if (await evaluate(contents, SIGN_IN_CHECK)) return signInRefusal("picture")
-    const frames = framesOf(host, contents)
+    const frames = framesOf(host, contents, call)
     try {
       await frames.open()
       if (await frames.signInShown()) return signInRefusal("picture")
@@ -1153,18 +1176,14 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       )
       if (await frames.showsUnread()) return unread
       const view = (await evaluate(contents, PICTURE_VIEW)) as PictureView
-      const scale = Math.min(1, MAX_PICTURE_SIDE / Math.max(view.width, view.height))
-      const { data } = await send<{ data: string }>(contents, "Page.captureScreenshot", {
-        format: "jpeg",
-        quality: PICTURE_QUALITY,
-        clip: {
-          x: view.x,
-          y: view.y,
-          width: view.width,
-          height: view.height,
-          scale: scale / view.ratio,
-        },
-      })
+      const shot = await capture(host, call)
+      if (shot === undefined) {
+        return refusal(
+          "picture",
+          "input_failed",
+          "the browser gave no picture of the page: go on with the list of elements",
+        )
+      }
       const after = (await evaluate(contents, PICTURE_VIEW)) as PictureView
       if (
         host.signInOpen() ||
@@ -1177,10 +1196,12 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       if (after.mark !== view.mark) {
         return refusal("picture", "stale_capture", "the page moved: try again")
       }
-      if (data.length > MAX_PICTURE_LENGTH) {
+      if (shot.jpeg.length > MAX_PICTURE_LENGTH) {
         return refusal("picture", "input_failed", "the picture is too large")
       }
+      if (call.abandoned) return notOpen("picture")
       pictures += 1
+      const scale = { x: shot.width / view.width, y: shot.height / view.height }
       memoryOf(contents).picture = { id: pictures, mark: view.mark, scale }
       return {
         ok: true,
@@ -1188,9 +1209,9 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
           operation: "picture",
           url,
           captureId: pictures,
-          image: data,
-          width: Math.round(view.width * scale),
-          height: Math.round(view.height * scale),
+          image: shot.jpeg,
+          width: shot.width,
+          height: shot.height,
         },
       }
     } finally {
@@ -1198,7 +1219,11 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     }
   }
 
-  async function point(host: BrowserHost, args: unknown): Promise<BrowserOutcome> {
+  async function point(
+    host: BrowserHost,
+    args: unknown,
+    call: ServedCall,
+  ): Promise<BrowserOutcome> {
     if (!isRecord(args) || typeof args.x !== "number" || typeof args.y !== "number") {
       return refusal("point", "invalid_arguments", "the call names no point of a picture")
     }
@@ -1212,13 +1237,13 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     if (seen === undefined || seen.id !== args.captureId || seen.mark !== view.mark) {
       return refusal("point", "stale_capture", "the page changed since that picture: see it again")
     }
-    const x = args.x / seen.scale
-    const y = args.y / seen.scale
+    const x = args.x / seen.scale.x
+    const y = args.y / seen.scale.y
     if (!(x >= 0 && x < view.width && y >= 0 && y < view.height)) {
       return refusal("point", "invalid_arguments", "that point is outside the picture")
     }
     const nothing = refusal("point", "click_refused", "no recognizable element is at that point")
-    const frames = framesOf(host, contents)
+    const frames = framesOf(host, contents, call)
     try {
       await frames.open()
       if (await frames.signInShown()) return signInRefusal("point")
@@ -1279,6 +1304,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     host: BrowserHost,
     operation: BrowserRefOperation,
     args: unknown,
+    call: ServedCall,
   ): Promise<({ ok: true } & Target) | { ok: false; outcome: BrowserOutcome }> {
     const no = (outcome: BrowserOutcome) => ({ ok: false, outcome }) as const
     if (!isRecord(args) || !Number.isSafeInteger(args.ref) || typeof args.name !== "string") {
@@ -1313,7 +1339,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     }
     const element = memoryOf(contents).byRef.get(ref)
     if (element === undefined) return gone
-    const frames = framesOf(host, contents)
+    const frames = framesOf(host, contents, call)
     let kept = false
     try {
       await frames.open()
@@ -1343,11 +1369,12 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     host: BrowserHost,
     operation: BrowserRefOperation,
     target: Target,
+    call: ServedCall,
     at: { readonly x: number; readonly y: number } | undefined,
   ): Promise<{ x: number; y: number } | { refused: BrowserOutcome }> {
     const { contents, url, nodeId, frame } = target
     const memory = memoryOf(contents)
-    const own = target.frames === undefined ? framesOf(host, contents) : undefined
+    const own = target.frames === undefined ? framesOf(host, contents, call) : undefined
     const frames = target.frames ?? (own as PageFrames)
     const openOwn = async (): Promise<BrowserOutcome | undefined> => {
       if (own === undefined) return undefined
@@ -1403,10 +1430,10 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     host: BrowserHost,
     operation: BrowserRefOperation,
     target: Target,
-    call: CallLifecycle,
+    call: ServedCall,
     picked?: { readonly x: number; readonly y: number },
   ): Promise<BrowserOutcome | undefined> {
-    const point = await placeOf(host, operation, target, picked)
+    const point = await placeOf(host, operation, target, call, picked)
     if ("refused" in point) return point.refused
     const stopped = abandonedOutcome(operation, call)
     if (stopped !== undefined) return stopped
@@ -1433,9 +1460,9 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
   async function clickRef(
     host: BrowserHost,
     args: unknown,
-    call: CallLifecycle,
+    call: ServedCall,
   ): Promise<BrowserOutcome> {
-    const target = await locate(host, "click_ref", args)
+    const target = await locate(host, "click_ref", args, call)
     if (!target.ok) return target.outcome
     const picked =
       isRecord(args) && typeof args.x === "number" && typeof args.y === "number"
@@ -1456,11 +1483,11 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
   async function typeRef(
     host: BrowserHost,
     args: unknown,
-    call: CallLifecycle,
+    call: ServedCall,
   ): Promise<BrowserOutcome> {
     const text = readArgument(args, "text", MAX_TEXT_LENGTH)
     if (!text.ok) return refusal("type_ref", "invalid_arguments", text.message)
-    const target = await locate(host, "type_ref", args)
+    const target = await locate(host, "type_ref", args, call)
     if (!target.ok) return target.outcome
     try {
       return await typeAt(host, target, text.value, call)
@@ -1473,7 +1500,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     host: BrowserHost,
     target: Target,
     text: string,
-    call: CallLifecycle,
+    call: ServedCall,
   ): Promise<BrowserOutcome> {
     const session = target.frame?.sessionId
     const focused = await callOn(target.contents, target.nodeId, FOCUS_FIELD, session)
@@ -1502,7 +1529,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
   async function attachFiles(
     host: BrowserHost,
     args: unknown,
-    call: CallLifecycle,
+    call: ServedCall,
     clientId: string | undefined,
   ): Promise<BrowserOutcome> {
     const operation = "attach_files"
@@ -1519,13 +1546,14 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     if (files.length === 0) {
       return refusal(operation, "files_not_available", "the files of the piece are not available")
     }
-    const target = await locate(host, operation, args)
+    const target = await locate(host, operation, args, call)
     if (!target.ok) return target.outcome
     const { contents, url } = target
 
     await send(contents, "Page.enable")
     await send(contents, "Page.setInterceptFileChooserDialog", { enabled: true })
     const chooser = nextFileChooser(contents)
+    call.cleanups.push(() => chooser.release())
     const { sessionId } = target.frame ?? {}
     try {
       if (sessionId !== undefined) {
@@ -1562,7 +1590,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
   async function serve(
     operation: BrowserOperation,
     args: unknown,
-    call: CallLifecycle,
+    call: ServedCall,
     clientId: string | undefined,
   ): Promise<BrowserOutcome> {
     const host = options.host()
@@ -1612,9 +1640,9 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         case "snapshot":
           return await snapshot(host, call)
         case "picture":
-          return await picture(host)
+          return await picture(host, call)
         case "point":
-          return await point(host, args)
+          return await point(host, args, call)
         case "click_ref":
           return await clickRef(host, args, call)
         case "type_ref":
@@ -1632,11 +1660,12 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     args: unknown,
     clientId: string | undefined,
   ): Promise<BrowserOutcome> {
-    const call: CallLifecycle = { abandoned: false }
+    const call: ServedCall = { abandoned: false, cleanups: [] }
     return withinDeadline(serve(operation, args, call, clientId), deadlineMs, () => {
       // The answer is the deadline's; whatever the page still holds for this call is no longer the
       // caller's, so it must not reach the document.
       call.abandoned = true
+      for (const cleanup of call.cleanups) cleanup()
       return refusal(
         operation,
         "timeout",

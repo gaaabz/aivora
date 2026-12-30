@@ -349,7 +349,7 @@ describe("a page with frames and dialogs", () => {
     ],
   }
 
-  function framedPage() {
+  function framedPage(options: { readonly deadlineMs?: number; readonly captureMs?: number } = {}) {
     const messages: MainMessage[] = []
     const sent: { method: string; params: Record<string, unknown>; sessionId?: string }[] = []
     const listeners = new Set<(...args: unknown[]) => void>()
@@ -361,6 +361,11 @@ describe("a page with frames and dialogs", () => {
       signIn: false,
       checkFails: false,
       farLoaded: true,
+      size: { width: 1568, height: 784 },
+      captureHangs: false,
+      hangs: undefined as string | undefined,
+      captures: 0,
+      stopped: 0,
     }
     const box = (id: unknown) =>
       id === FRAME_OWNER
@@ -370,8 +375,8 @@ describe("a page with frames and dialogs", () => {
       const where = sessionId === undefined ? "main" : "inner"
       switch (method) {
         case "Runtime.evaluate": {
-          const view = { mark: state.mark, x: 0, y: 0, width: 2000, height: 1000, ratio: 1 }
-          const whole = String(params.expression).includes("devicePixelRatio")
+          const view = { mark: state.mark, width: 2000, height: 1000 }
+          const whole = String(params.expression).includes("innerWidth")
           return { result: { value: whole ? view : false } }
         }
         case "Target.setAutoAttach":
@@ -446,8 +451,6 @@ describe("a page with frames and dialogs", () => {
             ? { result: { value: ["Ahora no"] } }
             : { result: { objectId: params.objectId } }
         }
-        case "Page.captureScreenshot":
-          return { data: "cGljdHVyZQ==" }
         case "Input.dispatchMouseEvent":
           return {}
         default:
@@ -468,6 +471,7 @@ describe("a page with frames and dialogs", () => {
           sessionId?: string,
         ) => {
           sent.push({ method, params, ...(sessionId === undefined ? {} : { sessionId }) })
+          if (method === state.hangs) return new Promise(() => {})
           return answer(method, params, sessionId)
         },
       },
@@ -480,6 +484,14 @@ describe("a page with frames and dialogs", () => {
       checkDocument: () => undefined,
       signInOpen: () => false,
       open: () => new Promise(() => {}),
+      capture: (_maxSide: number, signal: AbortSignal) => {
+        state.captures += 1
+        signal.addEventListener("abort", () => {
+          state.stopped += 1
+        })
+        const taken = { jpeg: "cGljdHVyZQ==", ...state.size }
+        return state.captureHangs ? new Promise(() => {}) : Promise.resolve(taken)
+      },
       watchDialogs: (_clientId: string, listener: (dialog: BrowserPageDialog) => void) => {
         onDialog = listener
         return released
@@ -488,6 +500,7 @@ describe("a page with frames and dialogs", () => {
     const service = createBrowserService({
       host: () => host,
       post: (message) => messages.push(message),
+      ...options,
     })
     const call = async (operation: BrowserOperation, args: unknown = {}) => {
       const id = `call-${String(messages.length)}`
@@ -585,7 +598,7 @@ describe("a page with frames and dialogs", () => {
       await page.call("click_ref", { ref: CREATE, name: "Crear", x: 10, y: 10 }),
     ]
     expect(calls.map((outcome) => refusalOf(outcome).code)).toEqual(calls.map(() => "sign_in_open"))
-    expect(page.sent.filter(({ method }) => method === "Page.captureScreenshot")).toHaveLength(1)
+    expect(page.state.captures).toBe(1)
     expect(page.mouse()).toEqual([])
   })
 
@@ -607,7 +620,7 @@ describe("a page with frames and dialogs", () => {
     const click = await page.call("click_ref", { ref, name: "Ahora no" })
     expect(refusalOf(click).code).toBe("element_not_found")
     expect(refusalOf(await page.call("picture")).code).toBe("document_not_allowed")
-    expect(page.sent.some(({ method }) => method === "Page.captureScreenshot")).toBe(false)
+    expect(page.state.captures).toBe(1)
     expect(
       page.sent.filter(
         ({ method, sessionId }) => method === "Runtime.callFunctionOn" && sessionId !== undefined,
@@ -619,7 +632,7 @@ describe("a page with frames and dialogs", () => {
   it("never takes a picture of a page that shows a foreign document", async () => {
     const page = framedPage()
     expect(refusalOf(await page.call("picture")).code).toBe("document_not_allowed")
-    expect(page.sent.some(({ method }) => method === "Page.captureScreenshot")).toBe(false)
+    expect(page.state.captures).toBe(0)
   })
 
   it("bounds the picture and finds the element at one of its points", async () => {
@@ -630,8 +643,6 @@ describe("a page with frames and dialogs", () => {
       ok: true,
       result: { captureId: 1, image: "cGljdHVyZQ==", width: 1568, height: 784 },
     })
-    const shot = page.sent.find(({ method }) => method === "Page.captureScreenshot")
-    expect(shot?.params).toMatchObject({ format: "jpeg", clip: { scale: 0.784 } })
     const point = await page.call("point", { captureId: 1, x: 156.8, y: 196 })
     expect(point).toMatchObject({ ok: true, result: { ref, labels: ["Ahora no"] } })
     if (!point.ok || point.result.operation !== "point") throw new Error("no point")
@@ -649,6 +660,67 @@ describe("a page with frames and dialogs", () => {
     const stale = await page.call("point", { captureId: 1, x: 10, y: 10 })
     expect(refusalOf(stale).code).toBe("stale_capture")
   })
+
+  it("maps a point back when the picture has more pixels than the page", async () => {
+    const page = framedPage()
+    page.state.farLoaded = false
+    page.state.size = { width: 3000, height: 1500 }
+    await page.look()
+    await page.call("picture")
+    const point = await page.call("point", { captureId: 1, x: 300, y: 375 })
+    expect(point).toMatchObject({ ok: true, result: { x: 200, y: 250 } })
+  })
+
+  it("goes on without a picture when the capture never answers", async () => {
+    const page = framedPage({ captureMs: 20 })
+    page.state.farLoaded = false
+    page.state.captureHangs = true
+    const refused = refusalOf(await page.call("picture"))
+    expect(refused.code).toBe("input_failed")
+    expect(refused.message).toContain("list of elements")
+    expect(page.state.stopped).toBe(1)
+    expect(page.listeners.size).toBe(0)
+    const point = await page.call("point", { captureId: 1, x: 10, y: 10 })
+    expect(refusalOf(point).code).toBe("stale_capture")
+    expect((await page.look()).nodes.length).toBeGreaterThan(0)
+    page.state.captureHangs = false
+    expect(await page.call("picture")).toMatchObject({ ok: true, result: { captureId: 1 } })
+  })
+
+  it("stops the capture when the deadline of the call comes first", async () => {
+    const page = framedPage({ deadlineMs: 20 })
+    page.state.farLoaded = false
+    page.state.captureHangs = true
+    expect(refusalOf(await page.call("picture")).code).toBe("timeout")
+    await tick()
+    expect(page.state.stopped).toBe(1)
+    expect(page.listeners.size).toBe(0)
+    const point = await page.call("point", { captureId: 1, x: 10, y: 10 })
+    expect(refusalOf(point).code).toBe("stale_capture")
+  })
+
+  it.each([
+    ["snapshot", "Page.getFrameTree", {}],
+    ["picture", "Page.getFrameTree", {}],
+    ["point", "DOM.describeNode", { captureId: 1, x: 156.8, y: 196 }],
+    ["click_ref", "Input.dispatchMouseEvent", { name: "Ahora no" }],
+    ["type_ref", "Runtime.callFunctionOn", { name: "Ahora no", text: "Hola" }],
+  ] as const)(
+    "releases the frames of %s when %s never answers",
+    async (operation, method, args) => {
+      const page = framedPage({ deadlineMs: 50 })
+      page.state.farLoaded = false
+      const ref = refOf((await page.look()).nodes, "Ahora no")
+      expect((await page.call("picture")).ok).toBe(true)
+      page.state.hangs = method
+      expect(refusalOf(await page.call(operation, { ref, ...args })).code).toBe("timeout")
+      expect(page.listeners.size).toBe(0)
+      expect(page.sent.at(-1)).toMatchObject({
+        method: "Target.setAutoAttach",
+        params: { autoAttach: false },
+      })
+    },
+  )
 
   it("answers the dialogs of the browser with the next look, until the job ends", async () => {
     const page = framedPage()

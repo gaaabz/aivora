@@ -58,6 +58,21 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
   },
 ]
 
+export const CLIENT_SECTIONS = [
+  { id: "general", label: "General" },
+  { id: "brand", label: "Marca" },
+  { id: "accounts", label: "Cuentas" },
+  { id: "memory", label: "Memoria" },
+  { id: "browser", label: "Navegador" },
+] as const
+
+export type ClientSectionId = (typeof CLIENT_SECTIONS)[number]["id"]
+
+export interface ClientTarget {
+  readonly clientId: string
+  readonly section: ClientSectionId
+}
+
 export const DEFAULT_SETTINGS_PANE: SettingsPaneId = "general"
 
 export function settingsPaneTitle(id: SettingsPaneId): string {

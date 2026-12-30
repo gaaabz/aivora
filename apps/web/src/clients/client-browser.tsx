@@ -83,7 +83,7 @@ export function ClientBrowserView({
   return (
     <section
       aria-labelledby="client-browser-title"
-      className="flex flex-col gap-3 border-t border-white/7 pt-4"
+      className="flex flex-col gap-3"
       data-slot-name="client-browser"
     >
       <div className="flex flex-col gap-1">
@@ -213,13 +213,6 @@ export function ClientBrowser({ clientId }: { readonly clientId: string }): JSX.
   useEffect(() => {
     void run("status")
   }, [run])
-
-  useEffect(() => {
-    void window.aivora?.browser.setBounds?.(null).catch(() => undefined)
-    return () => {
-      window.dispatchEvent(new Event("resize"))
-    }
-  }, [])
 
   return (
     <ClientBrowserView

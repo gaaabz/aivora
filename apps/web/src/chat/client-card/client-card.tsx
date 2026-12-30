@@ -14,11 +14,11 @@ import { STATUS } from "@/calendar/calendar-model"
 import { STATUS_ICONS } from "@/calendar/status-icons"
 import { dateKey, useToday } from "@/calendar/today"
 import { ClientAvatar } from "@/clients/client-avatar"
-import { useClients } from "@/clients/clients-context"
 import { useActiveConversation } from "@/layout/conversation-context"
 import { cn } from "@/lib/utils"
 import { useLotes } from "@/lotes/lotes-context"
-import { SettingsTrigger } from "@/settings/settings-dialog"
+import { SettingsTrigger, useOpenClientSettings } from "@/settings/settings-dialog"
+import type { ClientSectionId } from "@/settings/settings-nav"
 import { useTasks } from "@/tasks/tasks-context"
 import { dueColor, dueLabel } from "@/tasks/tasks-model"
 
@@ -196,7 +196,7 @@ function PieceRows({
 }
 
 export interface ClientCardLinks {
-  readonly onOpenClient: () => void
+  readonly onOpenClient: (section: ClientSectionId) => void
   readonly onOpenPiece: (id: string) => void
   readonly onOpenTask: (id?: string) => void
 }
@@ -219,7 +219,7 @@ export function ClientCardContent({
   return (
     <>
       <Section title="Cliente" showHeading={false}>
-        <ClientRow client={client} onOpen={onOpenClient} />
+        <ClientRow client={client} onOpen={() => onOpenClient("general")} />
       </Section>
       {Object.values(pieces).every((group) => group.length === 0) ? null : (
         <Section title="Publicaciones" showHeading={showHeading}>
@@ -270,7 +270,11 @@ export function ClientCardContent({
       {notes === "" && proposals === 0 && lessons === 0 ? null : (
         <Section title="Marca" showHeading={showHeading}>
           {notes === "" ? null : (
-            <button type="button" className={cn(ROW_CLASS, "py-1.5")} onClick={onOpenClient}>
+            <button
+              type="button"
+              className={cn(ROW_CLASS, "py-1.5")}
+              onClick={() => onOpenClient("brand")}
+            >
               <span
                 className={cn(
                   "text-xs font-normal text-muted-foreground wrap-anywhere",
@@ -284,7 +288,7 @@ export function ClientCardContent({
           {proposals === 0 ? null : (
             <Row
               icon={<Palette aria-hidden="true" className="text-muted-foreground" />}
-              onClick={onOpenClient}
+              onClick={() => onOpenClient("brand")}
             >
               {countLabel(proposals, "propuesta por aprobar", "propuestas por aprobar")}
             </Row>
@@ -292,7 +296,7 @@ export function ClientCardContent({
           {lessons === 0 ? null : (
             <Row
               icon={<GraduationCap aria-hidden="true" className="text-muted-foreground" />}
-              onClick={onOpenClient}
+              onClick={() => onOpenClient("memory")}
             >
               {countLabel(lessons, "lección por aprobar", "lecciones por aprobar")}
             </Row>
@@ -320,7 +324,7 @@ export function ClientCard({
   const { provider, threads } = useLiveChat()
   const { pieces } = useLotes()
   const { tasks } = useTasks()
-  const { openForm } = useClients()
+  const openClient = useOpenClientSettings()
   const today = dateKey(useToday())
   const extras = useClientExtras(
     client.id,
@@ -366,7 +370,7 @@ export function ClientCard({
             data={data}
             density={density}
             today={today}
-            onOpenClient={() => openForm(client)}
+            onOpenClient={(section) => openClient({ clientId: client.id, section })}
             onOpenPiece={onOpenPiece}
             onOpenTask={onOpenTask}
           />

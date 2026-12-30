@@ -14,8 +14,15 @@ import { Check, Pencil, Trash2 } from "lucide-react"
 import type { FormEvent, JSX } from "react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 
+import {
+  discardLessons,
+  editLesson,
+  type LessonEdits,
+  useClientWork,
+} from "@/clients/client-drafts"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 
 import { NO_MEMORY_BRIDGE_MESSAGE, readMemoryBridge } from "./memory-status"
@@ -24,9 +31,28 @@ const SEARCH_DELAY_MS = 250
 const FORGET_ALL_TEXT =
   "Se borrará de la memoria todo lo de esta lista, también la copia guardada de la última actualización. No se puede deshacer. Lo escrito en los chats sigue en esos chats."
 
+const FORGET_CLIENT_TEXT =
+  "Se borrará de la memoria todo lo de este cliente: las lecciones por aprobar, las aprobadas y los recuerdos, también la copia guardada de la última actualización. No se puede deshacer. Lo escrito en los chats sigue en esos chats."
+
 const LESSONS_TEXT =
   "Aprobar una lección decide si se podrá compartir. Aivora recuerda también las pendientes."
 const FIELD_CLASS = "rounded-lg border-white/10 bg-[#141416] px-3 text-sm text-[#EDEDEF]"
+
+export type MemoryView = NonNullable<MemoryEntriesRequest["view"]>
+
+const VIEWS: readonly {
+  readonly id: MemoryView
+  readonly label: string
+  readonly empty: string
+}[] = [
+  { id: "pending", label: "Por aprobar", empty: "No hay lecciones por aprobar." },
+  { id: "approved", label: "Lecciones aprobadas", empty: "Todavía no hay lecciones aprobadas." },
+  { id: "memories", label: "Recuerdos", empty: "Todavía no hay recuerdos." },
+]
+
+export function firstView(counts: Readonly<Record<MemoryView, number>>): MemoryView {
+  return VIEWS.find(({ id }) => counts[id] > 0)?.id ?? "pending"
+}
 
 export type Forgettable = MemoryEntryRef | "all"
 
@@ -100,7 +126,7 @@ function LessonForm({
           maxLength={MEMORY_LESSON_LIMITS.textLength}
           aria-label="Texto de la lección"
           onChange={(event) => onEditing({ ...edit, text: event.target.value })}
-          className={`${FIELD_CLASS} max-h-60 min-h-28`}
+          className={`${FIELD_CLASS} min-h-28`}
         />
         {approved ? (
           <p className="text-xs text-[#A1A1AA]">Si la cambias, tendrás que aprobarla otra vez.</p>
@@ -221,27 +247,31 @@ function Entry({
 export interface ClientMemoryViewProps {
   readonly title: string
   readonly desc: string
+  readonly view: MemoryView | undefined
   readonly outcome: MemoryEntriesOutcome | undefined
   readonly query: string
   readonly confirming: boolean
   readonly busy: boolean
-  readonly editing: MemoryLessonEdit | undefined
+  readonly editing: LessonEdits
+  readonly onView: (view: MemoryView) => void
   readonly onQuery: (query: string) => void
   readonly onConfirming: (confirming: boolean) => void
   readonly onForget: (what: Forgettable) => void
   readonly onApprove: (lesson: MemoryLessonRef) => void
-  readonly onEditing: (edit: MemoryLessonEdit | undefined) => void
+  readonly onEditing: (id: number, edit: MemoryLessonEdit | undefined) => void
   readonly onEdit: (edit: MemoryLessonEdit) => void
 }
 
 export function ClientMemoryView({
   title,
   desc,
+  view,
   outcome,
   query,
   confirming,
   busy,
   editing,
+  onView,
   onQuery,
   onConfirming,
   onForget,
@@ -250,69 +280,70 @@ export function ClientMemoryView({
   onEdit,
 }: ClientMemoryViewProps): JSX.Element {
   const id = useId()
-  const entries = outcome?.ok === true ? outcome.entries : []
-  const total = outcome?.ok === true ? outcome.total : 0
+  const answer = outcome?.ok === true ? outcome : undefined
+  const entries = answer?.entries ?? []
+  const total = answer?.total ?? 0
+  const counts = answer?.counts ?? { pending: 0, approved: 0, memories: 0 }
+  const stored = counts.pending + counts.approved + counts.memories
   const searching = query.trim() !== ""
-  return (
-    <section
-      aria-labelledby={id}
-      className="flex flex-col gap-3 border-t border-white/7 pt-4"
-      data-slot-name="client-memory"
-    >
-      <div className="flex flex-col gap-1">
-        <h3 id={id} className="text-sm font-medium text-[#EDEDEF]">
-          {title}
-        </h3>
-        <p className="text-xs text-[#A1A1AA]">{desc}</p>
-        {entries.some(({ lesson }) => lesson !== undefined) ? (
-          <p className="text-xs text-[#A1A1AA]">{LESSONS_TEXT}</p>
-        ) : null}
-      </div>
-      {outcome?.ok === false ? (
-        <p role="alert" className="text-sm text-[#FCA5A5]">
-          {outcome.message}
-        </p>
-      ) : null}
-      {outcome?.ok === true && outcome.remains !== undefined ? (
-        <p role="alert" className="text-sm text-[#FCD34D]">
-          {outcome.remains}
-        </p>
-      ) : null}
-      {outcome?.ok === true && outcome.refusal !== undefined ? (
-        <p role="alert" className="text-sm text-[#FCA5A5]">
-          {outcome.refusal}
-        </p>
-      ) : null}
-      {outcome?.ok === true && (total > 0 || searching) ? (
+  const shown = VIEWS.find((candidate) => candidate.id === view)
+  const hidden =
+    answer === undefined
+      ? []
+      : [...editing.values()].filter(
+          (edit) => !entries.some((entry) => entry.lesson !== undefined && entry.id === edit.id),
+        )
+  const list = (
+    <>
+      {hidden.map((edit) => (
+        <div
+          key={edit.id}
+          className="flex items-center gap-3 rounded-lg border border-white/7 px-3 py-2"
+        >
+          <span className="min-w-0 flex-1 text-xs wrap-anywhere text-[#FCD34D]">
+            {`Tienes a medio editar «${edit.title}», que no aparece en esta lista.`}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => onEditing(edit.id, undefined)}
+          >
+            Descartar cambios
+          </Button>
+        </div>
+      ))}
+      {total > 0 || (answer !== undefined && searching) ? (
         <Input
           type="search"
           value={query}
           maxLength={MAX_MEMORY_QUERY_LENGTH}
-          aria-label={`Buscar en: ${title}`}
+          aria-label={`Buscar en: ${shown?.label ?? title}`}
           placeholder="Buscar"
           onChange={(event) => onQuery(event.target.value)}
           className={FIELD_CLASS}
         />
       ) : null}
-      {outcome?.ok === true && total === 0 ? (
+      {answer !== undefined && total === 0 ? (
         <p role="status" className="text-xs text-[#A1A1AA]">
-          {searching ? "No hay resultados." : "Todavía no hay nada guardado."}
+          {searching ? "No hay resultados." : (shown?.empty ?? "Todavía no hay nada guardado.")}
         </p>
       ) : null}
       {entries.length === 0 ? null : (
         <ul
-          aria-label={title}
-          className="max-h-72 overflow-y-auto rounded-lg border border-white/7 bg-[#121214]"
+          aria-label={shown?.label ?? title}
+          className="rounded-xl border border-white/7 bg-[#121214]"
         >
           {entries.map((entry) => (
             <Entry
               key={`${entry.kind}-${entry.id}`}
               entry={entry}
               disabled={busy}
-              editing={editing}
+              editing={editing.get(entry.id)}
               onForget={() => onForget({ kind: entry.kind, id: entry.id })}
               onApprove={onApprove}
-              onEditing={onEditing}
+              onEditing={(edit) => onEditing(entry.id, edit)}
               onEdit={onEdit}
             />
           ))}
@@ -323,14 +354,64 @@ export function ClientMemoryView({
           {`Se muestran ${entries.length} de ${total}. Usa la búsqueda para ver el resto.`}
         </p>
       ) : null}
-      {total === 0 || searching ? null : confirming ? (
+    </>
+  )
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3" data-slot-name="client-memory">
+      <div className="flex flex-col gap-1">
+        <h3 id={id} className="text-sm font-medium text-[#EDEDEF]">
+          {title}
+        </h3>
+        <p className="text-xs text-[#A1A1AA]">{desc}</p>
+        {view === undefined ? null : <p className="text-xs text-[#A1A1AA]">{LESSONS_TEXT}</p>}
+      </div>
+      {outcome?.ok === false ? (
+        <p role="alert" className="text-sm text-[#FCA5A5]">
+          {outcome.message}
+        </p>
+      ) : null}
+      {answer?.remains === undefined ? null : (
+        <p role="alert" className="text-sm text-[#FCD34D]">
+          {answer.remains}
+        </p>
+      )}
+      {answer?.refusal === undefined ? null : (
+        <p role="alert" className="text-sm text-[#FCA5A5]">
+          {answer.refusal}
+        </p>
+      )}
+      {view === undefined || answer === undefined ? (
+        list
+      ) : (
+        <Tabs value={view} onValueChange={(next) => onView(next as MemoryView)} className="gap-3">
+          <TabsList
+            aria-label={title}
+            className="flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto"
+          >
+            {VIEWS.map((candidate) => (
+              <TabsTrigger
+                key={candidate.id}
+                value={candidate.id}
+                className="h-7 flex-none px-3 phone:px-2"
+              >
+                {candidate.label}
+                <span className="text-xs tabular-nums">{counts[candidate.id]}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value={view} className="flex flex-col gap-3">
+            {list}
+          </TabsContent>
+        </Tabs>
+      )}
+      {stored === 0 || searching ? null : confirming ? (
         <fieldset
           aria-label="Borrar todo"
           aria-describedby={`${id}-confirm`}
           className="flex flex-col gap-3 rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-3"
         >
           <p id={`${id}-confirm`} className="text-sm text-[#EDEDEF]">
-            {FORGET_ALL_TEXT}
+            {view === undefined ? FORGET_ALL_TEXT : FORGET_CLIENT_TEXT}
           </p>
           <div className="flex justify-end gap-2">
             <Button
@@ -375,12 +456,19 @@ export interface ClientMemoryProps {
   readonly desc: string
 }
 
+interface Shown {
+  readonly view: MemoryView
+  readonly outcome: MemoryEntriesOutcome
+}
+
 export function ClientMemory({ clientId, title, desc }: ClientMemoryProps): JSX.Element {
-  const [outcome, setOutcome] = useState<MemoryEntriesOutcome>()
+  const [shown, setShown] = useState<Shown>()
+  const [view, setView] = useState<MemoryView>("pending")
   const [query, setQuery] = useState("")
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState<MemoryLessonEdit>()
+  const { lessons } = useClientWork(clientId ?? "")
+  const chosen = useRef(false)
   const latest = useRef(0)
 
   const ask = useCallback(
@@ -389,16 +477,22 @@ export function ClientMemory({ clientId, title, desc }: ClientMemoryProps): JSX.
       const turn = latest.current
       const answer = await askEntries(
         readMemoryBridge((globalThis as { aivora?: unknown }).aivora),
-        {
-          ...(clientId === undefined ? {} : { clientId }),
-          query: text,
-          ...change,
-        },
+        { ...(clientId === undefined ? {} : { clientId, view }), query: text, ...change },
       )
-      if (turn === latest.current) setOutcome((previous) => afterChange(previous, answer, change))
-      return answer.ok && answer.refusal === undefined
+      const done = answer.ok && answer.refusal === undefined
+      if (turn !== latest.current) return done
+      if (clientId !== undefined && answer.ok && !chosen.current) {
+        chosen.current = true
+        const first = firstView(answer.counts)
+        if (first !== view) {
+          setView(first)
+          return done
+        }
+      }
+      setShown((previous) => ({ view, outcome: afterChange(previous?.outcome, answer, change) }))
+      return done
     },
-    [clientId],
+    [clientId, view],
   )
 
   useEffect(() => {
@@ -411,23 +505,31 @@ export function ClientMemory({ clientId, title, desc }: ClientMemoryProps): JSX.
     const done = await ask(query, change)
     setBusy(false)
     setConfirming(false)
-    if (done && change.edit !== undefined) setEditing(undefined)
+    if (!done || clientId === undefined) return
+    const { forget, edit } = change
+    if (forget === "all") discardLessons(clientId)
+    else if (forget?.kind === "memory") editLesson(clientId, forget.id, undefined)
+    else if (edit !== undefined) editLesson(clientId, edit.id, undefined)
   }
 
   return (
     <ClientMemoryView
       title={title}
       desc={desc}
-      outcome={outcome}
+      view={clientId === undefined ? undefined : (shown?.view ?? view)}
+      outcome={shown?.outcome}
       query={query}
       confirming={confirming}
       busy={busy}
-      editing={editing}
+      editing={lessons}
+      onView={setView}
       onQuery={setQuery}
       onConfirming={setConfirming}
       onForget={(forget) => void apply({ forget })}
       onApprove={(approve) => void apply({ approve })}
-      onEditing={setEditing}
+      onEditing={(id, edit) => {
+        if (clientId !== undefined) editLesson(clientId, id, edit)
+      }}
       onEdit={(edit) => void apply({ edit })}
     />
   )

@@ -6,7 +6,7 @@ import { RoutinesPane } from "@/routines/routines-pane"
 import { AppearancePane } from "./panes/appearance-pane"
 import { AppsPane, type AppsPaneProps } from "./panes/apps-pane"
 import { ArchivedPane } from "./panes/archived-pane"
-import { ClientsPane } from "./panes/clients-pane"
+import { ClientsPane, type ClientsPaneProps } from "./panes/clients-pane"
 import { DevicesPane } from "./panes/devices-pane"
 import { GeneralPane } from "./panes/general-pane"
 import { KeysPane } from "./panes/keys-pane"
@@ -23,8 +23,10 @@ const COMPUTER_PANES: readonly SettingsPaneId[] = ["providers", "vault", "device
 
 export function SettingsPane({
   pane,
+  client,
+  onClient,
   ...links
-}: { readonly pane: SettingsPaneId } & AppsPaneProps): JSX.Element {
+}: { readonly pane: SettingsPaneId } & ClientsPaneProps & AppsPaneProps): JSX.Element {
   if (isRemote() && COMPUTER_PANES.includes(pane)) {
     return <OnlyOnComputer title={settingsPaneTitle(pane)} />
   }
@@ -36,7 +38,7 @@ export function SettingsPane({
     case "providers":
       return <ProvidersPane />
     case "clients":
-      return <ClientsPane />
+      return <ClientsPane client={client} onClient={onClient} />
     case "vault":
       return <VaultPane />
     case "memory":

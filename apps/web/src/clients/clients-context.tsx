@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
 } from "react"
 
-import { ClientDialog, type SaveClient } from "./client-dialog"
+import { NewClientDialog, type SaveClient } from "./client-dialog"
 import {
   type ClientsState,
   createClientsStore,
@@ -20,13 +20,17 @@ import {
 
 export interface Clients extends ClientsState {
   readonly editing: boolean
+  readonly setEditing: (editing: boolean) => void
+  readonly save: SaveClient
   readonly reload: () => void
-  readonly openForm: (client?: Client, onCreated?: (client: Client) => void) => void
+  readonly openForm: (_?: undefined, onCreated?: (client: Client) => void) => void
 }
 
 const ClientsContext = createContext<Clients>({
   ...LOADING_CLIENTS,
   editing: false,
+  setEditing: () => undefined,
+  save: async () => undefined,
   reload: () => undefined,
   openForm: () => undefined,
 })
@@ -35,8 +39,7 @@ export function useClients(): Clients {
   return useContext(ClientsContext)
 }
 
-interface ClientFormRequest {
-  readonly client?: Client
+interface NewClientRequest {
   readonly onCreated?: (client: Client) => void
 }
 
@@ -63,22 +66,21 @@ export function ClientsProvider({ initialState, children }: ClientsProviderProps
   )
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const opener = useRef<Element | null>(null)
-  const [form, setForm] = useState<ClientFormRequest | null>(null)
+  const [form, setForm] = useState<NewClientRequest | null>(null)
+  const [editing, setEditing] = useState(false)
   useEffect(() => {
     void store.load()
   }, [store])
-  const editing = form !== null
   const value = useMemo<Clients>(
     () => ({
       ...state,
       editing,
+      setEditing,
+      save: store.save,
       reload: () => void store.load(),
-      openForm: (client, onCreated) => {
+      openForm: (_, onCreated) => {
         opener.current = document.activeElement
-        setForm({
-          ...(client === undefined ? {} : { client }),
-          ...(onCreated === undefined ? {} : { onCreated }),
-        })
+        setForm(onCreated === undefined ? {} : { onCreated })
       },
     }),
     [state, store, editing],
@@ -86,7 +88,7 @@ export function ClientsProvider({ initialState, children }: ClientsProviderProps
   const save: SaveClient = async (draft) => {
     const before = store.getSnapshot().clients
     const failure = await store.save(draft)
-    if (failure === undefined && draft.id === undefined) {
+    if (failure === undefined) {
       const created = createdClient(before, store.getSnapshot().clients, draft.name)
       if (created !== undefined) form?.onCreated?.(created)
     }
@@ -95,8 +97,8 @@ export function ClientsProvider({ initialState, children }: ClientsProviderProps
   return (
     <ClientsContext.Provider value={value}>
       {children}
-      <ClientDialog
-        form={form}
+      <NewClientDialog
+        open={form !== null}
         onSave={save}
         onClose={() => setForm(null)}
         onClosed={() => {

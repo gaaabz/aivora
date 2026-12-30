@@ -7,6 +7,7 @@ import {
   askEntries,
   ClientMemoryView,
   type ClientMemoryViewProps,
+  firstView,
 } from "../src/memory/client-memory"
 import { askMemory, NO_MEMORY_BRIDGE_MESSAGE, readMemoryBridge } from "../src/memory/memory-status"
 import { asksForMemory, MemoryWelcomeView } from "../src/memory/memory-welcome"
@@ -112,11 +113,13 @@ describe("what is remembered of a client", () => {
       createElement(ClientMemoryView, {
         title: "Lo que Aivora recuerda",
         desc: "",
+        view: undefined,
         outcome: undefined,
         query: "",
         confirming: false,
         busy: false,
-        editing: undefined,
+        editing: new Map(),
+        onView: () => undefined,
         onQuery: () => undefined,
         onConfirming: () => undefined,
         onForget: () => undefined,
@@ -134,6 +137,7 @@ describe("what is remembered of a client", () => {
       { kind: "message", id: 1, text: "Hola", at },
     ],
     total: 3,
+    counts: { pending: 0, approved: 0, memories: 3 },
   } as const
 
   it("lists, searches and deletes one entry or everything", () => {
@@ -171,12 +175,46 @@ describe("what is remembered of a client", () => {
   it("edits a lesson in place and warns when it was approved", () => {
     const html = view({
       outcome: withLesson({ revision: 1, state: "approved", approved }),
-      editing: { id: 1, revision: 1, title: "Tono", text: "Formal" },
+      editing: new Map([[1, { id: 1, revision: 1, title: "Tono", text: "Formal" }]]),
     })
     for (const text of ["Texto de la lección", "Formal", "tendrás que aprobarla otra vez"]) {
       expect(html).toContain(text)
     }
     expect(html).toContain("Borrar: Hola")
+  })
+
+  const counts = { pending: 2, approved: 1, memories: 7 }
+
+  it("separates what waits, what was approved and the memories, each with its count", () => {
+    const html = view({ view: "pending", outcome: { ...outcome, counts } })
+    const tabs = [...html.matchAll(/<button[^>]*role="tab"[^>]*>(.*?)<\/button>/g)].map(([, tab]) =>
+      tab?.replace(/<[^>]*>/g, " ").trim(),
+    )
+    expect(tabs).toEqual(["Por aprobar 2", "Lecciones aprobadas 1", "Recuerdos 7"])
+    expect(html).toContain('aria-label="Buscar en: Por aprobar"')
+    expect(html).not.toContain("overflow-y-auto")
+    expect(view({ outcome })).not.toContain('role="tab"')
+  })
+
+  it("opens what waits first and otherwise the first view with something", () => {
+    expect(firstView(counts)).toBe("pending")
+    expect(firstView({ ...counts, pending: 0 })).toBe("approved")
+    expect(firstView({ pending: 0, approved: 0, memories: 7 })).toBe("memories")
+    expect(firstView({ pending: 0, approved: 0, memories: 0 })).toBe("pending")
+  })
+
+  it("offers to delete everything of the client from an empty view", () => {
+    const empty = { ...outcome, entries: [], total: 0, counts: { ...counts, pending: 0 } }
+    const html = view({ view: "pending", outcome: empty, confirming: true })
+    expect(html).toContain("No hay lecciones por aprobar.")
+    expect(html).toContain("todo lo de este cliente")
+  })
+
+  it("does not lose a lesson that is being edited and is not in the list", () => {
+    const editing = new Map([[9, { id: 9, revision: 1, title: "Horario", text: "De 9 a 5" }]])
+    const html = view({ view: "memories", outcome: { ...outcome, counts }, editing })
+    expect(html).toContain("Tienes a medio editar «Horario»")
+    expect(html).toContain("Descartar cambios")
   })
 
   it("keeps the list and explains a failed review", () => {
@@ -191,7 +229,12 @@ describe("what is remembered of a client", () => {
 
   it("does not offer to delete everything from a search result", () => {
     expect(view({ outcome, query: "tono" })).not.toContain("Borrar todo")
-    const none = { ok: true, entries: [], total: 0 } as const
+    const none = {
+      ok: true,
+      entries: [],
+      total: 0,
+      counts: { pending: 0, approved: 0, memories: 0 },
+    } as const
     expect(view({ outcome: none, query: "tono" })).toContain("No hay resultados.")
     expect(view({ outcome: none })).toContain("Todavía no hay nada guardado.")
   })

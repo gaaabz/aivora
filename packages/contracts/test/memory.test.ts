@@ -17,6 +17,15 @@ describe("the request for what is remembered", () => {
     })
   })
 
+  it("keeps a known view", () => {
+    for (const view of ["pending", "approved", "memories"]) {
+      expect(parseMemoryEntriesRequest({ clientId: "sol", view })).toEqual({
+        clientId: "sol",
+        view,
+      })
+    }
+  })
+
   it("keeps the review of one lesson of a client", () => {
     const approve = { id: 3, revision: 2 }
     expect(
@@ -41,6 +50,7 @@ describe("the request for what is remembered", () => {
     { clientId: "../otro" },
     { query: "x".repeat(MAX_MEMORY_QUERY_LENGTH + 1) },
     { forget: "everything" },
+    { clientId: "sol", view: "all" },
     { forget: null },
     { forget: { kind: "memory", id: -1 } },
     { forget: { kind: "project", id: 1 } },

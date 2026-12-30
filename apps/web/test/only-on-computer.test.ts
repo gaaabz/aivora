@@ -6,7 +6,13 @@ import { SettingsPane } from "../src/settings/settings-pane"
 
 const draw = (pane: "providers" | "vault" | "devices" | "video" | "apps" | "memory"): string =>
   renderToStaticMarkup(
-    createElement(SettingsPane, { pane, onPaneChange: () => undefined, onOpenNetwork: undefined }),
+    createElement(SettingsPane, {
+      pane,
+      client: null,
+      onClient: () => undefined,
+      onPaneChange: () => undefined,
+      onOpenNetwork: undefined,
+    }),
   )
 
 afterEach(() => {

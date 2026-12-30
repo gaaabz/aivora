@@ -1,17 +1,23 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { ClientsProvider } from "../src/clients/clients-context"
 import { Dialog } from "../src/components/ui/dialog"
 import { NavRail } from "../src/layout/nav-rail"
 import { ViewProvider } from "../src/layout/view-context"
 import { SettingsBody } from "../src/settings/settings-dialog"
 import {
+  CLIENT_SECTIONS,
+  type ClientTarget,
   DEFAULT_SETTINGS_PANE,
   filterSettingsNav,
   SETTINGS_NAV,
   type SettingsPaneId,
   settingsPaneTitle,
 } from "../src/settings/settings-nav"
+import { CLIENTS } from "./clients-fixture"
+
+afterEach(() => vi.unstubAllGlobals())
 
 function render(pane: SettingsPaneId, initialQuery = ""): string {
   return renderToStaticMarkup(
@@ -82,6 +88,68 @@ describe("SettingsBody", () => {
     ["keys", "Enviar mensaje"],
   ] as const)("fills the %s pane", (pane, text) => {
     expect(render(pane)).toContain(text)
+  })
+})
+
+describe("a client inside Ajustes", () => {
+  const page = (initialClient: ClientTarget | null, pane: SettingsPaneId = "clients") =>
+    renderToStaticMarkup(
+      createElement(
+        ClientsProvider,
+        { initialState: { status: "ready", clients: CLIENTS } },
+        createElement(
+          Dialog,
+          { open: true },
+          createElement(SettingsBody, { pane, onPaneChange: () => undefined, initialClient }),
+        ),
+      ),
+    )
+
+  it("lists the clients until one is chosen", () => {
+    const html = page(null)
+    expect(html).toContain('aria-label="Editar Gota Dulce"')
+    expect(html).not.toContain("Configuración del cliente")
+  })
+
+  it.each([
+    ["general", "Carpeta (opcional)"],
+    ["brand", "Notas de marca"],
+    ["accounts", "Cuenta de Instagram (opcional)"],
+    ["memory", "Lo que Aivora recuerda"],
+    ["browser", "Borrar perfil…"],
+  ] as const)("shows only the %s section, with the client in the title", (section, text) => {
+    const html = page({ clientId: "gd", section })
+    expect(html).toContain('<span class="min-w-0 truncate font-medium">Gota Dulce</span>')
+    expect(html).toContain(text)
+    expect(html.match(/role="tabpanel"/g)).toHaveLength(1)
+    for (const { label } of CLIENT_SECTIONS) expect(html).toContain(label)
+    const others = [
+      "Carpeta (opcional)",
+      "Notas de marca",
+      "Cuenta de Instagram (opcional)",
+      "Lo que Aivora recuerda",
+      "Borrar perfil…",
+    ].filter((other) => other !== text)
+    for (const other of others) expect(html).not.toContain(other)
+  })
+
+  it("has one scroll area for the page and one for the navigation", () => {
+    for (const { id } of CLIENT_SECTIONS) {
+      const html = page({ clientId: "gd", section: id })
+      expect(html.match(/overflow-y-auto/g)).toHaveLength(2)
+      expect(html).not.toContain("max-h-")
+    }
+  })
+
+  it("goes back to the list when the client does not exist", () => {
+    expect(page({ clientId: "zz", section: "memory" })).toContain('aria-label="Editar Gota Dulce"')
+  })
+
+  it("says that the browser is only on the computer from another device", () => {
+    vi.stubGlobal("aivora", { mediaUrl: async () => "" })
+    const html = page({ clientId: "gd", section: "browser" })
+    expect(html).toContain("Esto solo se puede ver y cambiar en la PC donde corre Aivora.")
+    expect(html).not.toContain("Borrar perfil…")
   })
 })
 

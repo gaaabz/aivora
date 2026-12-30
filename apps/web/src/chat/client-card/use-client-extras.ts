@@ -17,7 +17,7 @@ export interface ClientExtras {
 }
 
 export function pendingLessons(outcome: MemoryEntriesOutcome): number {
-  return outcome.ok ? outcome.entries.filter(({ lesson }) => lesson?.state === "pending").length : 0
+  return outcome.ok ? outcome.counts.pending : 0
 }
 
 export function useClientExtras(clientId: Client["id"], changeKey: string): ClientExtras {

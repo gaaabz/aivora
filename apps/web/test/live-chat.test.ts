@@ -29,6 +29,7 @@ import { readControlBridge } from "../src/chat/session-control"
 import { createRequestResponder } from "../src/chat/use-request-responder"
 import { createTurnActions } from "../src/chat/use-turn-controls"
 import { ConversationProvider } from "../src/layout/conversation-context"
+import { ViewProvider } from "../src/layout/view-context"
 
 const AT = "2026-01-01T10:00:00.000Z"
 const LATER = "2026-01-01T10:00:20.000Z"
@@ -177,7 +178,8 @@ describe("live chat", () => {
 
     const done = renderLive(double.chat())
     expect(done).toContain("Uno, dos.")
-    expect(done).toContain("Ejecutó 1 comando")
+    expect(done).not.toContain("Ejecutó 1 comando")
+    expect(done).toContain('aria-expanded="false"')
     expect(done).toContain("Trabajó durante 20 s")
     expect(done).not.toContain('data-slot-name="cursor"')
     expect(done).not.toContain('data-slot-name="typing"')
@@ -326,7 +328,11 @@ describe("live chat", () => {
           createElement(
             NewChatProvider,
             null,
-            createElement(LiveChatContext.Provider, { value: chat }, createElement(Composer)),
+            createElement(
+              ViewProvider,
+              null,
+              createElement(LiveChatContext.Provider, { value: chat }, createElement(Composer)),
+            ),
           ),
         ),
       )

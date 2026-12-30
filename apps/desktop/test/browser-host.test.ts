@@ -5,6 +5,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import type { BrowserSnapshotNode } from "@aivora/contracts"
 import { afterEach, describe, expect, it } from "vitest"
 import { originOf } from "../src/browser-policy.ts"
 
@@ -599,6 +600,77 @@ describe("the embedded browser host", () => {
       context(),
     ).toEqual([false, false])
     expect(navigation.isOpenAfterClose, context()).toBe(false)
+
+    const dialogs = report.dialogs as {
+      nodes?: BrowserSnapshotNode[]
+      foreignOrigin?: string
+      origin?: string
+      covered?: { refusal?: { code: string; message: string } }
+    }
+    const listed = (name = "") => dialogs.nodes?.find((node) => node.name === name)
+    expect
+      .soft(
+        {
+          ...dialogs,
+          covered: dialogs.covered?.refusal,
+          notice: listed("Aviso"),
+          close: listed("Cerrar"),
+          behind: listed("Crear"),
+          framed: listed("Novedades"),
+          later: listed("Ahora no"),
+          foreign: listed(dialogs.foreignOrigin),
+        },
+        JSON.stringify(dialogs),
+      )
+      .toMatchObject({
+        notice: { role: "alertdialog", states: ["modal"], dialog: 1 },
+        close: { role: "button", dialog: 1 },
+        behind: { role: "button", blocked: true },
+        framed: { role: "dialog", dialog: 2 },
+        later: { role: "button", dialog: 2 },
+        foreign: { role: "frame" },
+        covered: {
+          code: "element_not_found",
+          message: expect.stringContaining('alertdialog "Aviso"'),
+        },
+        closed: true,
+        created: { changed: true },
+        postponed: { changed: true },
+        alerted: { changed: true, answered: [{ type: "alert", message: "Hola" }] },
+        confirmed: { changed: true, answered: [{ type: "confirm", message: "¿Seguir?" }] },
+        shot: { jpeg: true, captureId: 1, sizeMatches: true, drawn: true },
+        after: { visible: false, views: 1, extraWindows: 0 },
+        points: ["Creado", "Pospuesto", "nothing"],
+        signIn: ["sign_in_open", "sign_in_open"],
+        held: { changed: true },
+        stayed: {
+          code: "load_failed",
+          url: `${dialogs.origin}/dialogs`,
+          answered: [{ type: "beforeunload" }],
+        },
+        listeners: 0,
+      })
+
+    const place = { x: 20, y: 20, width: 320, height: 200 }
+    const whole = "1280x800"
+    expect.soft(report.floating, JSON.stringify(report.floating)).toEqual({
+      first: { size: whole, view: place },
+      afterSwap: whole,
+      closing: true,
+      framed: true,
+      picture: { sizeMatches: true, drawn: true, shape: 1.6 },
+      created: true,
+      afterPicture: place,
+      sizes: [
+        { size: whole, view: { ...place, width: 240, height: 150 } },
+        { size: whole, view: { ...place, width: 560, height: 350 } },
+        { size: whole, view: { ...place, width: 880, height: 550 } },
+      ],
+      hidden: { view: "away", size: whole, held: true, drawn: true },
+      back: { size: whole, view: place },
+      released: "320x200",
+      chat: { size: "320x200", zoom: 1, extraWindows: 0 },
+    })
 
     // (8b) S5 a: the window-chrome surface, driven through the real host. The properties that need
     //      a real window are the ones asserted here — one child view however many times it is asked,

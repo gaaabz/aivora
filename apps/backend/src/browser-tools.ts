@@ -3,7 +3,7 @@ import type {
   BrowserOperation,
   BrowserOperationRefusal,
   BrowserRefOperation,
-  BrowserSnapshotNode,
+  BrowserSnapshotResult,
   BrowserToolId,
   BrowserToolOutcome,
   BrowserToolRefusal,
@@ -82,6 +82,9 @@ const OPERATIONS: Readonly<Record<BrowserToolId, ToolOperation>> = {
   "aivora.tool.browser.click-ref": "click_ref",
   "aivora.tool.browser.type-ref": "type_ref",
   "aivora.tool.browser.attach-files": "attach_files",
+  "aivora.tool.browser.picture": "picture",
+  "aivora.tool.browser.point": "point",
+  "aivora.tool.browser.dialogs": "dialogs",
 }
 
 /** The ids, for a caller that has to say which tools this module serves. */
@@ -95,6 +98,7 @@ const MAX_URL_LENGTH = 4_096
 const MAX_SELECTOR_LENGTH = 512
 /** A typed string, bounded so one call cannot become a file transfer. */
 const MAX_TEXT_LENGTH = 4_096
+const MAX_IMAGE_LENGTH = 3_000_000
 
 export interface BrowserToolsOptions {
   /** §7's append-only log: one `tool.call` record per call, allowed or denied. */
@@ -169,6 +173,14 @@ function readRef(argumentsValue: unknown): Parsed<RefArguments> {
   return typeof ref === "number" && Number.isSafeInteger(ref) && typeof name === "string"
     ? { ok: true, value: { ref, name } }
     : { ok: false, field: "arguments.ref", message: "the call names no element of a snapshot" }
+}
+
+function readPlace(
+  argumentsValue: unknown,
+): { readonly x: number; readonly y: number } | undefined {
+  if (!isRecord(argumentsValue)) return undefined
+  const { x, y } = argumentsValue
+  return typeof x === "number" && typeof y === "number" ? { x, y } : undefined
 }
 
 function readPiece(
@@ -347,8 +359,7 @@ export function createBrowserTools(options: BrowserToolsOptions): BrowserTools {
   function snapshotOf(
     tool: BrowserToolId,
     url: string,
-    nodes: readonly BrowserSnapshotNode[],
-    cutByMain: boolean,
+    { nodes, truncated: cutByMain, answered, metaAddress }: BrowserSnapshotResult,
   ): BrowserToolOutcome {
     const maxBytes = contextBudget(tool)
     if (typeof maxBytes !== "number") return maxBytes
@@ -369,6 +380,8 @@ export function createBrowserTools(options: BrowserToolsOptions): BrowserTools {
           url,
           nodes: cut === -1 ? nodes : nodes.slice(0, cut),
           truncated: cutByMain || cut !== -1,
+          ...(answered === undefined ? {} : { answered }),
+          ...(metaAddress === undefined ? {} : { metaAddress }),
         },
       },
     }
@@ -381,7 +394,10 @@ export function createBrowserTools(options: BrowserToolsOptions): BrowserTools {
   ): Promise<BrowserToolOutcome> {
     const target = readRef(argumentsValue)
     if (!target.ok) return refused(tool, "invalid_arguments", target.field, target.message)
-    let args: Record<string, unknown> = { ...target.value }
+    let args: Record<string, unknown> = {
+      ...target.value,
+      ...(operation === "click_ref" ? readPlace(argumentsValue) : {}),
+    }
     if (operation === "type_ref") {
       const text = readString(argumentsValue, "text", MAX_TEXT_LENGTH)
       if (!text.ok) return refused(tool, "invalid_arguments", text.field, text.message)
@@ -430,7 +446,56 @@ export function createBrowserTools(options: BrowserToolsOptions): BrowserTools {
       if (answer.result.operation !== "snapshot") {
         return refused(tool, "browser_unavailable", "browser", "the browser answered no snapshot")
       }
-      return snapshotOf(tool, answer.result.url, answer.result.nodes, answer.result.truncated)
+      return snapshotOf(tool, answer.result.url, answer.result)
+    }
+
+    if (operation === "picture") {
+      const budget = contextBudget(tool)
+      if (typeof budget !== "number") return budget
+      const answer = await channel.call("picture", {}, clientId)
+      if (!answer.ok) return denied(tool, operation, answer.refusal)
+      if (answer.result.operation !== "picture" || answer.result.image.length > MAX_IMAGE_LENGTH) {
+        return refused(tool, "browser_unavailable", "browser", "the browser answered no picture")
+      }
+      const { url, captureId, image, width, height } = answer.result
+      const page = {
+        trust: "untrusted",
+        source: "embedded-browser",
+        label: UNTRUSTED_PAGE_TEXT_LABEL,
+        url,
+        captureId,
+        image,
+        width,
+        height,
+      } as const
+      return { ok: true, result: { tool, operation, page } }
+    }
+
+    if (operation === "point") {
+      const place = readPlace(argumentsValue)
+      const captureId = isRecord(argumentsValue) ? argumentsValue.captureId : undefined
+      if (place === undefined || typeof captureId !== "number") {
+        return refused(
+          tool,
+          "invalid_arguments",
+          "arguments",
+          "the call names no point of a picture",
+        )
+      }
+      const answer = await channel.call("point", { captureId, ...place }, clientId)
+      if (!answer.ok) return denied(tool, operation, answer.refusal)
+      if (answer.result.operation !== "point") {
+        return refused(tool, "browser_unavailable", "browser", "the browser answered no element")
+      }
+      const { url, ref, x, y, labels } = answer.result
+      return { ok: true, result: { tool, operation, url, point: { ref, x, y, labels } } }
+    }
+
+    if (operation === "dialogs") {
+      const watch = isRecord(argumentsValue) && argumentsValue.watch === true
+      const answer = await channel.call("dialogs", { watch }, clientId)
+      if (!answer.ok) return denied(tool, operation, answer.refusal)
+      return { ok: true, result: { tool, operation, url: answer.result.url } }
     }
 
     if (operation !== "click" && operation !== "type") {

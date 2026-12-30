@@ -2,6 +2,7 @@ import type {
   ApprovalRequestItem,
   ItemStatus,
   PieceMediaFile,
+  PromptReference,
   TodoStep,
   UserInputRequestItem,
   UserMessageAttachment,
@@ -149,6 +150,7 @@ export type ProviderRow =
   | ProviderInterruptionRow
   | ProviderRequestRow
   | ProviderTurnHeaderRow
+  | ProviderActivityRow
   | ProviderHandoffRow
   | ProviderLoteRow
   | ProviderBrandRow
@@ -160,6 +162,7 @@ export interface ProviderUserRow {
   readonly id: string
   readonly text: string
   readonly attachments?: readonly UserMessageAttachment[]
+  readonly references?: readonly PromptReference[]
   readonly steered: boolean
   readonly at?: string | null
   readonly status: ProviderRowStatus
@@ -234,6 +237,7 @@ export interface ProviderWorkGroupRow {
   readonly id: string
   readonly summary: string
   readonly active: boolean
+  readonly step: ProviderWorkEntry["kind"] | null
   readonly failures: number
   readonly entries: readonly ProviderWorkEntry[]
 }
@@ -298,6 +302,13 @@ export interface ProviderTurnHeaderRow {
   readonly id: string
   readonly runId: string
   readonly label: string
+  readonly since?: string | null
+  readonly folds: readonly string[]
+}
+
+export interface ProviderActivityRow {
+  readonly kind: "provider-activity"
+  readonly id: string
 }
 
 export interface ProviderLoteRow {

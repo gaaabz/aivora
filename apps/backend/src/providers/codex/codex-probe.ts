@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import type { ModelOptionChoice, ModelOptionDescriptor } from "@aivora/contracts"
+import type { MentionCommand, ModelOptionChoice, ModelOptionDescriptor } from "@aivora/contracts"
 import type { ReportedModel } from "../catalog.ts"
 import { killTree } from "../probe-cli.ts"
 import type { AuthProbeResult } from "../registry.ts"
@@ -329,5 +329,26 @@ export async function probeCodexModels(options: CodexProbeOptions = {}): Promise
     listCodexModelsWithCache(client, meta, {
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }),
+  )
+}
+
+export function listedSkills(result: unknown): readonly MentionCommand[] {
+  const folders = isObject(result) && Array.isArray(result.data) ? result.data : []
+  return folders
+    .flatMap((folder) => (isObject(folder) && Array.isArray(folder.skills) ? folder.skills : []))
+    .flatMap((skill) => {
+      if (!isObject(skill) || skill.enabled !== true || str(skill.name) === "") return []
+      const shown = isObject(skill.interface) ? str(skill.interface.shortDescription) : ""
+      const description = shown || str(skill.shortDescription) || str(skill.description)
+      return [{ name: str(skill.name), description }]
+    })
+}
+
+export function readCodexSkills(
+  options: CodexProbeOptions,
+  cwd: string,
+): Promise<readonly MentionCommand[]> {
+  return withServer(options, async (client) =>
+    listedSkills(await client.request("skills/list", { cwds: [cwd] }, PROBE_REQUEST_TIMEOUT_MS)),
   )
 }

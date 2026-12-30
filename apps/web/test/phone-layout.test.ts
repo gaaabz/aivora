@@ -20,7 +20,7 @@ import { waitFor } from "../../backend/test/lib/scripted-peer.ts"
 const WEB = fileURLToPath(new URL("..", import.meta.url))
 const RUNNER = fileURLToPath(new URL("./fixtures/phone-runner.cjs", import.meta.url))
 const RUN_TIMEOUT_MS = 100_000
-const STAGES = ["pairing", "chat", "keyboard", "approval", "chats", "piece", "offline"]
+const STAGES = ["pairing", "chat", "keyboard", "menu", "approval", "chats", "piece", "offline"]
 const require = createRequire(import.meta.url)
 
 const CLAUDE: ProviderStatus = {
@@ -198,7 +198,8 @@ describe("the interface at 360 px with a finger", () => {
           small: [],
         })
       }
-      for (const stage of ["chat", "keyboard", "approval"]) {
+      expect(report.menu).toMatchObject({ menuInside: true })
+      for (const stage of ["chat", "keyboard", "menu", "approval"]) {
         expect(report[stage], stage).toMatchObject({ boxInside: true, boxFont: 16 })
       }
       expect(adapter.calls).toContain("interrupt")

@@ -805,6 +805,7 @@ async function start(): Promise<void> {
   browserService = service
   const serveBrowserCalls = (source: BackendHandle): void => {
     agent.release()
+    browser?.fixPage(undefined)
     source.onMessage((message) => {
       void service.handle(message)
       void answerVaultRequest(message, vault)

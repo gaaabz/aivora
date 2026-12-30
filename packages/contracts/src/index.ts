@@ -225,6 +225,7 @@ export type {
   BrowserClickArguments,
   BrowserClickResult,
   BrowserDeniedCode,
+  BrowserDialogsResult,
   BrowserEventMessage,
   BrowserNavigateArguments,
   BrowserNavigateResult,
@@ -232,6 +233,11 @@ export type {
   BrowserOperationRefusal,
   BrowserOperationResult,
   BrowserOutcome,
+  BrowserPageDialog,
+  BrowserPicture,
+  BrowserPictureResult,
+  BrowserPoint,
+  BrowserPointResult,
   BrowserReadTextArguments,
   BrowserReadTextResult,
   BrowserRefOperation,
@@ -247,6 +253,7 @@ export type {
   BrowserTypeArguments,
   BrowserTypeResult,
   MainMessage,
+  UntrustedPagePicture,
   UntrustedPageSnapshot,
   UntrustedPageText,
 } from "./browser.ts"
@@ -443,6 +450,15 @@ export {
   MEMORY_LESSON_LIMITS,
   parseMemoryEntriesRequest,
 } from "./memory.ts"
+export type { MetaAddress, MetaPage } from "./meta-page.ts"
+export {
+  isSecurityText,
+  META_BUSINESS_ORIGIN,
+  parseMetaAddress,
+  parseMetaPage,
+  parsePageName,
+  plannerUrl,
+} from "./meta-page.ts"
 export type {
   PermissionDeniedBody,
   PermissionDeniedError,
@@ -468,6 +484,25 @@ export {
   picturesSize,
   WORD_TYPE,
 } from "./prompt-attachment.ts"
+export type {
+  CommandProvider,
+  FileTarget,
+  MentionCommand,
+  MentionFile,
+  MentionFiles,
+  PromptPart,
+  PromptReference,
+  ReferenceTarget,
+} from "./prompt-reference.ts"
+export {
+  isCommandName,
+  MENTION_COMMANDS_PATH,
+  MENTION_FILES_PATH,
+  parsePromptReferences,
+  REFERENCE_LIMITS,
+  splitReferences,
+  usedReferences,
+} from "./prompt-reference.ts"
 export type {
   ProviderCustomModel,
   ProviderEnvironmentVariable,
@@ -509,10 +544,12 @@ export type {
 } from "./provider-setup.ts"
 export { PROVIDER_CODE_MAX_LENGTH, parseProviderSetupCommand } from "./provider-setup.ts"
 export type {
+  ClientAccounts,
   Publication,
   PublicationCommand,
   PublicationMode,
   PublicationParseResult,
+  PublicationRequest,
   PublicationStatus,
   PublicationStep,
   PublicationsBridge,
@@ -521,10 +558,12 @@ export type {
 } from "./publication.ts"
 export {
   PUBLICATION_LIMITS,
+  PUBLICATION_PAGE,
   PUBLICATIONS_BACKEND_REFUSALS,
   parsePublicationCommand,
   parsePublications,
   pieceCaption,
+  publicationAccount,
   publicationMode,
   publicationProblem,
 } from "./publication.ts"
@@ -568,6 +607,8 @@ export {
   ROUTINE_LIMITS,
   ROUTINES_PATH,
 } from "./routine.ts"
+export type { SearchFields } from "./search-ranking.ts"
+export { normalizeSearchText, rankMatches } from "./search-ranking.ts"
 export type { SessionThreadSummary } from "./session-thread.ts"
 export { EMPTY_THREAD_ID, isSessionThreadId, MAIN_THREAD_ID } from "./session-thread.ts"
 export type {

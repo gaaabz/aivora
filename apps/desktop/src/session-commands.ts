@@ -4,13 +4,19 @@ import type {
   InteractionMode,
   ModelSelection,
   PromptAttachment,
+  PromptReference,
   RunStatus,
   RuntimeMode,
   SessionRefusalCode,
   SessionUsage,
   UserInputAnswers,
 } from "@aivora/contracts"
-import { isClientId, isProviderInstanceId, isSessionThreadId } from "@aivora/contracts"
+import {
+  isClientId,
+  isProviderInstanceId,
+  isSessionThreadId,
+  parsePromptReferences,
+} from "@aivora/contracts"
 import { validatePromptAttachments } from "./prompt-attachments.ts"
 
 export const SESSION_PROMPT_PATH = "/session/prompt"
@@ -55,6 +61,7 @@ export interface PromptOptions {
   readonly dispatch?: "queue" | "steer"
   readonly threadId?: string
   readonly clientId?: string
+  readonly references?: readonly PromptReference[]
 }
 
 interface OfThread {
@@ -64,7 +71,12 @@ interface OfThread {
 export type QueueCommand = OfThread &
   (
     | { readonly action: "promote" | "cancel"; readonly runId: string }
-    | { readonly action: "edit"; readonly runId: string; readonly text: string }
+    | {
+        readonly action: "edit"
+        readonly runId: string
+        readonly text: string
+        readonly references?: readonly PromptReference[]
+      }
     | { readonly action: "resume" }
   )
 
@@ -202,7 +214,15 @@ function checkPromptOptions(options: unknown): Checked<PromptOptions> {
   if (options === undefined) return { ok: true, value: {} }
   const bad = (message: string): Checked<PromptOptions> => ({ ok: false, message })
   if (!isRecord(options)) return bad("options must be an object")
-  const known = ["selection", "runtimeMode", "interactionMode", "dispatch", "threadId", "clientId"]
+  const known = [
+    "selection",
+    "runtimeMode",
+    "interactionMode",
+    "dispatch",
+    "threadId",
+    "clientId",
+    "references",
+  ]
   if (!onlyKeys(options, known)) {
     return bad("options carry a field this app does not forward")
   }
@@ -219,6 +239,8 @@ function checkPromptOptions(options: unknown): Checked<PromptOptions> {
   if (options.clientId !== undefined && !isClientId(options.clientId)) {
     return bad("clientId is not valid")
   }
+  if (parsePromptReferences(options.references) === undefined)
+    return bad("references are not valid")
   return { ok: true, value: options as PromptOptions }
 }
 
@@ -231,7 +253,7 @@ function checkQueueCommand(input: unknown): Checked<{ path: string; body: object
   const { threadId, ...command } = input
   if (!isThread(threadId)) return bad("threadId is not valid")
   const thread = threadId === undefined ? {} : { threadId }
-  const { action, runId, text } = command
+  const { action, runId, text, references } = command
   if (action === "resume") {
     if (!onlyKeys(command, ["action"])) return bad("resume takes no other field")
     return { ok: true, value: { path: "/session/queue/resume", body: thread } }
@@ -243,11 +265,13 @@ function checkQueueCommand(input: unknown): Checked<{ path: string; body: object
     return { ok: true, value: { path: `/session/queue/${action}`, body: { runId, ...thread } } }
   }
   if (action === "edit") {
-    if (!onlyKeys(command, ["action", "runId", "text"]) || !isText(runId)) {
+    if (!onlyKeys(command, ["action", "runId", "text", "references"]) || !isText(runId)) {
       return bad("edit takes exactly a runId and a text")
     }
     if (typeof text !== "string") return bad("edit takes exactly a runId and a text")
-    return { ok: true, value: { path: "/session/queue/edit", body: { runId, text, ...thread } } }
+    if (parsePromptReferences(references) === undefined) return bad("references are not valid")
+    const body = { runId, text, ...(references === undefined ? {} : { references }), ...thread }
+    return { ok: true, value: { path: "/session/queue/edit", body } }
   }
   return bad("the queue action is not valid")
 }

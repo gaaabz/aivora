@@ -1,15 +1,17 @@
-import type {
-  BackendMessage,
-  BrowserAgentPage,
-  BrowserAgentResult,
-  BrowserCallMessage,
-  BrowserChannelEvent,
-  BrowserOperation,
-  BrowserOperationRefusal,
-  BrowserOperationResult,
-  BrowserOutcome,
-  BrowserRefusalReason,
-  BrowserSnapshotNode,
+import {
+  type BackendMessage,
+  type BrowserAgentPage,
+  type BrowserAgentResult,
+  type BrowserCallMessage,
+  type BrowserChannelEvent,
+  type BrowserOperation,
+  type BrowserOperationRefusal,
+  type BrowserOperationResult,
+  type BrowserOutcome,
+  type BrowserPageDialog,
+  type BrowserRefusalReason,
+  type BrowserSnapshotNode,
+  parseMetaAddress,
 } from "@aivora/contracts"
 import type { AuditLog } from "./audit-log.ts"
 
@@ -158,7 +160,7 @@ function snapshotNodeOf(value: unknown): BrowserSnapshotNode | undefined {
   if (!isRecord(value) || typeof value.role !== "string" || typeof value.name !== "string") {
     return undefined
   }
-  const { role, name, ref, url, states } = value
+  const { role, name, ref, url, states, dialog, blocked } = value
   if (ref !== undefined && !Number.isSafeInteger(ref)) return undefined
   if (states !== undefined && !(Array.isArray(states) && states.every(isString))) return undefined
   return {
@@ -168,7 +170,24 @@ function snapshotNodeOf(value: unknown): BrowserSnapshotNode | undefined {
     ...(typeof value.value === "string" ? { value: value.value } : {}),
     ...(typeof url === "string" ? { url } : {}),
     ...(states === undefined ? {} : { states }),
+    ...(typeof dialog === "number" ? { dialog } : {}),
+    ...(blocked === true ? { blocked } : {}),
   }
+}
+
+const DIALOG_TYPES: readonly BrowserPageDialog["type"][] = [
+  "alert",
+  "confirm",
+  "prompt",
+  "beforeunload",
+]
+
+function pageDialogsOf(value: unknown): readonly BrowserPageDialog[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry) => {
+    const type = DIALOG_TYPES.find((known) => isRecord(entry) && known === entry.type)
+    return type === undefined ? [] : [{ type, message: String(entry.message) }]
+  })
 }
 
 const AGENT_PAGES: readonly BrowserAgentPage[] = [
@@ -213,8 +232,35 @@ function resultOf(operation: BrowserOperation, value: unknown): BrowserOperation
   if (operation === "snapshot") {
     if (!Array.isArray(value.nodes) || typeof value.truncated !== "boolean") return undefined
     const nodes = value.nodes.map(snapshotNodeOf).filter((node) => node !== undefined)
-    return nodes.length === value.nodes.length
-      ? { operation, url, nodes, truncated: value.truncated }
+    if (nodes.length !== value.nodes.length) return undefined
+    const answered = pageDialogsOf(value.answered)
+    const metaAddress = parseMetaAddress(value.metaAddress)
+    return {
+      operation,
+      url,
+      nodes,
+      truncated: value.truncated,
+      ...(answered.length === 0 ? {} : { answered }),
+      ...(metaAddress === undefined ? {} : { metaAddress }),
+    }
+  }
+  if (operation === "picture") {
+    const { captureId, image, width, height } = value
+    return typeof captureId === "number" &&
+      typeof image === "string" &&
+      typeof width === "number" &&
+      typeof height === "number"
+      ? { operation, url, captureId, image, width, height }
+      : undefined
+  }
+  if (operation === "point") {
+    const { ref, x, y, labels } = value
+    return typeof ref === "number" &&
+      typeof x === "number" &&
+      typeof y === "number" &&
+      Array.isArray(labels) &&
+      labels.every(isString)
+      ? { operation, url, ref, x, y, labels }
       : undefined
   }
   return { operation, url }

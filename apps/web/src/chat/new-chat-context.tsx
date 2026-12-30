@@ -1,4 +1,4 @@
-import type { Client, Task } from "@aivora/contracts"
+import type { Client, PromptReference, Task } from "@aivora/contracts"
 import type { JSX, ReactNode } from "react"
 import { createContext, useContext, useMemo, useState } from "react"
 
@@ -75,13 +75,16 @@ export type DraftTask = Pick<Task, "id" | "title" | "clientId">
 interface ThreadDraft {
   readonly text: string
   readonly task?: DraftTask | undefined
+  readonly references?: readonly PromptReference[] | undefined
 }
 
 export type ThreadDrafts = Readonly<Record<string, ThreadDraft>>
 
 export function withoutTask(drafts: ThreadDrafts): ThreadDrafts {
   const draft = drafts[NEW_THREAD_KEY]
-  return draft?.task === undefined ? drafts : { ...drafts, [NEW_THREAD_KEY]: { text: draft.text } }
+  if (draft?.task === undefined) return drafts
+  const { task: _, ...rest } = draft
+  return { ...drafts, [NEW_THREAD_KEY]: rest }
 }
 
 export function draftClient(
@@ -96,7 +99,13 @@ export function draftClient(
 export interface NewChat {
   readonly draftOf: (thread: string) => string
   readonly taskOf: (thread: string) => DraftTask | undefined
-  readonly setDraft: (thread: string, text: string, task?: DraftTask | null) => void
+  readonly referencesOf: (thread: string) => readonly PromptReference[]
+  readonly setDraft: (
+    thread: string,
+    text: string,
+    task?: DraftTask | null,
+    references?: readonly PromptReference[],
+  ) => void
   readonly pickClient: (id: string) => void
   readonly filter: string
   readonly setFilter: (filter: string) => void
@@ -106,6 +115,8 @@ export interface NewChat {
   readonly sendingAt: (thread: string) => string | undefined
   readonly markSending: (thread: string, sending: boolean) => void
 }
+
+const NO_REFERENCES: readonly PromptReference[] = []
 
 const NewChatContext = createContext<NewChat | null>(null)
 
@@ -128,12 +139,14 @@ export function NewChatProvider({
     () => ({
       draftOf: (thread) => drafts[thread]?.text ?? initialDraft,
       taskOf: (thread) => drafts[thread]?.task,
-      setDraft: (thread, text, task) =>
+      referencesOf: (thread) => drafts[thread]?.references ?? NO_REFERENCES,
+      setDraft: (thread, text, task, references) =>
         setDrafts((previous) => ({
           ...previous,
           [thread]: {
             text,
             task: task === undefined ? previous[thread]?.task : (task ?? undefined),
+            references: references ?? previous[thread]?.references,
           },
         })),
       pickClient: (id) => {

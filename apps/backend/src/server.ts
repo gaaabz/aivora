@@ -13,6 +13,8 @@ import {
   LIBRARY_PATH,
   LIBRARY_PHOTO_PATH,
   MAIN_THREAD_ID,
+  MENTION_COMMANDS_PATH,
+  MENTION_FILES_PATH,
   REMOTE_PATH,
   ROUTINES_PATH,
   SESSION_ATTACHMENTS_PATH,
@@ -71,6 +73,11 @@ import {
   MEMORY_PATH,
   type MemorySurface,
 } from "./memory/routes.ts"
+import {
+  answerMentionCommands,
+  answerMentionFiles,
+  type MentionsSurface,
+} from "./mentions/routes.ts"
 import {
   answerProviderSetup,
   answerProviderSetupChange,
@@ -225,6 +232,7 @@ export interface BackendServerOptions {
   readonly clients?: ClientsStore
   readonly lotes?: LotesStore
   readonly library?: LibrarySurface
+  readonly mentions?: MentionsSurface
   readonly brand?: BrandSurface
   readonly tasks?: TasksStore
   readonly routines?: Routines
@@ -263,6 +271,7 @@ function createHandler(options: BackendServerOptions) {
   const clients = options.clients
   const lotes = options.lotes
   const library = options.library
+  const mentions = options.mentions
   const brand = options.brand
   const tasks = options.tasks
   const routines = options.routines
@@ -770,6 +779,12 @@ function createHandler(options: BackendServerOptions) {
       // Served whether or not a session exists: a launch without one refuses legibly instead of
       // answering the 404 the rest of the surface gives.
       if (pathname === SESSION_PROMPT_PATH) return serveSessionPrompt()
+      if (mentions !== undefined && pathname === MENTION_FILES_PATH) {
+        return serveProviderRoute(["GET"], 0, () => answerMentionFiles(mentions, queryOf()))
+      }
+      if (mentions !== undefined && pathname === MENTION_COMMANDS_PATH) {
+        return serveProviderRoute(["GET"], 0, () => answerMentionCommands(mentions, queryOf()))
+      }
       if (providers !== undefined && pathname === PROVIDERS_PATH) {
         return serveProviders(providers, false)
       }

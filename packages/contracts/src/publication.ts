@@ -1,4 +1,4 @@
-import type { Client } from "./client.ts"
+import { CLIENT_LIMITS, type Client } from "./client.ts"
 import {
   isMediaId,
   LOTE_LIMITS,
@@ -9,12 +9,15 @@ import {
   parseEvidence,
   scheduleInstant,
 } from "./lote.ts"
+import { parsePageName } from "./meta-page.ts"
 
 export const PUBLICATION_LIMITS = {
   captionLength: 4096,
   steps: 200,
   stepLength: 200,
 } as const
+
+export const PUBLICATION_PAGE = { width: 1280, height: 800 } as const
 
 const PUBLICATION_STATUSES = [
   "running",
@@ -27,6 +30,21 @@ const PUBLICATION_STATUSES = [
 
 export type PublicationStatus = (typeof PUBLICATION_STATUSES)[number]
 export type PublicationMode = "now" | "schedule"
+
+const PUBLICATION_NEEDS = [
+  "sign_in",
+  "captcha",
+  "choose_page",
+  "read_page",
+  "confirm_page",
+] as const
+
+export interface PublicationRequest {
+  readonly need: (typeof PUBLICATION_NEEDS)[number]
+  readonly problem?: string
+  readonly pageName?: string
+  readonly sharedWith?: readonly string[]
+}
 
 export interface PublicationStep {
   readonly at: string
@@ -47,6 +65,8 @@ export interface Publication {
   readonly steps: readonly PublicationStep[]
   readonly reason?: string
   readonly evidence?: PublicationEvidence
+  readonly request?: PublicationRequest
+  readonly relink?: true
 }
 
 export type PublicationCommand =
@@ -55,8 +75,10 @@ export type PublicationCommand =
       readonly pieceId: string
       readonly revision: number
       readonly mode: PublicationMode
+      readonly relink?: true
     }
   | { readonly kind: "stop"; readonly id: string }
+  | { readonly kind: "use_page"; readonly id: string; readonly name?: string }
 
 export type PublicationParseResult<T> =
   | { readonly ok: true; readonly value: T }
@@ -97,9 +119,20 @@ export function publicationMode(
   return instant !== undefined && instant > now ? "schedule" : "now"
 }
 
+export type ClientAccounts = Pick<Client, "facebookAccount" | "instagramAccount" | "metaPageName">
+
+export function publicationAccount(
+  network: Publication["network"],
+  client: ClientAccounts | undefined,
+): string | undefined {
+  return network === "facebook"
+    ? (client?.metaPageName ?? client?.facebookAccount)
+    : client?.instagramAccount
+}
+
 export function publicationProblem(
   piece: Piece,
-  client: Pick<Client, "facebookAccount" | "instagramAccount"> | undefined,
+  client: ClientAccounts | undefined,
 ): string | undefined {
   const { network, format, status, media, text, hashtags } = piece
   if (network !== "facebook" && network !== "instagram") {
@@ -113,9 +146,9 @@ export function publicationProblem(
   if (caption.length > PUBLICATION_LIMITS.captionLength) {
     return `El texto pasa de ${PUBLICATION_LIMITS.captionLength} caracteres, el máximo que Aivora escribe en Meta.`
   }
-  const account = network === "facebook" ? client?.facebookAccount : client?.instagramAccount
-  return account === undefined
-    ? `Falta la cuenta de ${network === "facebook" ? "Facebook" : "Instagram"} de este cliente. Escríbela en Ajustes › Clientes.`
+  if (client === undefined) return "No se encontró el cliente de esta pieza."
+  return network === "instagram" && client.instagramAccount === undefined
+    ? "Falta la cuenta de Instagram de este cliente. Escríbela en Ajustes › Clientes."
     : undefined
 }
 
@@ -148,10 +181,18 @@ export function parsePublicationCommand(
 ): PublicationParseResult<PublicationCommand> {
   const invalid = { ok: false, error: "La orden de publicación no es válida." } as const
   if (!isRecord(input)) return invalid
-  const { kind, id, pieceId, revision, mode } = input
+  const { kind, id, pieceId, revision, mode, relink } = input
   if (kind === "stop") return isMediaId(id) ? { ok: true, value: { kind, id } } : invalid
+  if (kind === "use_page") {
+    const name = input.name === undefined ? undefined : parsePageName(input.name)
+    if (!isMediaId(id) || (input.name !== undefined && name === undefined)) return invalid
+    return { ok: true, value: { kind, id, ...(name === undefined ? {} : { name }) } }
+  }
   return kind === "start" && isMediaId(pieceId) && isRevision(revision) && isMode(mode)
-    ? { ok: true, value: { kind, pieceId, revision, mode } }
+    ? {
+        ok: true,
+        value: { kind, pieceId, revision, mode, ...(relink === true ? { relink } : {}) },
+      }
     : invalid
 }
 
@@ -167,6 +208,28 @@ function parseSteps(input: unknown): readonly PublicationStep[] | undefined {
   return steps
 }
 
+function parseRequest(input: unknown): PublicationRequest | undefined {
+  if (!isRecord(input)) return undefined
+  const { problem, sharedWith } = input
+  const need = PUBLICATION_NEEDS.find((candidate) => candidate === input.need)
+  const pageName = input.pageName === undefined ? undefined : parsePageName(input.pageName)
+  if (need === undefined || (input.pageName !== undefined && pageName === undefined)) {
+    return undefined
+  }
+  if (problem !== undefined && !isText(problem, LOTE_LIMITS.failureLength)) return undefined
+  const shared =
+    sharedWith === undefined ||
+    (Array.isArray(sharedWith) &&
+      sharedWith.every((name) => isText(name, CLIENT_LIMITS.nameLength)))
+  if (!shared) return undefined
+  return {
+    need,
+    ...(problem === undefined ? {} : { problem }),
+    ...(pageName === undefined ? {} : { pageName }),
+    ...(sharedWith === undefined ? {} : { sharedWith }),
+  }
+}
+
 function parsePublication(input: unknown): Publication | undefined {
   if (!isRecord(input)) return undefined
   const { id, pieceId, clientId, revision, network, mode, account, startedAt, endedAt, reason } =
@@ -174,6 +237,8 @@ function parsePublication(input: unknown): Publication | undefined {
   const status = PUBLICATION_STATUSES.find((candidate) => candidate === input.status)
   const steps = parseSteps(input.steps)
   const evidence = input.evidence === undefined ? undefined : parseEvidence(input.evidence)
+  const request = input.request === undefined ? undefined : parseRequest(input.request)
+  if (input.request !== undefined && request === undefined) return undefined
   if (!isMediaId(id) || !isMediaId(pieceId) || !isMediaId(clientId)) return undefined
   if (!isRevision(revision) || !isMode(mode) || !isDate(startedAt)) return undefined
   if (network !== "facebook" && network !== "instagram") return undefined
@@ -195,6 +260,8 @@ function parsePublication(input: unknown): Publication | undefined {
     steps,
     ...(reason === undefined ? {} : { reason }),
     ...(evidence === undefined ? {} : { evidence: evidence.value }),
+    ...(request === undefined ? {} : { request }),
+    ...(input.relink === true ? { relink: true } : {}),
   }
 }
 

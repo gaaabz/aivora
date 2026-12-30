@@ -32,6 +32,8 @@ export const ROUTE_ACCESS: Readonly<Record<string, RouteRule>> = {
   "/library": { GET: "device", POST: "device" },
   "/library/files": { GET: "device", POST: "device" },
   "/library/photo": { POST: "device" },
+  "/mentions/files": { GET: "device" },
+  "/mentions/commands": { GET: "device" },
   "/brand": { GET: "device", POST: "device" },
   "/brand/posts": { POST: "closed" },
   "/brand/fonts": { GET: "device", POST: "device" },

@@ -1,9 +1,12 @@
 import { randomBytes } from "node:crypto"
+import { type BrowserPageDialog, PUBLICATION_PAGE } from "@aivora/contracts"
 import {
+  BaseWindow,
   type BrowserWindow,
   type BrowserWindowConstructorOptions,
   type CallbackResponse,
   type Event as ElectronEvent,
+  type NativeImage,
   type OnBeforeRequestListenerDetails,
   type Rectangle,
   type Session,
@@ -11,7 +14,8 @@ import {
   WebContentsView,
 } from "electron"
 import type { AccessView } from "./browser-access.ts"
-import { checkViewBounds, fitViewBounds } from "./browser-bounds.ts"
+import { checkViewBounds, fitViewBounds, fixedPagePlace } from "./browser-bounds.ts"
+import { watchDialogs } from "./browser-dialogs.ts"
 import {
   type BrowserRefusal,
   browserPartitionName,
@@ -28,6 +32,7 @@ import {
   permissionRefusal,
   recordedUrl,
 } from "./browser-policy.ts"
+import { send } from "./browser-service.ts"
 
 /**
  * S5 a/S5 b: the embedded browser as a first-class surface of the window.
@@ -97,6 +102,28 @@ export interface BrowserHostOptions {
   readonly onClientView?: (view: AccessView) => () => void
 }
 
+export interface PageSize {
+  readonly width: number
+  readonly height: number
+}
+
+export interface CaptureRequest {
+  readonly maxSide: number
+  readonly page: PageSize
+  ready(size: PageSize): Promise<void>
+}
+
+export interface ViewPicture {
+  readonly jpeg: string
+  readonly width: number
+  readonly height: number
+}
+
+export interface PageHold {
+  readonly scale: Promise<number>
+  release(): void
+}
+
 export interface BrowserHost {
   /** The scope's browser profile (§5), recorded with every navigation. */
   readonly profileId: string
@@ -116,8 +143,15 @@ export interface BrowserHost {
    */
   checkDocument(url: string): BrowserRefusal | undefined
   setBounds(bounds: unknown, clientId?: unknown): boolean
+  fixPage(clientId: string | undefined): void
+  holdPage(): PageHold
   showing(clientId: string): boolean
   allows(url: string, clientId: string): boolean
+  watchDialogs(
+    clientId: string | undefined,
+    onDialog: (dialog: BrowserPageDialog) => void,
+  ): () => void
+  capture(request: CaptureRequest, signal: AbortSignal): Promise<ViewPicture | undefined>
   /** Destroys the view, and clears its session when it has no client. Idempotent. */
   close(): Promise<void>
 }
@@ -127,7 +161,37 @@ const MIN_PANEL_WIDTH = 360
 
 const STOP_LOADING_TIMEOUT_MS = 2_000
 
+const PICTURE_QUALITY = 75
+const NEXT_FRAME_MS = 500
+const CAPTURE_RETRY_MS = 100
+const NEXT_FRAME =
+  "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))"
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+const toWindow = (length: number, zoom: number): number => Math.ceil(length * zoom - 0.001)
+const toPage = (length: number, zoom: number): number => Math.floor(length / zoom + 0.001)
+
+function pictureOf(image: NativeImage, maxSide: number): ViewPicture {
+  const size = image.getSize()
+  const scale = Math.min(1, maxSide / Math.max(size.width, size.height))
+  const fitted =
+    scale === 1
+      ? image
+      : image.resize({
+          width: Math.max(1, Math.round(size.width * scale)),
+          height: Math.max(1, Math.round(size.height * scale)),
+        })
+  return { jpeg: fitted.toJPEG(PICTURE_QUALITY).toString("base64"), ...fitted.getSize() }
+}
+
 const POPUP_SIZE = { width: 620, height: 720 } as const
+
+interface DialogWatch {
+  readonly clientId: string | undefined
+  readonly onDialog: (dialog: BrowserPageDialog) => void
+  release: (() => void) | undefined
+}
 
 interface OpenView {
   readonly view: WebContentsView
@@ -179,6 +243,27 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
   let lastOpen = 0
   let requested: Rectangle | null | undefined
   let shownFor: unknown
+  let dialogs: DialogWatch | undefined
+  let staged:
+    | { readonly view: WebContentsView; parked: boolean; moved: boolean; giveBack(): void }
+    | undefined
+  let fixedFor: string | undefined
+  let fixed = false
+  let committed = false
+  let emulated: number | undefined
+  let applied: Promise<void> = Promise.resolve()
+  let late = false
+  const holds = new Set<PageHold>()
+
+  function attachDialogs(open: OpenView): void {
+    if (dialogs === undefined || dialogs.clientId !== open.clientId) return
+    dialogs.release ??= watchDialogs(open.view.webContents, dialogs.onDialog)
+  }
+
+  function releaseDialogs(): void {
+    dialogs?.release?.()
+    if (dialogs !== undefined) dialogs.release = undefined
+  }
 
   function panelBounds(): Rectangle {
     const { width, height } = window.getContentBounds()
@@ -191,8 +276,152 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
 
   function layout(view: WebContentsView): void {
     if (view.webContents.isDestroyed()) return
-    view.setVisible(requested !== null)
-    view.setBounds(panelBounds())
+    if (staged?.view === view && !staged.parked) {
+      staged.moved = true
+      return
+    }
+    const place = fixed ? fixedPlace() : undefined
+    const visible = fixed ? place !== undefined : requested !== null
+    if (holds.size > 0 && (fixed || emulated !== undefined)) {
+      late = true
+      if (staged === undefined) view.setVisible(visible)
+      return
+    }
+    if (fixed && place === undefined) {
+      if (staged === undefined) stage(view, PUBLICATION_PAGE, true)
+      emulate(view.webContents, 1)
+      return
+    }
+    if (staged !== undefined) {
+      staged.giveBack()
+      return
+    }
+    view.setVisible(visible)
+    view.setBounds(place?.bounds ?? panelBounds())
+    emulate(view.webContents, place?.scale)
+  }
+
+  function fixedPlace() {
+    return committed && requested ? fixedPagePlace(panelBounds()) : undefined
+  }
+
+  function emulate(contents: WebContents, scale: number | undefined): void {
+    if (!committed || scale === emulated) return
+    emulated = scale
+    const done =
+      scale === undefined
+        ? send(contents, "Emulation.clearDeviceMetricsOverride")
+        : send(contents, "Emulation.setDeviceMetricsOverride", {
+            ...PUBLICATION_PAGE,
+            deviceScaleFactor: 0,
+            mobile: false,
+            scale,
+            dontSetVisibleSize: true,
+          })
+    const turn = done.then(
+      () => undefined,
+      () => {
+        if (applied === turn) emulated = Number.NaN
+      },
+    )
+    applied = turn
+  }
+
+  function stage(view: WebContentsView, { width, height }: PageSize, parked = false): () => void {
+    const bounds = view.getBounds()
+    const visible = view.getVisible()
+    const { x, y } = window.getNormalBounds()
+    const host = new BaseWindow({
+      x,
+      y,
+      width,
+      height,
+      useContentSize: true,
+      show: false,
+      frame: false,
+      opacity: 0,
+      focusable: false,
+      skipTaskbar: true,
+      hasShadow: false,
+      resizable: false,
+    })
+    host.setIgnoreMouseEvents(true)
+    const giveBack = (): void => {
+      if (staged?.giveBack !== giveBack) return
+      const { moved, parked: wasParked } = staged
+      staged = undefined
+      view.setVisible(false)
+      if (!host.isDestroyed()) host.contentView.removeChildView(view)
+      if (current?.view === view && !window.isDestroyed() && !view.webContents.isDestroyed()) {
+        window.contentView.addChildView(view)
+        if (moved || wasParked || fixed) layout(view)
+        else {
+          view.setBounds(bounds)
+          view.setVisible(visible)
+        }
+      }
+      if (!host.isDestroyed()) host.destroy()
+    }
+    staged = { view, parked, moved: false, giveBack }
+    view.setVisible(false)
+    window.contentView.removeChildView(view)
+    host.contentView.addChildView(view)
+    view.setBounds({ x: 0, y: 0, width, height })
+    view.setVisible(true)
+    host.showInactive()
+    return giveBack
+  }
+
+  function borrow(): (() => void) | undefined {
+    const parked = staged
+    if (parked === undefined) return undefined
+    parked.parked = false
+    let borrowed = true
+    return () => {
+      if (!borrowed) return
+      borrowed = false
+      if (staged !== parked) return
+      parked.parked = true
+      layout(parked.view)
+    }
+  }
+
+  async function capture(
+    { maxSide, page, ready }: CaptureRequest,
+    signal: AbortSignal,
+  ): Promise<ViewPicture | undefined> {
+    const open = current
+    if (open === undefined || staged?.parked === false || window.isDestroyed()) return undefined
+    const contents = open.view.webContents
+    const shown = !fixed && window.isVisible() && !window.isMinimized() && requested !== null
+    const zoom = contents.getZoomFactor()
+    const bounds = open.view.getBounds()
+    const size = fixed
+      ? PUBLICATION_PAGE
+      : open.view.getVisible() || page.width === 0 || page.height === 0
+        ? { width: bounds.width, height: bounds.height }
+        : { width: toWindow(page.width, zoom), height: toWindow(page.height, zoom) }
+    const giveBack = shown ? (): void => {} : (borrow() ?? stage(open.view, size))
+    if (fixed) emulate(contents, 1)
+    signal.addEventListener("abort", giveBack, { once: true })
+    try {
+      await applied
+      while (!signal.aborted && !contents.isDestroyed()) {
+        await ready({ width: toPage(size.width, zoom), height: toPage(size.height, zoom) })
+        if (signal.aborted || contents.isDestroyed()) return undefined
+        const drawn = contents.executeJavaScript(NEXT_FRAME).catch(() => undefined)
+        await Promise.race([drawn, pause(NEXT_FRAME_MS)])
+        if (signal.aborted || contents.isDestroyed()) return undefined
+        const image = await contents.capturePage().catch(() => undefined)
+        if (signal.aborted) return undefined
+        if (image !== undefined && !image.isEmpty()) return pictureOf(image, maxSide)
+        await pause(CAPTURE_RETRY_MS)
+      }
+      return undefined
+    } finally {
+      signal.removeEventListener("abort", giveBack)
+      giveBack()
+    }
   }
 
   function pageUrl(contents: WebContents): string {
@@ -231,8 +460,19 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
     const contents = view.webContents
     const channel = contents.session
 
+    fixed = clientId !== undefined && clientId === fixedFor
+    committed = false
+    emulated = undefined
+    applied = Promise.resolve()
+    late = false
+    holds.clear()
     window.contentView.addChildView(view)
     layout(view)
+    contents.once("did-navigate", () => {
+      if (current?.view !== view) return
+      committed = true
+      layout(view)
+    })
 
     const relayout = (): void => {
       layout(view)
@@ -341,7 +581,9 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
     })
 
     const detach = (): void => {
+      if (staged?.view === view) staged.giveBack()
       releaseAccess?.()
+      releaseDialogs()
       if (!window.isDestroyed()) {
         window.off("resize", relayout)
         window.contentView.removeChildView(view)
@@ -384,6 +626,7 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
       if (open !== undefined) open.detach()
       open = createView(clientId, allowlist)
       current = open
+      attachDialogs(open)
       report({ type: "opened", profileId, partition: open.partition, url: recordedUrl(url) })
     }
 
@@ -497,6 +740,28 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
       if (current !== undefined) layout(current.view)
       return true
     },
+    fixPage(clientId) {
+      fixedFor = clientId
+      if (current === undefined) return
+      fixed = clientId !== undefined && current.clientId === clientId
+      layout(current.view)
+    },
+    holdPage() {
+      if (Number.isNaN(emulated) && current !== undefined) layout(current.view)
+      const hold: PageHold = {
+        scale: applied.then(() => {
+          if (Number.isNaN(emulated)) throw new Error("the page did not take its fixed size")
+          return emulated ?? 1
+        }),
+        release() {
+          if (!holds.delete(hold) || holds.size > 0 || !late) return
+          late = false
+          if (current !== undefined) layout(current.view)
+        },
+      }
+      holds.add(hold)
+      return hold
+    },
     showing: (clientId) =>
       shownFor === clientId &&
       requested !== null &&
@@ -504,6 +769,18 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
       requested.width > 0 &&
       requested.height > 0,
     allows: (url, clientId) => checkNavigation(url, allowlistOf(clientId)) === undefined,
+    watchDialogs(clientId, onDialog) {
+      releaseDialogs()
+      const mine: DialogWatch = { clientId, onDialog, release: undefined }
+      dialogs = mine
+      if (current !== undefined && !current.view.webContents.isDestroyed()) attachDialogs(current)
+      return () => {
+        if (dialogs !== mine) return
+        releaseDialogs()
+        dialogs = undefined
+      }
+    },
+    capture,
     open,
     close,
   }

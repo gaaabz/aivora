@@ -23,9 +23,13 @@ export interface Client {
   readonly folder?: string
   readonly facebookAccount?: string
   readonly instagramAccount?: string
+  readonly metaPageName?: string
 }
 
-export type ClientDraft = Omit<Client, "id"> & { readonly id?: string }
+export type ClientDraft = Omit<Client, "id" | "metaPageName"> & {
+  readonly id?: string
+  readonly unlinkMetaPage?: true
+}
 
 export type ClientParseResult<T> =
   | { readonly ok: true; readonly value: T }
@@ -120,6 +124,7 @@ export function parseClientDraft(input: unknown): ClientParseResult<ClientDraft>
       ...(folder === "" ? {} : { folder }),
       ...(facebookAccount === "" ? {} : { facebookAccount }),
       ...(instagramAccount === "" ? {} : { instagramAccount }),
+      ...(input.unlinkMetaPage === true ? { unlinkMetaPage: true } : {}),
     },
   }
 }
@@ -130,10 +135,11 @@ export function parseClients(input: unknown): ClientParseResult<readonly Client[
   for (const entry of input) {
     const parsed = parseClientDraft(entry)
     if (!parsed.ok) return parsed
-    const { id } = parsed.value
+    const { id, unlinkMetaPage: _, ...fields } = parsed.value
     if (id === undefined) return refuse("Falta el identificador de un cliente.")
     if (clients.has(id)) return refuse("Hay dos clientes con el mismo identificador.")
-    clients.set(id, { ...parsed.value, id })
+    const metaPageName = accountOf((entry as Record<string, unknown>).metaPageName) ?? ""
+    clients.set(id, { ...fields, id, ...(metaPageName === "" ? {} : { metaPageName }) })
   }
   return { ok: true, value: [...clients.values()] }
 }

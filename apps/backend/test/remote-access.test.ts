@@ -196,6 +196,8 @@ const DEVICE_ROUTES = [
   "GET /library/files",
   "GET /lotes",
   "GET /memory",
+  "GET /mentions/commands",
+  "GET /mentions/files",
   "GET /providers",
   "GET /publications",
   "GET /remote/session",

@@ -166,6 +166,6 @@ export function claudeExecutable(
 }
 
 export function claudePromptText(selection: ModelSelection, text: string): string {
-  if (selectionOption(selection, "effort") !== "ultrathink") return text
+  if (selectionOption(selection, "effort") !== "ultrathink" || text.startsWith("/")) return text
   return text.startsWith(ULTRATHINK_PREFIX) ? text : `${ULTRATHINK_PREFIX}${text}`
 }

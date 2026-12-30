@@ -44,6 +44,23 @@ pre-release stops new computers from getting it, and does not change the ones th
 - Updating replaces the program only. The data in `%APPDATA%\Aivora`, or `~/Library/Application Support/Aivora` on
   macOS, is not touched.
 
+## The encryption of the cookies
+
+The Windows package turns on the `EnableCookieEncryption` fuse of Electron, and the **Windows installer** workflow
+fails if the packaged executable has it off. The cookies of the embedded browser, which keep the sessions of the
+clients, are then encrypted on disk with a key that Windows protects for the user.
+
+- **It cannot be turned off again without losing the sessions.** A version without the fuse cannot read the encrypted
+  cookies, and every client would have to sign in again.
+- A version that updates keeps its sessions. Electron reads the old cookies and encrypts each one the next time it is
+  written. A cookie that its site does not send again stays in plain text until it expires or is deleted, which can take
+  months. Signing out in the site and in again writes the cookies of the session again.
+- Electron 40 needs a version with electron/electron#49350 and electron/electron#49375: 40.0.0 or later, not its
+  previews. Without them the encryption gets no key.
+- It does not protect against a program that runs as the same user, which can ask Windows for the same key.
+- On macOS the fuse stays off and Aivora does not encrypt the cookies. The signature changes in every version, so the
+  keychain would ask again after each update.
+
 ## What does not protect it
 
 The macOS app has an ad-hoc signature, without an Apple certificate. It lets the app open on Apple Silicon and shows

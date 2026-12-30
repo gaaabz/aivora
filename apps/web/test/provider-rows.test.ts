@@ -73,7 +73,12 @@ describe("projectProviderRows", () => {
   })
 
   it("says in a folded group what runs now and how many steps failed", () => {
-    const failed = only(rows(COMMAND_EVENTS), "provider-work-group")[0]
+    const ended: ProviderEvent = {
+      seq: COMMAND_EVENTS.length + 1,
+      type: "run.updated",
+      run: { id: "run-1", status: "completed", updatedAt: "2026-01-01T10:00:09.000Z" },
+    }
+    const failed = only(rows([...COMMAND_EVENTS, ended]), "provider-work-group")[0]
     expect(failed).toMatchObject({ summary: "Ejecutó 3 comandos", active: false, failures: 1 })
     const running = only(rows(COMMAND_EVENTS.slice(0, 2)), "provider-work-group")[0]
     expect(running).toMatchObject({
@@ -91,12 +96,12 @@ describe("projectProviderRows", () => {
     expect(stopped?.label).toBe("Detuviste tras 12 s")
   })
 
-  it("places the turn header before the final assistant message", () => {
+  it("places the turn header after the message that started the turn", () => {
     const kinds = rows(WORK_GROUP_EVENTS).map((row) => row.kind)
     expect(kinds).toEqual([
       "provider-user",
-      "provider-work-group",
       "provider-turn-header",
+      "provider-work-group",
       "provider-assistant",
     ])
   })

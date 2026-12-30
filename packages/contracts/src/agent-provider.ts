@@ -1,6 +1,7 @@
 import type { BrowserRequest } from "./browser-surface.ts"
 import { isAccentColor } from "./client.ts"
 import { type MediaTarget, parseMediaTarget } from "./media.ts"
+import { type PromptReference, parsePromptReferences } from "./prompt-reference.ts"
 import { SOCIAL_NETWORKS } from "./social-post.ts"
 import { type InstallRequest, SUITE_PARTS } from "./video.ts"
 
@@ -182,6 +183,7 @@ export interface UserMessageItem extends TurnItemBase {
   readonly text: string
   readonly inputIntent: UserInputIntent
   readonly attachments?: readonly UserMessageAttachment[]
+  readonly references?: readonly PromptReference[]
   readonly modelSwitch?: ModelSwitch
 }
 
@@ -831,6 +833,9 @@ const ITEM_CHECKS: Record<TurnItemType, (item: Fields, path: string) => void> = 
         optional(attachment, "id", entryAt, string)
       })
     })
+    if (parsePromptReferences(item.references) === undefined) {
+      fail(join(path, "references"), "expected a list of references")
+    }
     if (item.modelSwitch !== undefined) {
       nested(item, "modelSwitch", path, (modelSwitch, at) => {
         nested(modelSwitch, "previous", at, checkSelection)

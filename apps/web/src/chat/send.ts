@@ -17,6 +17,7 @@ import type {
   ModelOptionValue,
   ModelSelection,
   PromptAttachment,
+  PromptReference,
   ProviderId,
   RuntimeMode,
 } from "@aivora/contracts"
@@ -48,6 +49,7 @@ export interface PromptTurn {
   readonly interactionMode: InteractionMode
   readonly threadId?: string
   readonly clientId?: string
+  readonly references?: readonly PromptReference[]
 }
 
 export type PromptDispatch = "queue" | "steer"
@@ -59,6 +61,7 @@ export interface PromptOptions {
   readonly dispatch?: PromptDispatch
   readonly threadId?: string
   readonly clientId?: string
+  readonly references?: readonly PromptReference[]
 }
 
 export function promptOptionsOf(turn: PromptTurn, dispatch?: PromptDispatch): PromptOptions {
@@ -74,6 +77,9 @@ export function promptOptionsOf(turn: PromptTurn, dispatch?: PromptDispatch): Pr
     ...(dispatch === undefined ? {} : { dispatch }),
     ...(turn.threadId === undefined ? {} : { threadId: turn.threadId }),
     ...(turn.clientId === undefined ? {} : { clientId: turn.clientId }),
+    ...(turn.references === undefined || turn.references.length === 0
+      ? {}
+      : { references: turn.references }),
   }
 }
 

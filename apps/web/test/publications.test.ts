@@ -1,12 +1,13 @@
-import type { Piece, Publication, PublicationsOutcome } from "@aivora/contracts"
+import type { Client, Piece, Publication, PublicationsOutcome } from "@aivora/contracts"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ClientsProvider } from "../src/clients/clients-context"
+import { HiddenPublication } from "../src/publications/floating-browser"
 import { MetaPublication } from "../src/publications/meta-publication"
-import { PublicationPanelView } from "../src/publications/publication-panel"
-import { PublicationsProvider } from "../src/publications/publications-context"
+import { LivePublication, PublicationPanelView } from "../src/publications/publication-panel"
+import { PublicationsProvider, publicationPlace } from "../src/publications/publications-context"
 import {
   createPublicationsStore,
   NO_PUBLICATIONS_BRIDGE_MESSAGE,
@@ -35,8 +36,12 @@ const SCHEDULED: Partial<Piece> = {
   schedule: at("2099-12-17"),
 }
 
-function action(change: Partial<Piece>, state: PublicationsState = { publications: [] }): string {
-  const clients = CLIENTS.map((client) => ({ ...client, facebookAccount: "Café Andino" }))
+function action(
+  change: Partial<Piece>,
+  state: PublicationsState = { publications: [] },
+  accounts: Partial<Client> = { facebookAccount: "Café Andino" },
+): string {
+  const clients = CLIENTS.map((client) => ({ ...client, ...accounts }))
   return renderToStaticMarkup(
     createElement(
       ClientsProvider,
@@ -55,6 +60,13 @@ describe("the publication of a piece", () => {
     expect(action({})).toContain("Programar en Meta")
     expect(action({})).toContain("Café Andino")
     expect(action({ schedule: at("2020-12-17") })).toContain("Publicar ahora en Meta")
+  })
+
+  it("starts on Facebook without a page, and never shows an empty name", () => {
+    const html = action({}, undefined, {})
+    expect(html).not.toMatch(/disabled=""[^>]*>Programar en Meta/)
+    expect(html).toContain("la página que elijas")
+    expect(html).not.toContain("«»")
   })
 
   it("says why it cannot start", () => {
@@ -87,11 +99,12 @@ describe("the publication of a piece", () => {
 })
 
 describe("the publication panel", () => {
-  const view = (publication: Publication) =>
+  const view = (publication: Publication, remote = false) =>
     renderToStaticMarkup(
       createElement(PublicationPanelView, {
         publication,
         stopping: false,
+        remote,
         onStop: vi.fn(),
         onClose: vi.fn(),
       }),
@@ -104,11 +117,95 @@ describe("the publication panel", () => {
     expect(html).not.toContain("Cerrar")
   })
 
+  it("says what the job needs from the person", () => {
+    const signIn = view({ ...RUNNING, request: { need: "sign_in" } })
+    expect(signIn).toContain("Inicia sesión en Facebook")
+    expect(signIn).toContain("Detener")
+    const choose: Publication = { ...RUNNING, request: { need: "choose_page" } }
+    expect(view(choose)).toContain("Usar esta página")
+    expect(view(choose, true)).not.toContain("Usar esta página")
+    const confirm = view({
+      ...RUNNING,
+      request: { need: "confirm_page", pageName: "Café Lima", sharedWith: ["Luna"] },
+    })
+    expect(confirm).toContain('value="Café Lima"')
+    expect(confirm).toContain("ya está vinculada a: Luna")
+  })
+
+  it("offers to link the page again", () => {
+    const stopped = { ...RUNNING, status: "stopped", reason: "Otra página." } as const
+    expect(view({ ...stopped, relink: true })).toContain("Vincular la página otra vez")
+    expect(view(stopped)).not.toContain("Vincular la página otra vez")
+  })
+
   it("shows the reason at the end", () => {
     const html = view(DOUBTFUL)
     expect(html).toContain("Compruébalo en Meta.")
     expect(html).toContain("Cerrar")
     expect(html).not.toContain("Detener")
+  })
+})
+
+describe("where a publication is shown", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const live = (shown: Publication) =>
+    renderToStaticMarkup(
+      createElement(
+        PublicationsProvider,
+        { initialState: { publications: [shown], shown } },
+        createElement(LivePublication),
+      ),
+    )
+
+  it("floats while it runs, with its network, account, step and controls", () => {
+    const html = live(RUNNING)
+    expect(html).toContain('data-slot-name="floating-browser"')
+    expect(html).not.toContain('data-slot-name="publication-panel"')
+    for (const text of [
+      "Facebook · Café Andino",
+      "Abrió Meta",
+      'aria-label="Abrir en el panel"',
+      'aria-label="Detener la publicación"',
+      'aria-label="Ocultar el navegador"',
+      "Mover la ventana del navegador",
+    ]) {
+      expect(html).toContain(text)
+    }
+  })
+
+  it("asks in the floating window the same as in the panel", () => {
+    const html = live({ ...RUNNING, request: { need: "choose_page" } })
+    expect(html).toContain('data-slot-name="floating-browser"')
+    expect(html).toContain("Usar esta página")
+  })
+
+  it("goes to the panel when it ends, and always on a remote device", () => {
+    const ended = live({ ...DOUBTFUL, relink: true })
+    expect(ended).toContain('data-slot-name="publication-panel"')
+    expect(ended).toContain("Compruébalo en Meta.")
+    expect(ended).toContain("Vincular la página otra vez")
+    vi.stubGlobal("aivora", { mediaUrl: async () => "" })
+    const remote = live(RUNNING)
+    expect(remote).toContain('data-slot-name="publication-panel"')
+    expect(remote).not.toContain('data-slot-name="floating-browser"')
+    expect(remote).not.toContain("Volver a la ventana flotante")
+  })
+
+  it("stays hidden until the person is needed, and hides again afterwards", () => {
+    const hidden = { id: "x", place: "hidden", need: undefined } as const
+    const asking: Publication = { ...RUNNING, request: { need: "sign_in" } }
+    expect(publicationPlace(RUNNING, hidden, false)).toBe("hidden")
+    expect(publicationPlace(asking, hidden, false)).toBe("floating")
+    expect(publicationPlace(RUNNING, hidden, false)).toBe("hidden")
+    expect(publicationPlace(asking, { ...hidden, need: "sign_in" }, false)).toBe("hidden")
+    expect(publicationPlace({ ...RUNNING, id: "y" }, hidden, false)).toBe("floating")
+    expect(publicationPlace(RUNNING, { id: "x", place: "panel" }, false)).toBe("panel")
+    expect(publicationPlace(undefined, hidden, false)).toBeUndefined()
+    const pill = renderToStaticMarkup(
+      createElement(HiddenPublication, { publication: RUNNING, onShow: vi.fn() }),
+    )
+    expect(pill).toContain("Mostrar el navegador de la publicación en Facebook, Café Andino")
   })
 })
 

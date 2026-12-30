@@ -24,6 +24,7 @@
 
 import type { CaptureOutcome } from "./browser-surface.ts"
 import type { ImageFitResult } from "./media.ts"
+import type { MetaAddress } from "./meta-page.ts"
 import type { PermissionRefusal } from "./permission.ts"
 import type { VaultAnswer } from "./vault.ts"
 
@@ -43,6 +44,9 @@ export type BrowserToolId =
   | "aivora.tool.browser.click-ref"
   | "aivora.tool.browser.type-ref"
   | "aivora.tool.browser.attach-files"
+  | "aivora.tool.browser.picture"
+  | "aivora.tool.browser.point"
+  | "aivora.tool.browser.dialogs"
 
 export type BrowserRefOperation = "click_ref" | "type_ref" | "attach_files"
 
@@ -53,6 +57,9 @@ export type BrowserOperation =
   | "type"
   | "snapshot"
   | "agent"
+  | "picture"
+  | "point"
+  | "dialogs"
   | BrowserRefOperation
 
 /**
@@ -127,6 +134,13 @@ export interface BrowserSnapshotNode {
   readonly value?: string
   readonly url?: string
   readonly states?: readonly string[]
+  readonly dialog?: number
+  readonly blocked?: true
+}
+
+export interface BrowserPageDialog {
+  readonly type: "alert" | "confirm" | "prompt" | "beforeunload"
+  readonly message: string
 }
 
 export interface BrowserSnapshotResult {
@@ -134,6 +148,37 @@ export interface BrowserSnapshotResult {
   readonly url: string
   readonly nodes: readonly BrowserSnapshotNode[]
   readonly truncated: boolean
+  readonly answered?: readonly BrowserPageDialog[]
+  readonly metaAddress?: MetaAddress
+}
+
+export interface BrowserPicture {
+  readonly captureId: number
+  readonly image: string
+  readonly width: number
+  readonly height: number
+}
+
+export interface BrowserPictureResult extends BrowserPicture {
+  readonly operation: "picture"
+  readonly url: string
+}
+
+export interface BrowserPoint {
+  readonly ref: number
+  readonly x: number
+  readonly y: number
+  readonly labels: readonly string[]
+}
+
+export interface BrowserPointResult extends BrowserPoint {
+  readonly operation: "point"
+  readonly url: string
+}
+
+export interface BrowserDialogsResult {
+  readonly operation: "dialogs"
+  readonly url: string
 }
 
 export interface BrowserRefResult {
@@ -199,6 +244,9 @@ export type BrowserOperationResult =
   | BrowserSnapshotResult
   | BrowserRefResult
   | BrowserAgentResult
+  | BrowserPictureResult
+  | BrowserPointResult
+  | BrowserDialogsResult
 
 /**
  * Everything a browser call can be refused for, in one closed union.
@@ -314,6 +362,15 @@ export interface UntrustedPageSnapshot {
   readonly url: string
   readonly nodes: readonly BrowserSnapshotNode[]
   readonly truncated: boolean
+  readonly answered?: readonly BrowserPageDialog[]
+  readonly metaAddress?: MetaAddress
+}
+
+export interface UntrustedPagePicture extends BrowserPicture {
+  readonly trust: "untrusted"
+  readonly source: "embedded-browser"
+  readonly label: string
+  readonly url: string
 }
 
 /** What one browser tool answered, in the shape a session hands to its model. */
@@ -333,8 +390,19 @@ export type BrowserToolResult =
     }
   | {
       readonly tool: BrowserToolId
-      readonly operation: BrowserRefOperation
+      readonly operation: BrowserRefOperation | "dialogs"
       readonly url: string
+    }
+  | {
+      readonly tool: BrowserToolId
+      readonly operation: "picture"
+      readonly page: UntrustedPagePicture
+    }
+  | {
+      readonly tool: BrowserToolId
+      readonly operation: "point"
+      readonly url: string
+      readonly point: BrowserPoint
     }
 
 /**

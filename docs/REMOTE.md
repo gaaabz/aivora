@@ -123,6 +123,18 @@ of Safari itself. The ticket needs no worker, and the worker of the installed ap
 The backend takes the client, the identifier and the type of a file, never a path. It checks their format, builds the
 path, resolves it and refuses the file if a link changed it.
 
+## Files and commands in the message box
+
+The menu of `@` and `/` asks two routes, open to "Mi dispositivo":
+
+- `GET /mentions/files?client=&search=` answers at most 50 files of that client: those of the library, by identifier,
+  and those of the client folder, by their path inside it. The absolute path never travels.
+- `GET /mentions/commands?instance=` answers the name and the description of the commands that the provider reports.
+
+A message carries its references next to its text. The backend checks each one when the message is sent, and again
+when its turn starts: the client must be the one of the chat, and `..`, absolute paths, links, hidden files and keys are
+refused. Only the agent, on the computer, receives the path of the file.
+
 ## Connection and repeated messages
 
 - The chat arrives at `GET /session/events`. After a cut, the page connects again with the last event it saw in

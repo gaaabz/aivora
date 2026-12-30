@@ -62,6 +62,7 @@ export async function answerMemoryAction(
   const { latest, engram } = service.status()
   const installs = engram?.usable === true ? engram.version : undefined
   if (action === "decline") await service.decline()
+  else if (action === "look") service.look()
   else if (action === "check") service.check()
   else if (service[action]() && action !== "repair") {
     audit.append({

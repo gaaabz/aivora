@@ -39,7 +39,7 @@ export async function chooseObsidianFolder(
 export interface MemoryStatusState {
   readonly status: MemoryStatus | undefined
   readonly error: string | undefined
-  readonly change: (action: MemoryAction) => Promise<void>
+  readonly change: (action?: MemoryAction) => Promise<void>
   readonly setFolder: (folder: string | null) => Promise<string | undefined>
 }
 

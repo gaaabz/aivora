@@ -72,6 +72,7 @@ export interface MemoryService {
   start(): void
   install(): boolean
   decline(): Promise<void>
+  look(): void
   check(): void
   repair(): boolean
   update(): boolean
@@ -242,9 +243,15 @@ export function createMemoryService(options: MemoryServiceOptions): MemoryServic
   }
 
   function look(): void {
+    if (!supported || record.active !== undefined || closing.signal.aborted) return
+    if (running !== undefined || looking !== undefined) return
+    error = undefined
     looking = (options.find ?? findEngram)(home, closing.signal)
       .then((found) => {
-        if (found === undefined || pinned === undefined) return
+        if (found === undefined || pinned === undefined) {
+          own = undefined
+          return
+        }
         const { version } = found
         const usable = version !== undefined && compareVersions(version, pinned.version) >= 0
         own = { ...found, usable }
@@ -519,6 +526,10 @@ export function createMemoryService(options: MemoryServiceOptions): MemoryServic
     status() {
       const { active, declined, checkedAt, obsidianFolder } = record
       const latest = newer(record.latest)
+      const tooOld =
+        own?.version !== undefined &&
+        pinned !== undefined &&
+        compareVersions(own.version, pinned.version) < 0
       const state = !supported
         ? "unsupported"
         : running !== undefined
@@ -543,6 +554,7 @@ export function createMemoryService(options: MemoryServiceOptions): MemoryServic
               engram: {
                 usable: own.usable,
                 ...(own.version === undefined ? {} : { version: own.version }),
+                ...(tooOld ? { required: pinned.version } : {}),
               },
             }),
         ...(latest === undefined ? {} : { latest }),
@@ -603,6 +615,7 @@ export function createMemoryService(options: MemoryServiceOptions): MemoryServic
       record = { declined: true }
       writeRecord(root, MEMORY_KEY, JSON.stringify(record))
     },
+    look,
     check: () => void check(true),
     repair() {
       const { active } = record

@@ -10,12 +10,11 @@ import type { JSX } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
-  downloadOrigin,
   INSTALL_ACTIONS,
   InstallProgress,
   installingPart,
   installSize,
-  megabytes,
+  PartDetails,
   partText,
 } from "@/media/installation"
 import { useVideoStatus } from "@/media/video-status"
@@ -64,43 +63,24 @@ function InstallControl({ part: { install }, action, busy, onChange }: InstallPr
 
 function InstallSection({
   title,
-  name,
   desc,
+  detail,
   ...props
 }: InstallProps & {
   readonly title: string
-  readonly name: string
   readonly desc: string
+  readonly detail: string
 }): JSX.Element {
   const { install, downloads } = props.part
   return (
     <SettingsSection title={title}>
       <SettingsCard>
-        <SettingsRow first title={name} desc={`${desc} ${installSize(props.part)}`}>
+        <SettingsRow first title={desc} desc={installSize(props.part)}>
           <InstallControl {...props} />
         </SettingsRow>
-        {downloads.map((download) => (
-          <SettingsRow
-            key={download.name}
-            first={false}
-            title={download.name}
-            desc={downloadOrigin(download)}
-          >
-            {download.legal === undefined ? null : (
-              <a
-                href={download.legal.sourceCode}
-                target="_blank"
-                rel="noreferrer"
-                className="flex-none text-xs text-brand underline underline-offset-2"
-              >
-                Código fuente
-              </a>
-            )}
-            <span className="flex-none font-mono text-xs text-[#A1A1AA]">
-              {megabytes(download.bytes)}
-            </span>
-          </SettingsRow>
-        ))}
+        <div className="border-t border-white/6 px-4 py-3">
+          <PartDetails detail={detail} downloads={downloads} />
+        </div>
       </SettingsCard>
       {install.state === "failed" ? (
         <p role="alert" className="m-0 text-sm text-[#FCA5A5]">
@@ -118,13 +98,13 @@ function UnavailableSection({
   readonly part: SuitePart
   readonly status: VideoStatus
 }): JSX.Element {
-  const { title, name } = partText(part, status)
+  const { title, desc } = partText(part, status)
   return (
     <SettingsSection title={title}>
       <SettingsCard>
         <SettingsRow
           first
-          title={name}
+          title={desc}
           desc={`Todavía no está disponible en este equipo. Solo funciona en ${PART_SYSTEMS[part]}.`}
         >
           <span className="flex-none text-xs text-[#A1A1AA]">No disponible</span>

@@ -352,6 +352,7 @@ function standaloneRow(
         id: item.id,
         text: item.text,
         ...(item.attachments === undefined ? {} : { attachments: item.attachments }),
+        ...(item.references === undefined ? {} : { references: item.references }),
         steered: item.inputIntent === "steer" || item.inputIntent === "promoted_queued_to_steer",
         at: item.startedAt,
         status: item.status,

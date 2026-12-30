@@ -10,6 +10,8 @@ import {
   isProviderInstanceId,
   isSessionThreadId,
   MAIN_THREAD_ID,
+  type PromptReference,
+  parsePromptReferences,
 } from "@aivora/contracts"
 import { MAX_REQUEST_BYTES, type RouteAnswer } from "../harness-routes.ts"
 import {
@@ -108,6 +110,10 @@ function selectionField(value: unknown): ModelSelection | undefined {
   } as ModelSelection
 }
 
+function referencesField(value: unknown): readonly PromptReference[] {
+  return parsePromptReferences(value) ?? malformed("references must be a list of references")
+}
+
 function respondInput(body: Record<string, unknown>): RespondInput {
   if (body.answers !== undefined) {
     if (!isRecord(body.answers)) return malformed("answers must be an object")
@@ -141,6 +147,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
       ...(dispatch === undefined ? {} : { dispatch }),
       ...(clientId === undefined ? {} : { clientId }),
       attachments: attachments.attachments,
+      references: referencesField(body.references),
     })
     return result.ok ? { ...result, usage: { tokens: 0, costUsd: 0 } } : result
   },
@@ -149,7 +156,11 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   "/session/queue/promote": (orchestrator, body) =>
     orchestrator.promote(stringField(body, "runId")),
   "/session/queue/edit": (orchestrator, body) =>
-    orchestrator.edit(stringField(body, "runId"), stringField(body, "text")),
+    orchestrator.edit(
+      stringField(body, "runId"),
+      stringField(body, "text"),
+      referencesField(body.references),
+    ),
   "/session/queue/cancel": (orchestrator, body) => orchestrator.cancel(stringField(body, "runId")),
   "/session/queue/resume": (orchestrator) => orchestrator.resume(),
   "/session/requests/respond": (orchestrator, body) =>

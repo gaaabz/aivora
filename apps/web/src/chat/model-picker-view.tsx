@@ -188,6 +188,7 @@ export function ModelTrigger({
       variant="ghost"
       title={label}
       aria-label={label}
+      data-slot-name="model-picker-open"
       className={cn(
         "h-8 min-w-0 flex-none gap-1.5 rounded-lg px-2 text-sm font-normal text-(--ink-200) phone:flex-initial hover:bg-surface-selected",
         open ? "bg-surface-selected" : "bg-transparent",

@@ -1,4 +1,4 @@
-import type { UserInputRequestItem } from "@aivora/contracts"
+import { type PromptReference, splitReferences, type UserInputRequestItem } from "@aivora/contracts"
 import {
   BrainIcon,
   ChevronRightIcon,
@@ -279,6 +279,35 @@ function QuestionRow({ item }: { readonly item: UserInputRequestItem }): JSX.Ele
   )
 }
 
+function SentText({
+  text,
+  references,
+}: {
+  readonly text: string
+  readonly references: readonly PromptReference[]
+}): JSX.Element {
+  let at = 0
+  return (
+    <>
+      {splitReferences(text, references).map((part) => {
+        const key = at
+        at += typeof part === "string" ? part.length : part.label.length
+        return typeof part === "string" ? (
+          part
+        ) : (
+          <span
+            key={key}
+            data-slot-name="reference"
+            className="rounded-sm bg-surface-selected px-1 font-medium wrap-anywhere"
+          >
+            {part.label}
+          </span>
+        )
+      })}
+    </>
+  )
+}
+
 export function ProviderRowView({
   row,
   respond = responderUnavailable,
@@ -298,7 +327,9 @@ export function ProviderRowView({
                   Mensaje dirigido
                 </span>
               ) : null}
-              <p className="whitespace-pre-wrap">{row.text}</p>
+              <p className="whitespace-pre-wrap">
+                <SentText text={row.text} references={row.references ?? []} />
+              </p>
             </MessageContent>
           </Message>
           <MessageTime at={row.at} className="-mt-1 self-end pr-1" />

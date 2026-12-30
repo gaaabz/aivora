@@ -165,6 +165,22 @@ describe("archive and delete", () => {
   })
 })
 
+const GUIDE = { kind: "skill", id: "aivora.skill.video", label: "/Guía" }
+
+describe("the references of a prompt", () => {
+  it("travel with it, and a malformed one stops it", async () => {
+    const { seen, prompter } = await launch()
+    await prompter.prompt("/Guía", undefined, { references: [GUIDE] })
+    expect(seen[0]?.body).toMatchObject({ text: "/Guía", references: [GUIDE] })
+    const bad = { references: [{ ...GUIDE, path: 3, kind: "folder" }] }
+    await expect(prompter.prompt("/Guía", undefined, bad)).resolves.toMatchObject({
+      ok: false,
+      refusal: { code: "malformed_request" },
+    })
+    expect(seen).toHaveLength(1)
+  })
+})
+
 describe("queue commands", () => {
   it.each([
     [{ action: "promote", runId: "r1" }, "/session/queue/promote", { runId: "r1" }],
@@ -172,6 +188,11 @@ describe("queue commands", () => {
       { action: "edit", runId: "r1", text: "new" },
       "/session/queue/edit",
       { runId: "r1", text: "new" },
+    ],
+    [
+      { action: "edit", runId: "r1", text: "/Guía", references: [GUIDE] },
+      "/session/queue/edit",
+      { runId: "r1", text: "/Guía", references: [GUIDE] },
     ],
     [{ action: "cancel", runId: "r1" }, "/session/queue/cancel", { runId: "r1" }],
     [{ action: "resume" }, "/session/queue/resume", {}],
@@ -191,6 +212,7 @@ describe("queue commands", () => {
     ["cancel with a blank runId", { action: "cancel", runId: " " }],
     ["edit without text", { action: "edit", runId: "r1" }],
     ["edit with a non-string text", { action: "edit", runId: "r1", text: 4 }],
+    ["edit with a bad reference", { action: "edit", runId: "r1", text: "x", references: [{}] }],
     ["an unknown key", { action: "resume", route: "/x" }],
   ])("refuses %s as malformed_request and never posts", async (_label, command) => {
     const { seen, prompter } = await launch()

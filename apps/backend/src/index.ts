@@ -29,6 +29,8 @@ import { LotesStore } from "./lotes/lotes-store.ts"
 import { createMemories } from "./memory/client-memory.ts"
 import { LessonApprovals } from "./memory/lesson-approvals.ts"
 import { createMemoryService, type MemoryService } from "./memory/memory-service.ts"
+import { createMentions } from "./mentions/mentions.ts"
+import { createProviderCommands } from "./mentions/provider-commands.ts"
 import { installParentDeathWatchdog } from "./parent-watchdog.ts"
 import {
   createManagedPrograms,
@@ -280,13 +282,19 @@ async function main(): Promise<void> {
       }
     }
   })
+  const clientOf = (id: string) => clients.list().find((client) => client.id === id)
+  const mentions = createMentions({
+    ...sessionDir,
+    client: clientOf,
+    library: (clientId) => posts.list(clientId),
+  })
   threads = new SessionThreads({
     ...sessionDir,
     create: (threadId, dir, onChange) =>
       new SessionOrchestrator({
         adapters: adapterManager,
         instances: (instanceId) => providerSettings.instance(instanceId),
-        client: (clientId) => clients.list().find((client) => client.id === clientId),
+        client: clientOf,
         brand: (clientId) => brandSummary(brand.sheet(clientId)),
         broker,
         store:
@@ -298,6 +306,7 @@ async function main(): Promise<void> {
         onChange,
         cancelTools: tools.cancel,
         memory: memories.of(threadId),
+        references: mentions.resolve,
       }),
   })
   const conversations = threads
@@ -346,6 +355,10 @@ async function main(): Promise<void> {
     clients,
     lotes,
     library: { ...sessionDir, store: library },
+    mentions: {
+      files: mentions.files,
+      commands: createProviderCommands({ settings: providerSettings, cwd: process.cwd() }),
+    },
     brand: { store: brand, bundledFont: (file) => bundledFont(suite, file) },
     tasks,
     routines,

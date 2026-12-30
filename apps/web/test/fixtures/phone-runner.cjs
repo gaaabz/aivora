@@ -77,6 +77,7 @@ function measure() {
     )
   })
   const box = document.querySelector("[data-slot-name=composer]:not([hidden]) textarea")
+  const menu = document.querySelector("[data-slot-name=composer-menu]")?.getBoundingClientRect()
   return {
     width: innerWidth,
     pageOverflow: document.documentElement.scrollWidth - innerWidth,
@@ -85,6 +86,7 @@ function measure() {
     small: small.map(name),
     boxInside: box === null ? null : box.getBoundingClientRect().bottom <= innerHeight,
     boxFont: box === null ? null : Number.parseFloat(getComputedStyle(box).fontSize),
+    ...(menu === undefined ? {} : { menuInside: menu.top >= 0 && menu.bottom <= innerHeight }),
   }
 }
 
@@ -183,15 +185,46 @@ async function drive() {
   await screen(HEIGHT - KEYBOARD)
   await until("the smaller screen", fills(HEIGHT - KEYBOARD))
   await look("keyboard")
+
+  const field = `document.querySelector("[data-slot-name=composer]:not([hidden]) textarea")`
+  const type = (text) =>
+    run(`(() => {
+      const box = ${field}
+      const { set } = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")
+      set.call(box, ${JSON.stringify(text)})
+      box.dispatchEvent(new Event("input", { bubbles: true }))
+    })()`)
+  const option = (text) =>
+    `[...document.querySelectorAll("[data-slot-name=composer-menu] [role=option]")].find((one) => one.textContent.startsWith(${JSON.stringify(text)}))`
+  const noMenu = `document.querySelector("[data-slot-name=composer-menu]") === null && ${field}.value === ""`
+  const picker = `document.querySelector("[data-slot-name=model-picker-open]").getAttribute("aria-expanded")`
+  const key = (name) =>
+    run(
+      `${field}.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(name)}, bubbles: true, cancelable: true }))`,
+    )
+  await type("/")
+  await until("the menu", `${option("Cambiar modelo")} !== undefined`)
+  await look("menu")
+  await key("ArrowDown")
+  await until("the second option", `${option("Cambiar modelo")}?.ariaSelected === "true"`)
+  await key("Escape")
+  await until(
+    "the closed menu",
+    `document.querySelector("[data-slot-name=composer-menu]") === null`,
+  )
+  await type("")
+  for (const choose of [() => key("Tab"), () => run(`${option("Cambiar modelo")}.click()`)]) {
+    await type("/mod")
+    await until("the command first", `${option("Cambiar modelo")}?.ariaSelected === "true"`)
+    await choose()
+    await until("the model picker", `${noMenu} && ${picker} === "true"`)
+    await run(`document.querySelector("[data-slot-name=model-picker-open]").click()`)
+    await until("the closed picker", `${picker} === "false"`)
+  }
   await screen(HEIGHT)
   await until("the whole screen", fills(HEIGHT))
 
-  await run(`(() => {
-    const box = document.querySelector("[data-slot-name=composer]:not([hidden]) textarea")
-    const { set } = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")
-    set.call(box, "hola")
-    box.dispatchEvent(new Event("input", { bubbles: true }))
-  })()`)
+  await type("hola")
   const send = `document.querySelector("[data-slot-name=composer-actions] button[type=submit]:enabled")`
   await until("the send button", `${send} !== null`)
   await run(`${send}.click()`)

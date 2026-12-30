@@ -1,4 +1,4 @@
-import type { UserMessageAttachment } from "@aivora/contracts"
+import type { PromptReference, UserMessageAttachment } from "@aivora/contracts"
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react"
 
 import type { ComposerFile } from "./attachments"
@@ -26,7 +26,7 @@ export interface SessionControl {
   interrupt(): Promise<ControlResult>
   forceStop(): Promise<ControlResult>
   promote(runId: string): Promise<ControlResult>
-  edit(runId: string, text: string): Promise<ControlResult>
+  edit(runId: string, text: string, references?: readonly PromptReference[]): Promise<ControlResult>
   cancel(runId: string): Promise<ControlResult>
   resume(): Promise<ControlResult>
 }
@@ -36,6 +36,7 @@ export interface QueuedRun {
   readonly text: string
   readonly position: number
   readonly attachments?: readonly UserMessageAttachment[]
+  readonly references?: readonly PromptReference[]
 }
 
 export interface TurnSnapshot {
@@ -244,14 +245,24 @@ export function createTurnActions(
 export interface QueueEdit {
   readonly run: QueuedRun
   readonly saved: string
+  readonly savedReferences?: readonly PromptReference[]
 }
 
 export function beginQueueEdit(
   current: QueueEdit | null,
   draft: string,
   run: QueuedRun,
+  references?: readonly PromptReference[],
 ): { readonly editing: QueueEdit; readonly draft: string } {
-  return { editing: { run, saved: current?.saved ?? draft }, draft: run.text }
+  const savedReferences = current === null ? references : current.savedReferences
+  return {
+    editing: {
+      run,
+      saved: current?.saved ?? draft,
+      ...(savedReferences === undefined ? {} : { savedReferences }),
+    },
+    draft: run.text,
+  }
 }
 
 export function cancelQueueEdit(current: QueueEdit | null, draft: string): string {

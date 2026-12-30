@@ -558,6 +558,7 @@ export type {
 } from "./publication.ts"
 export {
   PUBLICATION_LIMITS,
+  PUBLICATION_PAGE,
   PUBLICATIONS_BACKEND_REFUSALS,
   parsePublicationCommand,
   parsePublications,

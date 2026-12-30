@@ -96,6 +96,8 @@ describe("a service whose answer has to arrive before the backend gives up", () 
   })
 })
 
+const holdPage = (scale = 1) => ({ scale: Promise.resolve(scale), release: vi.fn() })
+
 describe("what an agent may not touch", () => {
   function serviceOver(options: {
     readonly clientId?: string
@@ -265,6 +267,7 @@ describe("the operations on an element of a snapshot", () => {
       webContents: contents as unknown as WebContents,
       checkDocument: () => undefined,
       signInOpen: () => false,
+      holdPage,
     } as unknown as BrowserHost
     const pieceFiles = vi.fn(async () => options.files ?? [])
     const service = createBrowserService({
@@ -351,7 +354,14 @@ describe("a page with frames and dialogs", () => {
 
   const VIEW = { address: PAGE, document: 1, scroll: 0, width: 2000, height: 1000 }
 
-  function framedPage(options: { readonly deadlineMs?: number; readonly captureMs?: number } = {}) {
+  function framedPage({
+    scale = 1,
+    ...options
+  }: {
+    readonly deadlineMs?: number
+    readonly captureMs?: number
+    readonly scale?: number
+  } = {}) {
     const messages: MainMessage[] = []
     const sent: { method: string; params: Record<string, unknown>; sessionId?: string }[] = []
     const listeners = new Set<(...args: unknown[]) => void>()
@@ -488,11 +498,15 @@ describe("a page with frames and dialogs", () => {
     }
     let onDialog: ((dialog: BrowserPageDialog) => void) | undefined
     const released = vi.fn()
+    const fixPage = vi.fn()
+    const hold = holdPage(scale)
     const host = {
       clientId: "client-a",
       webContents: contents as unknown as WebContents,
       checkDocument: () => undefined,
       signInOpen: () => false,
+      fixPage,
+      holdPage: () => hold,
       open: () => new Promise(() => {}),
       capture: async ({ page, ready }: CaptureRequest, signal: AbortSignal) => {
         state.captures += 1
@@ -535,7 +549,7 @@ describe("a page with frames and dialogs", () => {
         .filter(({ method }) => method === "Input.dispatchMouseEvent")
         .map(({ params, sessionId }) => [params.type, params.x, params.y, sessionId])
     const dialog = (shown: BrowserPageDialog) => onDialog?.(shown)
-    return { call, look, mouse, sent, state, listeners, dialog, released }
+    return { call, look, mouse, sent, state, listeners, dialog, released, fixPage, hold }
   }
 
   const refOf = (nodes: readonly { name: string; ref?: number }[], name: string): number =>
@@ -608,6 +622,27 @@ describe("a page with frames and dialogs", () => {
     const outcome = await page.call("click_ref", { ref, name: "Ahora no" })
     expect(refusalOf(outcome).code).toBe("element_not_found")
     expect(page.mouse()).toHaveLength(3)
+  })
+
+  it("presses at the size the page is shown, and holds that size until it ends", async () => {
+    const page = framedPage({ scale: 0.25 })
+    const ref = refOf((await page.look()).nodes, "Ahora no")
+    expect((await page.call("click_ref", { ref, name: "Ahora no" })).ok).toBe(true)
+    expect(page.mouse()).toEqual([
+      ["mouseMoved", 27.5, 55, undefined],
+      ["mousePressed", 27.5, 55, undefined],
+      ["mouseReleased", 27.5, 55, undefined],
+    ])
+    expect(page.hold.release).toHaveBeenCalled()
+  })
+
+  it("lets go of the page when the click runs out of time", async () => {
+    const page = framedPage({ deadlineMs: 40 })
+    await page.look()
+    page.state.hangs = "Input.dispatchMouseEvent"
+    const click = await page.call("click_ref", { ref: CREATE, name: "Crear" })
+    expect(refusalOf(click).code).toBe("timeout")
+    expect(page.hold.release).toHaveBeenCalled()
   })
 
   it("says what covers an element, with its number", async () => {
@@ -799,6 +834,7 @@ describe("a page with frames and dialogs", () => {
   it("answers the dialogs of the browser with the next look, until the job ends", async () => {
     const page = framedPage()
     expect((await page.call("dialogs", { watch: true })).ok).toBe(true)
+    expect(page.fixPage).toHaveBeenLastCalledWith("client-a")
     const alert = { type: "alert", message: "Hola" } as const
     page.dialog(alert)
     expect((await page.look()).answered).toEqual([alert])
@@ -810,6 +846,7 @@ describe("a page with frames and dialogs", () => {
     expect(page.released).not.toHaveBeenCalled()
     await page.call("dialogs", { watch: false })
     expect(page.released).toHaveBeenCalledOnce()
+    expect(page.fixPage).toHaveBeenLastCalledWith(undefined)
   })
 })
 

@@ -15,7 +15,7 @@ import { Separator } from "@/components/ui/separator"
 import { usePhone } from "@/lib/use-media"
 import { LibraryView } from "@/library/library-view"
 import { CommandPalette, usePalette } from "@/palette/command-palette"
-import { PublicationPanel } from "@/publications/publication-panel"
+import { LivePublication } from "@/publications/publication-panel"
 import { usePublications } from "@/publications/publications-context"
 import { ConnectionNotice } from "@/remote/connection-notice"
 import { ClientFilter } from "@/sidebar/client-filter"
@@ -124,7 +124,7 @@ export function AppLayout({
     if (view !== "tasks") setOpenTaskId(undefined)
   }, [view])
   const isChat = view === "chat"
-  const { shown } = usePublications()
+  const { shown, place } = usePublications()
   const palette = usePalette()
   const phone = usePhone()
   const rail = (
@@ -175,10 +175,10 @@ export function AppLayout({
                     </>
                   }
                 >
-                  <div className="flex min-h-0 flex-1 phone:relative" data-slot-name="workspace">
+                  <div className="relative flex min-h-0 flex-1" data-slot-name="workspace">
                     {phone ? null : rail}
-                    <PublicationPanel />
-                    {!phone && (isChat || (view !== "content" && shown === undefined)) ? (
+                    <LivePublication />
+                    {!phone && (isChat || (view !== "content" && place !== "panel")) ? (
                       <>
                         <Sidebar onSearch={palette.show} />
                         <Separator orientation="vertical" />

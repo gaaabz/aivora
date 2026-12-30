@@ -17,6 +17,8 @@ export const PUBLICATION_LIMITS = {
   stepLength: 200,
 } as const
 
+export const PUBLICATION_PAGE = { width: 1280, height: 800 } as const
+
 const PUBLICATION_STATUSES = [
   "running",
   "published",

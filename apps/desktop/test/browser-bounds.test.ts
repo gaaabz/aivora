@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { checkViewBounds, fitViewBounds } from "../src/browser-bounds.ts"
+import { checkViewBounds, fitViewBounds, fixedPagePlace } from "../src/browser-bounds.ts"
 
 const WINDOW = { width: 1280, height: 800 }
 
@@ -55,6 +55,25 @@ describe("checkViewBounds", () => {
     ],
   ])("refuses %s", (_name, value, message) => {
     expect(checkViewBounds(value, WINDOW)).toEqual({ ok: false, message })
+  })
+})
+
+describe("fixedPagePlace", () => {
+  it.each([
+    [
+      { x: 100, y: 60, width: 240, height: 150 },
+      { x: 100, y: 60, width: 240, height: 150 },
+      0.1875,
+    ],
+    [{ x: 100, y: 60, width: 320, height: 200 }, { x: 100, y: 60, width: 320, height: 200 }, 0.25],
+    [{ x: 0, y: 44, width: 560, height: 700 }, { x: 0, y: 44, width: 560, height: 350 }, 0.4375],
+    [{ x: 10, y: 0, width: 1000, height: 400 }, { x: 190, y: 0, width: 640, height: 400 }, 0.5],
+  ])("fits the whole page in %o", (area, bounds, scale) => {
+    expect(fixedPagePlace(area)).toEqual({ bounds, scale })
+  })
+
+  it("has no place without room", () => {
+    expect(fixedPagePlace({ x: 0, y: 0, width: 0, height: 200 })).toBeUndefined()
   })
 })
 

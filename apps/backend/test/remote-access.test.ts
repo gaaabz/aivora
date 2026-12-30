@@ -302,7 +302,7 @@ describe("every route, with each permission and without one", () => {
     const { key } = await pair(aivora)
     const port = publishedPort(aivora.tailscale)
     const save = async (draft: unknown) =>
-      (await call(port, "PUT", "/clients", { key, body: JSON.stringify(draft) })).status
+      (await call(port, "PUT", "/clients", { key, body: draft })).status
     const [client] = aivora.clients.save({ ...CLIENT, folder: aivora.dir })
     expect(await save({ ...client, name: "Otro", folder: tmpdir() })).toBe(200)
     expect(aivora.clients.list()[0]).toMatchObject({ name: "Otro", folder: aivora.dir })

@@ -15,7 +15,13 @@ import {
 } from "@aivora/contracts"
 import type { WebContents } from "electron"
 import type { BrowserAgent } from "./browser-agent.ts"
-import type { BrowserEvent, BrowserHost, BrowserOpenResult, ViewPicture } from "./browser-host.ts"
+import type {
+  BrowserEvent,
+  BrowserHost,
+  BrowserOpenResult,
+  PageHold,
+  ViewPicture,
+} from "./browser-host.ts"
 import {
   checkNavigation,
   createOriginAllowlist,
@@ -699,6 +705,10 @@ interface Place {
   readonly y: number
 }
 
+function scaled({ x, y }: Place, scale: number): Place {
+  return { x: x * scale, y: y * scale }
+}
+
 interface ViewMemory {
   readonly byKey: Map<string, number>
   readonly byRef: Map<number, FrameElement>
@@ -1020,7 +1030,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
   async function click(
     host: BrowserHost,
     args: unknown,
-    call: CallLifecycle,
+    call: ServedCall,
   ): Promise<BrowserOutcome> {
     const selector = readArgument(args, "selector", MAX_SELECTOR_LENGTH)
     if (!selector.ok) return refusal("click", "invalid_arguments", selector.message)
@@ -1052,11 +1062,17 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       { type: "mousePressed", button: "left", clickCount: 1 },
       { type: "mouseReleased", button: "left", clickCount: 1 },
     ] as const
-    for (const event of events) {
-      const stopped = abandonedOutcome("click", call)
-      if (stopped !== undefined) return stopped
-      if (event.type !== "mouseReleased" && host.signInOpen()) return signInRefusal("click")
-      await send(page.contents, "Input.dispatchMouseEvent", { ...event, ...point })
+    const hold = holdPage(host, call)
+    try {
+      const at = scaled(point, await hold.scale)
+      for (const event of events) {
+        const stopped = abandonedOutcome("click", call)
+        if (stopped !== undefined) return stopped
+        if (event.type !== "mouseReleased" && host.signInOpen()) return signInRefusal("click")
+        await send(page.contents, "Input.dispatchMouseEvent", { ...event, ...at })
+      }
+    } finally {
+      hold.release()
     }
     return { ok: true, result: { operation: "click", url: page.url } }
   }
@@ -1511,6 +1527,12 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     }
   }
 
+  function holdPage(host: BrowserHost, call: ServedCall): PageHold {
+    const hold = host.holdPage()
+    call.cleanups.push(hold.release)
+    return hold
+  }
+
   async function pressAt(
     host: BrowserHost,
     operation: BrowserRefOperation,
@@ -1522,24 +1544,31 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     if ("refused" in point) return point.refused
     const stopped = abandonedOutcome(operation, call)
     if (stopped !== undefined) return stopped
-    if (host.signInOpen()) return signInRefusal(operation)
-    const at = { x: Math.round(point.x), y: Math.round(point.y) }
-    await send(target.contents, "Input.dispatchMouseEvent", {
-      type: "mouseMoved",
-      button: "none",
-      ...at,
-    })
-    const late = abandonedOutcome(operation, call)
-    if (late !== undefined) return late
-    for (const type of ["mousePressed", "mouseReleased"]) {
+    const hold = holdPage(host, call)
+    try {
+      const at = scaled({ x: Math.round(point.x), y: Math.round(point.y) }, await hold.scale)
+      const early = abandonedOutcome(operation, call)
+      if (early !== undefined) return early
+      if (host.signInOpen()) return signInRefusal(operation)
       await send(target.contents, "Input.dispatchMouseEvent", {
-        type,
-        button: "left",
-        clickCount: 1,
+        type: "mouseMoved",
+        button: "none",
         ...at,
       })
+      const late = abandonedOutcome(operation, call)
+      if (late !== undefined) return late
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await send(target.contents, "Input.dispatchMouseEvent", {
+          type,
+          button: "left",
+          clickCount: 1,
+          ...at,
+        })
+      }
+      return undefined
+    } finally {
+      hold.release()
     }
-    return undefined
   }
 
   async function clickRef(
@@ -1699,8 +1728,10 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       }
     }
     if (operation === "dialogs") {
-      if (isRecord(args) && args.watch === true) startWatch(host, clientId)
+      const publishing = isRecord(args) && args.watch === true
+      if (publishing) startWatch(host, clientId)
       else stopWatch()
+      host.fixPage(publishing ? clientId : undefined)
       return { ok: true, result: { operation, url: "" } }
     }
     if (host.webContents !== undefined && host.clientId !== clientId) {

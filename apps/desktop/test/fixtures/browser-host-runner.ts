@@ -1381,21 +1381,7 @@ function pixelsOf(picture: { image: string; width: number; height: number }) {
   }
 }
 
-async function dialogsEvidence(): Promise<Record<string, unknown>> {
-  const foreign = await serveForeign()
-  const allowed = await serveAllowed(foreign.origin)
-  const { port } = new URL(allowed.origin)
-  const window = new BrowserWindow({ width: 960, height: 720, show: false })
-  const host = createBrowserHost({
-    window,
-    allowedOrigins: [allowed.origin, `http://localhost:${port}`],
-  })
-  const posted: MainMessage[] = []
-  const service = createBrowserService({
-    host: () => host,
-    post: (message) => posted.push(message),
-  })
-  const serve = makeServe(service, posted, "call")
+function pageHand(serve: Serve) {
   const look = async () => {
     const { answer } = await serve("snapshot", {})
     if (!answer.ok || answer.result.operation !== "snapshot") {
@@ -1420,6 +1406,25 @@ async function dialogsEvidence(): Promise<Record<string, unknown>> {
       await delay(150)
     }
   }
+  return { look, press, pressUntil }
+}
+
+async function dialogsEvidence(): Promise<Record<string, unknown>> {
+  const foreign = await serveForeign()
+  const allowed = await serveAllowed(foreign.origin)
+  const { port } = new URL(allowed.origin)
+  const window = new BrowserWindow({ width: 960, height: 720, show: false })
+  const host = createBrowserHost({
+    window,
+    allowedOrigins: [allowed.origin, `http://localhost:${port}`],
+  })
+  const posted: MainMessage[] = []
+  const service = createBrowserService({
+    host: () => host,
+    post: (message) => posted.push(message),
+  })
+  const serve = makeServe(service, posted, "call")
+  const { look, press, pressUntil } = pageHand(serve)
 
   try {
     await serve("dialogs", { watch: true })
@@ -1526,6 +1531,134 @@ async function dialogsEvidence(): Promise<Record<string, unknown>> {
   }
 }
 
+async function floatingEvidence(): Promise<Record<string, unknown>> {
+  const foreign = await serveForeign()
+  const allowed = await serveAllowed(foreign.origin)
+  const { port } = new URL(allowed.origin)
+  const other = `http://localhost:${port}`
+  const window = new BrowserWindow({ width: 960, height: 720, show: false })
+  const host = createBrowserHost({
+    window,
+    allowedOrigins: [],
+    clients: {
+      allowedOrigins: () => [allowed.origin, other],
+      partition: (clientId) => `floating-${clientId}`,
+    },
+  })
+  const windowsBefore = BaseWindow.getAllWindows().length
+  const place = { x: 20, y: 20, width: 320, height: 200 }
+  const pageSize = async (): Promise<string> =>
+    String(await host.webContents?.executeJavaScript("[innerWidth, innerHeight].join('x')"))
+  const settledSize = async (expected: string): Promise<string> => {
+    const deadline = Date.now() + 3_000
+    for (;;) {
+      const size = await pageSize()
+      if (size === expected || Date.now() > deadline) return size
+      await delay(25)
+    }
+  }
+  const shownView = () => {
+    const [bounds] = window.contentView.children.map((child) => child.getBounds())
+    return bounds ?? "away"
+  }
+
+  try {
+    window.showInactive()
+    host.setBounds(place)
+    host.fixPage("client-a")
+    await host.open(`${other}/`, "client-a")
+    const first = { size: await pageSize(), view: shownView() }
+    await host.open(`${allowed.origin}/dialogs`, "client-a")
+    const afterSwap = await pageSize()
+
+    const posted: MainMessage[] = []
+    const asPage = { ...host, clientId: undefined }
+    const service = createBrowserService({
+      host: () => asPage,
+      post: (message) => posted.push(message),
+    })
+    const serve = makeServe(service, posted, "call")
+    const { look, pressUntil } = pageHand(serve)
+    await awaitFrame(host.webContents)
+    const closing = await serve("click", { selector: "#close" })
+    await delay(150)
+    const framed = await pressUntil("Ahora no", "Pospuesto")
+    const see = async () => {
+      const { answer } = await serve("picture", {})
+      if (!answer.ok || answer.result.operation !== "picture") {
+        throw new Error(`no picture: ${JSON.stringify(answer)}`)
+      }
+      return answer.result
+    }
+    const picture = await see()
+    const { captureId, width, height } = picture
+    const pointed = await serve("point", {
+      captureId,
+      x: (60 * width) / 1280,
+      y: (40 * height) / 800,
+    })
+    if (pointed.answer.ok && pointed.answer.result.operation === "point") {
+      const { ref, x, y } = pointed.answer.result
+      await serve("click_ref", { ref, name: "Crear", x, y })
+    }
+    await delay(300)
+    const created = (await look()).nodes.some(({ name }) => name === "Creado")
+    const afterPicture = shownView()
+
+    const sizes: unknown[] = []
+    for (const [width, height] of [
+      [240, 150],
+      [560, 600],
+      [880, 550],
+    ] as const) {
+      host.setBounds({ x: 20, y: 20, width, height })
+      const hold = host.holdPage()
+      await hold.scale
+      hold.release()
+      sizes.push({ size: await pageSize(), view: shownView() })
+    }
+
+    host.setBounds(null)
+    const hidden = {
+      view: shownView(),
+      size: await pageSize(),
+      held: (await pressUntil("Retener", "Retenido")).changed,
+      drawn: pixelsOf(await see()).drawn,
+    }
+    host.setBounds(place)
+    const back = { size: await pageSize(), view: shownView() }
+
+    host.fixPage(undefined)
+    const released = await settledSize("320x200")
+    await host.close()
+    await host.open(`${allowed.origin}/`, "client-a")
+    const chat = {
+      size: await settledSize("320x200"),
+      zoom: host.webContents?.getZoomFactor(),
+      extraWindows: BaseWindow.getAllWindows().length - windowsBefore,
+    }
+    return {
+      first,
+      afterSwap,
+      closing: closing.answer.ok,
+      framed: framed.changed,
+      picture: { ...pixelsOf(picture), shape: width / height },
+      created,
+      afterPicture,
+      sizes,
+      hidden,
+      back,
+      released,
+      chat,
+    }
+  } finally {
+    await host.close()
+    window.destroy()
+    foreign.close()
+    allowed.close()
+  }
+}
+
 function diskEvidence(): Record<string, unknown> {
   const files = listFiles(userDataPath)
   const leaked: string[] = []
@@ -1570,7 +1703,10 @@ app.whenReady().then(
         const dialogs = await dialogsEvidence().catch((error: unknown) => ({
           failed: messageOf(error),
         }))
-        const evidence = { ...report, disk, clients, navigation, dialogs }
+        const floating = await floatingEvidence().catch((error: unknown) => ({
+          failed: messageOf(error),
+        }))
+        const evidence = { ...report, disk, clients, navigation, dialogs, floating }
         process.stdout.write(`[report] ${JSON.stringify(evidence)}\n`)
         clearTimeout(timeout)
         app.exit(0)

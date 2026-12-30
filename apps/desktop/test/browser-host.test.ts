@@ -651,6 +651,27 @@ describe("the embedded browser host", () => {
         listeners: 0,
       })
 
+    const place = { x: 20, y: 20, width: 320, height: 200 }
+    const whole = "1280x800"
+    expect.soft(report.floating, JSON.stringify(report.floating)).toEqual({
+      first: { size: whole, view: place },
+      afterSwap: whole,
+      closing: true,
+      framed: true,
+      picture: { sizeMatches: true, drawn: true, shape: 1.6 },
+      created: true,
+      afterPicture: place,
+      sizes: [
+        { size: whole, view: { ...place, width: 240, height: 150 } },
+        { size: whole, view: { ...place, width: 560, height: 350 } },
+        { size: whole, view: { ...place, width: 880, height: 550 } },
+      ],
+      hidden: { view: "away", size: whole, held: true, drawn: true },
+      back: { size: whole, view: place },
+      released: "320x200",
+      chat: { size: "320x200", zoom: 1, extraWindows: 0 },
+    })
+
     // (8b) S5 a: the window-chrome surface, driven through the real host. The properties that need
     //      a real window are the ones asserted here — one child view however many times it is asked,
     //      a status that reads the live view, and a refusal that never reached the foreign server.

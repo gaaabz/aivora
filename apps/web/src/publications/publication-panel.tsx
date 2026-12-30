@@ -1,4 +1,5 @@
 import type { BrowserViewBounds, Publication, PublicationStatus } from "@aivora/contracts"
+import { PictureInPicture2 } from "lucide-react"
 import { type JSX, useState } from "react"
 
 import { useContentBounds } from "@/chat/browser-panel"
@@ -7,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { useBrowser } from "@/layout/browser-context"
 import { isRemote } from "@/remote/only-on-computer"
 
+import { FloatingBrowser, HiddenPublication } from "./floating-browser"
 import { Evidence } from "./meta-publication"
 import { PublicationRequestView } from "./publication-request"
 import { usePublications } from "./publications-context"
@@ -29,6 +31,7 @@ export interface PublicationPanelViewProps {
   readonly stopping: boolean
   readonly error?: string | undefined
   readonly onStop: () => void
+  readonly onFloat?: () => void
   readonly onClose: () => void
   readonly remote?: boolean
   readonly onUsePage?: (name?: string) => void
@@ -41,6 +44,7 @@ export function PublicationPanelView({
   stopping,
   error,
   onStop,
+  onFloat,
   onClose,
   remote = false,
   onUsePage = () => undefined,
@@ -66,6 +70,17 @@ export function PublicationPanelView({
             {`${NETWORK_NAMES[network]} · ${account}`}
           </span>
         </div>
+        {running && onFloat !== undefined ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Volver a la ventana flotante"
+            title="Volver a la ventana flotante"
+            onClick={onFloat}
+          >
+            <PictureInPicture2 aria-hidden="true" />
+          </Button>
+        ) : null}
         {running ? (
           <Button variant="destructive" size="sm" disabled={stopping} onClick={onStop}>
             {stopping ? "Deteniendo…" : "Detener"}
@@ -117,8 +132,8 @@ export function PublicationPanelView({
   )
 }
 
-export function PublicationPanel(): JSX.Element | null {
-  const { shown, change, dismiss } = usePublications()
+export function LivePublication(): JSX.Element | null {
+  const { shown, change, dismiss, place, setPlace } = usePublications()
   const { reportBounds } = useBrowser()
   const [stoppingId, setStoppingId] = useState<string>()
   const [error, setError] = useState<string>()
@@ -141,17 +156,34 @@ export function PublicationPanel(): JSX.Element | null {
     setError(await change({ kind: "use_page", id, ...(name === undefined ? {} : { name }) }))
   }
 
+  const live = {
+    publication: shown,
+    stopping: stoppingId === id,
+    error,
+    onStop: () => void stop(),
+    onUsePage: (name?: string) => void choosePage(name),
+    ...(reportBounds === undefined ? {} : { onContentBounds: reportBounds }),
+  }
+
+  if (place === "hidden") {
+    return <HiddenPublication publication={shown} onShow={() => setPlace("floating")} />
+  }
+  if (place === "floating") {
+    return (
+      <FloatingBrowser
+        {...live}
+        onOpenPanel={() => setPlace("panel")}
+        onHide={() => setPlace("hidden")}
+      />
+    )
+  }
   return (
     <PublicationPanelView
-      publication={shown}
-      stopping={stoppingId === id}
-      error={error}
-      onStop={() => void stop()}
+      {...live}
       onClose={dismiss}
       remote={isRemote()}
-      onUsePage={(name) => void choosePage(name)}
       onRelink={() => void relink()}
-      {...(reportBounds === undefined ? {} : { onContentBounds: reportBounds })}
+      {...(isRemote() ? {} : { onFloat: () => setPlace("floating") })}
     />
   )
 }

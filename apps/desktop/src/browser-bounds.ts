@@ -1,4 +1,4 @@
-import type { BrowserViewBounds } from "@aivora/contracts"
+import { type BrowserViewBounds, PUBLICATION_PAGE } from "@aivora/contracts"
 
 export interface ViewportSize {
   readonly width: number
@@ -51,4 +51,19 @@ export function fitViewBounds(bounds: BrowserViewBounds, content: ViewportSize):
   const width = Math.max(0, Math.min(Math.round(bounds.width), Math.floor(content.width) - x))
   const height = Math.max(0, Math.min(Math.round(bounds.height), Math.floor(content.height) - y))
   return { x, y, width, height }
+}
+
+export interface FixedPagePlace {
+  readonly bounds: BrowserViewBounds
+  readonly scale: number
+}
+
+export function fixedPagePlace(area: BrowserViewBounds): FixedPagePlace | undefined {
+  if (area.width < 1 || area.height < 1) return undefined
+  const page = PUBLICATION_PAGE
+  const scale = Math.min(area.width / page.width, area.height / page.height)
+  const width = Math.max(1, Math.round(page.width * scale))
+  const height = Math.max(1, Math.round(page.height * scale))
+  const x = area.x + Math.floor((area.width - width) / 2)
+  return { bounds: { x, y: area.y, width, height }, scale }
 }

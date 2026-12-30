@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto"
-import type { BrowserPageDialog } from "@aivora/contracts"
+import { type BrowserPageDialog, PUBLICATION_PAGE } from "@aivora/contracts"
 import {
   BaseWindow,
   type BrowserWindow,
@@ -14,7 +14,7 @@ import {
   WebContentsView,
 } from "electron"
 import type { AccessView } from "./browser-access.ts"
-import { checkViewBounds, fitViewBounds } from "./browser-bounds.ts"
+import { checkViewBounds, fitViewBounds, fixedPagePlace } from "./browser-bounds.ts"
 import { watchDialogs } from "./browser-dialogs.ts"
 import {
   type BrowserRefusal,
@@ -32,6 +32,7 @@ import {
   permissionRefusal,
   recordedUrl,
 } from "./browser-policy.ts"
+import { send } from "./browser-service.ts"
 
 /**
  * S5 a/S5 b: the embedded browser as a first-class surface of the window.
@@ -118,6 +119,11 @@ export interface ViewPicture {
   readonly height: number
 }
 
+export interface PageHold {
+  readonly scale: Promise<number>
+  release(): void
+}
+
 export interface BrowserHost {
   /** The scope's browser profile (§5), recorded with every navigation. */
   readonly profileId: string
@@ -137,6 +143,8 @@ export interface BrowserHost {
    */
   checkDocument(url: string): BrowserRefusal | undefined
   setBounds(bounds: unknown, clientId?: unknown): boolean
+  fixPage(clientId: string | undefined): void
+  holdPage(): PageHold
   showing(clientId: string): boolean
   allows(url: string, clientId: string): boolean
   watchDialogs(
@@ -236,7 +244,16 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
   let requested: Rectangle | null | undefined
   let shownFor: unknown
   let dialogs: DialogWatch | undefined
-  let staged: { readonly view: WebContentsView; moved: boolean; giveBack(): void } | undefined
+  let staged:
+    | { readonly view: WebContentsView; parked: boolean; moved: boolean; giveBack(): void }
+    | undefined
+  let fixedFor: string | undefined
+  let fixed = false
+  let committed = false
+  let emulated: number | undefined
+  let applied: Promise<void> = Promise.resolve()
+  let late = false
+  const holds = new Set<PageHold>()
 
   function attachDialogs(open: OpenView): void {
     if (dialogs === undefined || dialogs.clientId !== open.clientId) return
@@ -259,16 +276,58 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
 
   function layout(view: WebContentsView): void {
     if (view.webContents.isDestroyed()) return
-    if (staged?.view === view) {
+    if (staged?.view === view && !staged.parked) {
       staged.moved = true
       return
     }
-    view.setVisible(requested !== null)
-    view.setBounds(panelBounds())
+    const place = fixed ? fixedPlace() : undefined
+    const visible = fixed ? place !== undefined : requested !== null
+    if (holds.size > 0 && (fixed || emulated !== undefined)) {
+      late = true
+      if (staged === undefined) view.setVisible(visible)
+      return
+    }
+    if (fixed && place === undefined) {
+      if (staged === undefined) stage(view, PUBLICATION_PAGE, true)
+      emulate(view.webContents, 1)
+      return
+    }
+    if (staged !== undefined) {
+      staged.giveBack()
+      return
+    }
+    view.setVisible(visible)
+    view.setBounds(place?.bounds ?? panelBounds())
+    emulate(view.webContents, place?.scale)
   }
 
-  function stage(open: OpenView, { width, height }: PageSize): () => void {
-    const { view } = open
+  function fixedPlace() {
+    return committed && requested ? fixedPagePlace(panelBounds()) : undefined
+  }
+
+  function emulate(contents: WebContents, scale: number | undefined): void {
+    if (!committed || scale === emulated) return
+    emulated = scale
+    const done =
+      scale === undefined
+        ? send(contents, "Emulation.clearDeviceMetricsOverride")
+        : send(contents, "Emulation.setDeviceMetricsOverride", {
+            ...PUBLICATION_PAGE,
+            deviceScaleFactor: 0,
+            mobile: false,
+            scale,
+            dontSetVisibleSize: true,
+          })
+    const turn = done.then(
+      () => undefined,
+      () => {
+        if (applied === turn) emulated = Number.NaN
+      },
+    )
+    applied = turn
+  }
+
+  function stage(view: WebContentsView, { width, height }: PageSize, parked = false): () => void {
     const bounds = view.getBounds()
     const visible = view.getVisible()
     const { x, y } = window.getNormalBounds()
@@ -289,13 +348,13 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
     host.setIgnoreMouseEvents(true)
     const giveBack = (): void => {
       if (staged?.giveBack !== giveBack) return
-      const { moved } = staged
+      const { moved, parked: wasParked } = staged
       staged = undefined
       view.setVisible(false)
       if (!host.isDestroyed()) host.contentView.removeChildView(view)
-      if (current === open && !window.isDestroyed() && !view.webContents.isDestroyed()) {
+      if (current?.view === view && !window.isDestroyed() && !view.webContents.isDestroyed()) {
         window.contentView.addChildView(view)
-        if (moved) layout(view)
+        if (moved || wasParked || fixed) layout(view)
         else {
           view.setBounds(bounds)
           view.setVisible(visible)
@@ -303,7 +362,7 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
       }
       if (!host.isDestroyed()) host.destroy()
     }
-    staged = { view, moved: false, giveBack }
+    staged = { view, parked, moved: false, giveBack }
     view.setVisible(false)
     window.contentView.removeChildView(view)
     host.contentView.addChildView(view)
@@ -313,23 +372,40 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
     return giveBack
   }
 
+  function borrow(): (() => void) | undefined {
+    const parked = staged
+    if (parked === undefined) return undefined
+    parked.parked = false
+    let borrowed = true
+    return () => {
+      if (!borrowed) return
+      borrowed = false
+      if (staged !== parked) return
+      parked.parked = true
+      layout(parked.view)
+    }
+  }
+
   async function capture(
     { maxSide, page, ready }: CaptureRequest,
     signal: AbortSignal,
   ): Promise<ViewPicture | undefined> {
     const open = current
-    if (open === undefined || staged !== undefined || window.isDestroyed()) return undefined
+    if (open === undefined || staged?.parked === false || window.isDestroyed()) return undefined
     const contents = open.view.webContents
-    const shown = window.isVisible() && !window.isMinimized() && requested !== null
+    const shown = !fixed && window.isVisible() && !window.isMinimized() && requested !== null
     const zoom = contents.getZoomFactor()
     const bounds = open.view.getBounds()
-    const size =
-      open.view.getVisible() || page.width === 0 || page.height === 0
+    const size = fixed
+      ? PUBLICATION_PAGE
+      : open.view.getVisible() || page.width === 0 || page.height === 0
         ? { width: bounds.width, height: bounds.height }
         : { width: toWindow(page.width, zoom), height: toWindow(page.height, zoom) }
-    const giveBack = shown ? (): void => {} : stage(open, size)
+    const giveBack = shown ? (): void => {} : (borrow() ?? stage(open.view, size))
+    if (fixed) emulate(contents, 1)
     signal.addEventListener("abort", giveBack, { once: true })
     try {
+      await applied
       while (!signal.aborted && !contents.isDestroyed()) {
         await ready({ width: toPage(size.width, zoom), height: toPage(size.height, zoom) })
         if (signal.aborted || contents.isDestroyed()) return undefined
@@ -384,8 +460,19 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
     const contents = view.webContents
     const channel = contents.session
 
+    fixed = clientId !== undefined && clientId === fixedFor
+    committed = false
+    emulated = undefined
+    applied = Promise.resolve()
+    late = false
+    holds.clear()
     window.contentView.addChildView(view)
     layout(view)
+    contents.once("did-navigate", () => {
+      if (current?.view !== view) return
+      committed = true
+      layout(view)
+    })
 
     const relayout = (): void => {
       layout(view)
@@ -652,6 +739,28 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
       shownFor = clientId
       if (current !== undefined) layout(current.view)
       return true
+    },
+    fixPage(clientId) {
+      fixedFor = clientId
+      if (current === undefined) return
+      fixed = clientId !== undefined && current.clientId === clientId
+      layout(current.view)
+    },
+    holdPage() {
+      if (Number.isNaN(emulated) && current !== undefined) layout(current.view)
+      const hold: PageHold = {
+        scale: applied.then(() => {
+          if (Number.isNaN(emulated)) throw new Error("the page did not take its fixed size")
+          return emulated ?? 1
+        }),
+        release() {
+          if (!holds.delete(hold) || holds.size > 0 || !late) return
+          late = false
+          if (current !== undefined) layout(current.view)
+        },
+      }
+      holds.add(hold)
+      return hold
     },
     showing: (clientId) =>
       shownFor === clientId &&

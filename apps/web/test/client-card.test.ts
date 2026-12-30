@@ -1,5 +1,5 @@
-import type { Client, LotesBridge, MemoryEntry, Routine, Task } from "@aivora/contracts"
-import { createElement } from "react"
+import type { Client, LotesBridge, Routine, Task } from "@aivora/contracts"
+import { createElement, isValidElement, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -200,16 +200,35 @@ describe("the content of the client card", () => {
   })
 
   it("counts only the lessons that wait", () => {
-    const entry = (id: number, state?: "pending" | "approved"): MemoryEntry => ({
-      kind: "memory",
-      id,
-      text: "x",
-      at: "2026-12-01T10:00:00.000Z",
-      ...(state === undefined ? {} : { lesson: { revision: 1, state } }),
-    })
-    const entries = [entry(1, "pending"), entry(2, "approved"), entry(3)]
-    expect(pendingLessons({ ok: true, entries, total: 3 })).toBe(1)
+    const counts = { pending: 230, approved: 2, memories: 5 }
+    expect(pendingLessons({ ok: true, entries: [], total: 237, counts })).toBe(230)
     expect(pendingLessons({ ok: false, message: "La memoria no está instalada." })).toBe(0)
+  })
+})
+
+describe("the shortcuts of the client card", () => {
+  type Handlers = { onClick?: () => void; onOpen?: () => void; children?: ReactNode }
+
+  function handlers(node: ReactNode): (() => void)[] {
+    if (Array.isArray(node)) return node.flatMap(handlers)
+    if (!isValidElement<Handlers>(node)) return []
+    const { onClick, onOpen, children } = node.props
+    const own = onClick ?? onOpen
+    return [...(own === undefined ? [] : [own]), ...handlers(children)]
+  }
+
+  it("open the section of the client that each one is about", () => {
+    const opened: string[] = []
+    const content = ClientCardContent({
+      data: clientCardData({ ...SOURCES, pieces: [], tasks: [], routines: [] }),
+      density: "full",
+      today: TODAY,
+      onOpenClient: (section) => opened.push(section),
+      onOpenPiece: () => undefined,
+      onOpenTask: () => undefined,
+    })
+    for (const open of handlers(content)) open()
+    expect(opened).toEqual(["general", "brand", "brand", "memory"])
   })
 })
 

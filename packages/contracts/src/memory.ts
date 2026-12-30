@@ -61,8 +61,11 @@ export interface MemoryLessonEdit extends MemoryLessonRef {
   readonly text: string
 }
 
+const MEMORY_VIEWS = ["pending", "approved", "memories"] as const
+
 export interface MemoryEntriesRequest {
   readonly clientId?: string
+  readonly view?: (typeof MEMORY_VIEWS)[number]
   readonly query?: string
   readonly forget?: MemoryEntryRef | "all"
   readonly approve?: MemoryLessonRef
@@ -74,6 +77,7 @@ export type MemoryEntriesOutcome =
       readonly ok: true
       readonly entries: readonly MemoryEntry[]
       readonly total: number
+      readonly counts: Readonly<Record<(typeof MEMORY_VIEWS)[number], number>>
       readonly remains?: string
       readonly refusal?: string
     }
@@ -119,8 +123,10 @@ function lessonEditOf(value: unknown): MemoryLessonEdit | undefined {
 
 export function parseMemoryEntriesRequest(input: unknown): MemoryEntriesRequest | undefined {
   if (typeof input !== "object" || input === null) return undefined
-  const { clientId, query, forget, approve, edit } = input as Record<string, unknown>
+  const { clientId, view, query, forget, approve, edit } = input as Record<string, unknown>
   if (clientId !== undefined && !isClientId(clientId)) return undefined
+  const shown = MEMORY_VIEWS.find((known) => known === view)
+  if (view !== undefined && shown === undefined) return undefined
   if (query !== undefined) {
     if (typeof query !== "string" || query.length > MAX_MEMORY_QUERY_LENGTH) return undefined
   }
@@ -133,6 +139,7 @@ export function parseMemoryEntriesRequest(input: unknown): MemoryEntriesRequest 
   if (clientId === undefined && (approved ?? edited) !== undefined) return undefined
   return {
     ...(clientId === undefined ? {} : { clientId }),
+    ...(shown === undefined ? {} : { view: shown }),
     ...(query === undefined ? {} : { query }),
     ...(forget === undefined
       ? {}

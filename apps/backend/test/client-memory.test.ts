@@ -350,6 +350,7 @@ describe("the approval of lessons", () => {
         ok: true,
         entries: [listed],
         total: 1,
+        counts: { pending: 0, approved: 0, memories: 1 },
         refusal: expect.stringContaining("cambió"),
       })
     }
@@ -359,6 +360,26 @@ describe("the approval of lessons", () => {
     const general = await memoryEntries(serviceWith(), approvals, {})
     expect(general).toMatchObject({ total: 2 })
     expect(general.ok && general.entries.some((entry) => "lesson" in entry)).toBe(false)
+  })
+
+  it("filters by view and counts everything, also what the limited list leaves out", async () => {
+    for (let index = 0; index < 203; index += 1) await saveFor("sol", `Lección ${index}`)
+    await createMemories(serviceWith()).of("a").recall("sol", "Un mensaje de la persona")
+    await review({ approve: { id: 1, revision: 1 } })
+    const counts = { pending: 202, approved: 1, memories: 204 }
+    const pending = await review({ view: "pending" })
+    expect(pending).toMatchObject({ total: 202, counts })
+    expect(pending.ok && pending.entries).toHaveLength(200)
+    expect(await review({ view: "approved" })).toMatchObject({
+      entries: [{ id: 1, lesson: { state: "approved" } }],
+      total: 1,
+      counts,
+    })
+    const memories = await review({ view: "memories" })
+    expect(memories).toMatchObject({ total: 204, counts })
+    expect(memories.ok && memories.entries).toHaveLength(200)
+    expect(memories.ok && memories.entries.every(({ kind }) => kind === "message")).toBe(true)
+    expect(await review({ view: "approved", query: "mensaje" })).toMatchObject({ total: 0, counts })
   })
 
   it("discards the approved version together with the lesson", async () => {

@@ -314,6 +314,10 @@ function lessonOf(observation: Observation, approvals: readonly ApprovedLesson[]
   }
 }
 
+function viewOf({ lesson }: MemoryEntry): NonNullable<MemoryEntriesRequest["view"]> {
+  return lesson?.state ?? "memories"
+}
+
 async function listEntries(
   service: MemoryService,
   project: string,
@@ -403,7 +407,7 @@ export async function memoryEntries(
   approvals: LessonApprovals,
   request: MemoryEntriesRequest,
 ): Promise<MemoryEntriesOutcome> {
-  const { clientId, query = "", forget } = request
+  const { clientId, view, query = "", forget } = request
   if (!service.installed()) return { ok: false, message: NOT_INSTALLED_MESSAGE }
   const project = memoryProject(clientId)
   try {
@@ -417,8 +421,12 @@ export async function memoryEntries(
       project,
       clientId === undefined ? undefined : approvals,
     )
-    const matching = listed.filter(({ title = "", text }) =>
-      plain(`${title}\n${text}`).includes(wanted),
+    const counts = { pending: 0, approved: 0, memories: 0 }
+    for (const entry of listed) counts[viewOf(entry)] += 1
+    const matching = listed.filter(
+      (entry) =>
+        (view === undefined || viewOf(entry) === view) &&
+        plain(`${entry.title ?? ""}\n${entry.text}`).includes(wanted),
     )
     return {
       ok: true,
@@ -428,6 +436,7 @@ export async function memoryEntries(
           entry.lesson === undefined ? { ...entry, text: cut(entry.text, SHOWN_LENGTH) } : entry,
         ),
       total: matching.length,
+      counts,
       ...(remains === undefined ? {} : { remains }),
       ...(refusal === undefined ? {} : { refusal }),
     }

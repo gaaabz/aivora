@@ -173,14 +173,19 @@ or Codex, depending on which one you choose. What you publish reaches Meta.
 
 The folder is `%APPDATA%\Aivora` on Windows and `~/Library/Application Support/Aivora` on macOS:
 
-| Path                                   | Content                                                              |
-| -------------------------------------- | -------------------------------------------------------------------- |
-| `aivora.db`                            | Clients, conversations, pieces, tasks, routines and publications     |
-| `media`, `brand`                       | Images, videos and brand files of each client                        |
-| `vault.json`, `providers-secrets.json` | Keys, encrypted with the protection of Windows or the macOS keychain |
-| `Partitions`                           | Sessions of the browser of the application, separate for each client |
-| `memory`                               | Memory of the agents, if you install it                              |
-| `suites`                               | Additional programs that you accepted to install                     |
+| Path                                   | Content                                                                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `aivora.db`                            | Clients, conversations, pieces, tasks, routines and publications                                        |
+| `media`, `brand`                       | Images, videos and brand files of each client                                                           |
+| `vault.json`, `providers-secrets.json` | Keys, encrypted with the protection of Windows or the macOS keychain                                    |
+| `Partitions`                           | Sessions of the browser of the application, separate for each client. Cookies encrypted on Windows only |
+| `memory`                               | Memory of the agents, if you install it                                                                 |
+| `suites`                               | Additional programs that you accepted to install                                                        |
+
+On Windows, the cookies in `Partitions`, which keep those sessions, are encrypted with the protection of Windows. After
+updating from a version that did not encrypt them, each one is encrypted the next time its site writes it, and until then
+it stays in plain text. On macOS, Aivora does not encrypt the cookies. The rest of `Partitions` is not encrypted on either
+system. This protection does not cover a program that runs as your same user: it can read the cookies and the keys.
 
 When you uninstall Aivora, that folder is kept. Delete it by hand if you want to remove the data.
 

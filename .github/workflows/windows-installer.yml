@@ -41,6 +41,8 @@ jobs:
         run: node scripts/package.mjs $env:VERSION
       - name: Check the package content
         run: node scripts/check-package.mjs
+      - name: Check that the cookies are encrypted
+        run: node scripts/lib/cookie-fuse.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: installer

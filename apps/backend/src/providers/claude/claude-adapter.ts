@@ -55,7 +55,8 @@ export interface ClaudeQueryParams {
 }
 
 export type ClaudeQuery = AsyncIterable<SDKMessage> &
-  Pick<Query, "interrupt" | "close" | "initializationResult" | "setPermissionMode">
+  Pick<Query, "interrupt" | "close" | "initializationResult" | "setPermissionMode"> &
+  Partial<Pick<Query, "usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET">>
 
 export type ClaudeQueryFn = (params: ClaudeQueryParams) => ClaudeQuery
 

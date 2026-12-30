@@ -67,24 +67,10 @@ describe("ConversationList", () => {
     expect(rowOf(html, "Monte Pardo")).not.toContain("sr-only")
   })
 
-  it("shows one spinning icon in the working section, folded or not", () => {
-    const section: ConversationGroup = {
-      id: "working",
-      section: "working",
-      client: { name: "Trabajando", initials: "", color: "" },
-      conversations: CONVERSATIONS.filter(
-        ({ status }) => status === "working" || status === "input",
-      ),
-    }
-    for (const folded of [[], ["working"]]) {
-      const header = rowOf(renderList(null, folded, [section]), "Trabajando")
-      expect(header.match(/lucide-loader-circle/g)).toHaveLength(1)
-      expect(header.match(/animate-aiv-spin/g)).toHaveLength(1)
-      expect(header.match(/>Trabajando</g)).toHaveLength(1)
-      expect(header.includes(">Te pregunta<")).toBe(folded.length > 0)
-    }
-    const client = rowOf(renderList(null, ["gd"]), "Gota Dulce")
-    expect(client.match(/animate-aiv-spin/g)).toHaveLength(1)
+  it("spins once in the header of a folded client with a working chat", () => {
+    const header = (folded: readonly string[]) => rowOf(renderList(null, folded), "Gota Dulce")
+    expect(header(["gd"]).match(/animate-aiv-spin/g)).toHaveLength(1)
+    expect(header([])).not.toContain("animate-aiv-spin")
   })
 
   it("draws the branch of each chat of a client and ends it at the last one", () => {
@@ -103,23 +89,21 @@ describe("ConversationList", () => {
     expect(renderList(null, ["gd", "ca", "mp"])).not.toContain("client-branch")
   })
 
-  it("draws no branch in the working section nor in the list without groups", () => {
-    for (const section of ["working", "all"] as const) {
-      const html = renderList(
-        null,
-        [],
-        [
-          {
-            id: section,
-            section,
-            client: { name: "Chats", initials: "", color: "" },
-            conversations: CONVERSATIONS,
-          },
-        ],
-      )
-      expect(html).toContain(`>${CONVERSATIONS[0]?.title}<`)
-      expect(html).not.toContain("client-branch")
-    }
+  it("draws no branch in the list without groups", () => {
+    const html = renderList(
+      null,
+      [],
+      [
+        {
+          id: "all",
+          section: "all",
+          client: { name: "Chats", initials: "", color: "" },
+          conversations: CONVERSATIONS,
+        },
+      ],
+    )
+    expect(html).toContain(`>${CONVERSATIONS[0]?.title}<`)
+    expect(html).not.toContain("client-branch")
   })
 
   it("offers a new chat for each group except the removed clients", () => {

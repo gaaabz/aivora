@@ -265,16 +265,15 @@ describe("the sidebar settings", () => {
       ({ client, conversations }) => [client.name, conversations.map(({ id }) => id)],
     )
 
-  it("puts the working chats first and orders the clients by name", () => {
-    expect(groups({ groupByClient: true, clientOrder: "name", workingSection: true })).toEqual([
-      ["Trabajando", ["busy"]],
+  it("keeps a working chat under its client and orders the clients by name", () => {
+    expect(groups({ groupByClient: true, clientOrder: "name" })).toEqual([
       ["Café Andino (prueba QA)", ["other"]],
-      ["Gota Dulce", ["quiet"]],
+      ["Gota Dulce", ["busy", "quiet"]],
     ])
   })
 
   it("shows one list without clients and never an archived chat", () => {
-    expect(groups({ groupByClient: false, clientOrder: "recent", workingSection: false })).toEqual([
+    expect(groups({ groupByClient: false, clientOrder: "recent" })).toEqual([
       ["Conversaciones", ["busy", "quiet", "other"]],
     ])
   })

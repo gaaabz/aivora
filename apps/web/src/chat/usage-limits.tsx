@@ -8,6 +8,7 @@ import { formatResetTime } from "./error-banner"
 const WINDOW_LABELS: Readonly<Record<string, string>> = {
   "5-hour": "5 horas",
   "7-day": "7 días",
+  "7-day with overage": "7 días con exceso",
   "7-day Opus": "7 días Opus",
   "7-day Sonnet": "7 días Sonnet",
   Overage: "exceso",

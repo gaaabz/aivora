@@ -1,53 +1,80 @@
-import type { UsageLimitWindow } from "@aivora/contracts"
-import { type JSX, useState } from "react"
+import type { ProviderStatus } from "@aivora/contracts"
+import { type JSX, useEffect, useState, useSyncExternalStore } from "react"
 
-import { useLiveChat } from "@/chat/live-chat"
+import { createProvidersStore, type ProvidersStore, readProvidersBridge } from "@/chat/providers"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { useTouch } from "@/lib/use-media"
+import { cn } from "@/lib/utils"
 
-import { type Provider, ProviderLogo } from "./provider-logo"
-import { type MeasuredWindow, remainingOf, UsageCardBody, type UsageProvider } from "./usage-card"
+import { ProviderLogo } from "./provider-logo"
+import { type MeasuredWindow, remainingOf, type UsageAccount, UsageCardBody } from "./usage-card"
 import { UsageRing } from "./usage-ring"
 
-const NAMES: Readonly<Partial<Record<string, readonly [Provider, string]>>> = {
-  claude: ["claude", "Claude"],
-  codex: ["codex", "Codex"],
+export const USAGE_POLL_MS = 60_000
+export const USAGE_OLD_MS = 15 * 60_000
+
+export function usageAccountsOf(
+  providers: readonly ProviderStatus[],
+  now: number,
+): readonly UsageAccount[] {
+  return providers.flatMap(({ id, instanceId, displayName, enabled, auth, usage }) => {
+    if (id !== "claude" && id !== "codex") return []
+    const connected = auth === "authenticated" || (auth === "unknown" && usage !== undefined)
+    if (!enabled || !connected) return []
+    const windows = (usage?.limits ?? []).filter(
+      (window): window is MeasuredWindow => window.usedPercent !== undefined,
+    )
+    const old =
+      usage !== undefined &&
+      (now - Date.parse(usage.checkedAt) > USAGE_OLD_MS ||
+        windows.some(({ resetsAt }) => resetsAt !== undefined && Date.parse(resetsAt) <= now))
+    return [
+      {
+        instanceId,
+        provider: id,
+        name: displayName,
+        windows,
+        old,
+        ...(usage === undefined ? {} : { checkedAt: usage.checkedAt }),
+      },
+    ]
+  })
 }
 
-export function usageOf(
-  providerId: string | undefined,
-  limits: readonly UsageLimitWindow[],
-): UsageProvider | null {
-  const windows = limits.filter(
-    (window): window is MeasuredWindow => window.usedPercent !== undefined,
-  )
-  const known = NAMES[providerId ?? ""]
-  return known === undefined || windows.length === 0
-    ? null
-    : { id: known[0], name: known[1], windows }
+function labelOf({ name, windows, old }: UsageAccount): string {
+  if (windows.length === 0) return `Uso de ${name}: sin datos todavía`
+  return old ? `Uso de ${name}: dato antiguo` : `Uso de ${name}`
 }
 
-export function UsageRingsView({ usage }: { readonly usage: UsageProvider }): JSX.Element | null {
-  const [primary, secondary] = usage.windows
+function AccountRing({
+  account,
+  now,
+}: {
+  readonly account: UsageAccount
+  readonly now: number
+}): JSX.Element {
+  const [primary, secondary] = account.windows
   const touch = useTouch()
   const [open, setOpen] = useState(false)
-  if (primary === undefined) return null
   return (
     <HoverCard open={open} onOpenChange={setOpen} openDelay={80} closeDelay={80}>
       <HoverCardTrigger asChild>
         <button
           type="button"
-          aria-label={`Uso de ${usage.name}`}
+          aria-label={labelOf(account)}
           onClick={() => {
             if (touch) setOpen(true)
           }}
-          className="touch-target flex size-10 cursor-default items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className={cn(
+            "touch-target flex size-10 cursor-default items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+            account.old && "opacity-50",
+          )}
         >
           <UsageRing
-            primary={remainingOf(primary)}
+            primary={primary === undefined ? null : remainingOf(primary)}
             secondary={secondary === undefined ? null : remainingOf(secondary)}
           >
-            <ProviderLogo provider={usage.id} size={12} tile={false} />
+            <ProviderLogo provider={account.provider} size={12} tile={false} />
           </UsageRing>
         </button>
       </HoverCardTrigger>
@@ -58,15 +85,39 @@ export function UsageRingsView({ usage }: { readonly usage: UsageProvider }): JS
         alignOffset={-4}
         className="w-80 rounded-xl border-white/[0.09] bg-surface-card p-4 shadow-popover"
       >
-        <UsageCardBody provider={usage} />
+        <UsageCardBody account={account} now={now} />
       </HoverCardContent>
     </HoverCard>
   )
 }
 
-export function UsageRings(): JSX.Element | null {
-  const { provider } = useLiveChat()
-  const run = provider.runs[provider.runOrder.at(-1) ?? ""]
-  const usage = usageOf(run?.providerId, provider.limits)
-  return usage === null ? null : <UsageRingsView usage={usage} />
+export function UsageRingsView({
+  providers,
+  now,
+}: {
+  readonly providers: readonly ProviderStatus[]
+  readonly now: number
+}): JSX.Element {
+  return (
+    <>
+      {usageAccountsOf(providers, now).map((account) => (
+        <AccountRing key={account.instanceId} account={account} now={now} />
+      ))}
+    </>
+  )
+}
+
+export function pollUsage(store: Pick<ProvidersStore, "load">): () => void {
+  void store.load()
+  const timer = setInterval(() => void store.load(), USAGE_POLL_MS)
+  return () => clearInterval(timer)
+}
+
+export function UsageRings(): JSX.Element {
+  const [store] = useState(() =>
+    createProvidersStore(readProvidersBridge((globalThis as { aivora?: unknown }).aivora)),
+  )
+  const { providers } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  useEffect(() => pollUsage(store), [store])
+  return <UsageRingsView providers={providers} now={Date.now()} />
 }

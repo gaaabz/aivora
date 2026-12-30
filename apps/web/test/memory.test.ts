@@ -10,7 +10,6 @@ import {
   firstView,
 } from "../src/memory/client-memory"
 import { askMemory, NO_MEMORY_BRIDGE_MESSAGE, readMemoryBridge } from "../src/memory/memory-status"
-import { asksForMemory, MemoryWelcomeView } from "../src/memory/memory-welcome"
 import { MemoryPaneView } from "../src/settings/panes/memory-pane"
 
 const ABSENT: MemoryStatus = { state: "absent", checking: false, downloadBytes: 8_944_714 }
@@ -19,56 +18,22 @@ const READY: MemoryStatus = { ...ABSENT, state: "ready", version: "3.8.0" }
 const props = (status: MemoryStatus) => ({ status, error: undefined, onChange: () => undefined })
 const pane = (status: MemoryStatus) =>
   renderToStaticMarkup(createElement(MemoryPaneView, props(status)))
-const welcome = (status: MemoryStatus) =>
-  renderToStaticMarkup(createElement(MemoryWelcomeView, props(status)))
-
-describe("the first question about the memory", () => {
-  it("appears only while nothing was decided or its installation runs", () => {
-    expect(asksForMemory(ABSENT)).toBe(true)
-    expect(asksForMemory({ ...ABSENT, state: "working", task: "install" })).toBe(true)
-    expect(asksForMemory({ ...ABSENT, state: "working", task: "start" })).toBe(false)
-    expect(asksForMemory({ ...ABSENT, checking: true })).toBe(false)
-    for (const state of ["declined", "ready", "stopped", "unsupported"] as const) {
-      expect(asksForMemory({ ...ABSENT, state })).toBe(false)
-    }
-  })
-
-  it("asks once, shows the progress and explains a failure", () => {
-    expect(welcome(ABSENT)).toContain("Descargar Engram (9 MB)")
-    expect(welcome(ABSENT)).toContain(
-      "Se descargan 9 MB desde la página oficial de Engram en GitHub",
-    )
-    const working = welcome({ ...ABSENT, state: "working", task: "install", percent: 40 })
-    expect(working).toContain("40 %")
-    expect(working).toContain("Ahora no")
-    expect(working).not.toContain("Descargar Engram")
-    const failed = welcome({ ...ABSENT, error: "Sin conexión." })
-    expect(failed).toContain("Sin conexión.")
-    expect(failed).toContain("Descargar Engram")
-  })
-
-  it("says which Engram it uses and that its memory is separate", () => {
-    const own = welcome({ ...ABSENT, engram: { version: "3.8.0", usable: true } })
-    expect(own).toContain("Ya tienes Engram 3.8.0: Aivora usará ese y no descarga nada")
-    expect(own).toContain("Usar mi Engram")
-    expect(own).not.toContain("MB")
-    const old = welcome({ ...ABSENT, engram: { version: "2.0.0", usable: false } })
-    expect(old).toContain("Ya tienes Engram 2.0.0, pero Aivora no puede usarlo")
-    expect(old).toContain("Descargar Engram (9 MB)")
-    expect(welcome({ ...ABSENT, engram: { usable: false } })).toContain("Ya tienes Engram, pero")
-    for (const html of [own, old]) expect(html).toContain("va aparte")
-  })
-})
 
 describe("the memory settings", () => {
   it("offers the installation again after a refusal", () => {
     const html = pane({ ...ABSENT, state: "declined" })
-    expect(html).toContain("Descargar Engram (9 MB)")
+    expect(html).toContain("Activar la memoria (9 MB)")
     expect(html).toContain("página oficial de Engram en GitHub")
     expect(html).not.toContain("Reparar")
     const own = pane({ ...ABSENT, engram: { version: "3.8.0", usable: true } })
     expect(own).toContain("no descarga nada")
-    expect(own).toContain("Usar mi Engram")
+    expect(own).toContain("Activar la memoria (sin descarga)")
+    const old = pane({
+      ...ABSENT,
+      engram: { version: "3.7.0", usable: false, required: "3.8.0" },
+    })
+    expect(old).toContain("Tienes Engram 3.7.0 y Aivora necesita la 3.8.0 o posterior.")
+    expect(old).toContain("Buscar de nuevo")
     const searching = pane({ ...ABSENT, checking: true })
     expect(searching).toContain("Buscando si ya tienes Engram")
     expect(searching).toMatch(/<button[^>]*disabled/)

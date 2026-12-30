@@ -36,6 +36,7 @@ describe("the memory route", () => {
       start: vi.fn(),
       install: vi.fn(() => true),
       decline: vi.fn(async () => undefined),
+      look: vi.fn(),
       check: vi.fn(),
       repair: vi.fn(() => true),
       update: vi.fn(() => true),
@@ -57,7 +58,7 @@ describe("the memory route", () => {
       expect(JSON.parse(body)).toEqual(STATUS)
       expect(body).not.toContain("private")
       expect((await post("close")).status).toBe(400)
-      for (const action of ["install", "decline", "check", "repair", "update"] as const) {
+      for (const action of ["install", "decline", "look", "check", "repair", "update"] as const) {
         expect((await post(action)).status).toBe(200)
         expect(service[action]).toHaveBeenCalledOnce()
       }

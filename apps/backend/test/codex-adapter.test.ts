@@ -1403,6 +1403,14 @@ describe("codex probe", () => {
     expect(await probeCodexAuth({ env: chatgpt.env })).toEqual({
       status: "authenticated",
       accountLabel: "ChatGPT Pro",
+      limits: [
+        {
+          label: "5h",
+          status: "allowed",
+          usedPercent: 12,
+          resetsAt: new Date(1900000000 * 1000).toISOString(),
+        },
+      ],
     })
     const apiKey = fakeCodex(
       baseScript({
@@ -1412,6 +1420,7 @@ describe("codex probe", () => {
     expect(await probeCodexAuth({ env: apiKey.env })).toEqual({
       status: "authenticated",
       accountLabel: "OpenAI API Key",
+      limits: [],
     })
   })
 

@@ -13,30 +13,32 @@ import { Progress } from "@/components/ui/progress"
 
 export interface PartText {
   readonly title: string
-  readonly name: string
   readonly desc: string
+  readonly detail: string
 }
 
 const TEXTS: Readonly<Record<SuitePart, PartText>> = {
   browser: {
     title: "Imágenes diseñadas",
-    name: "Chrome Headless Shell y tipos de letra",
-    desc: "Es el navegador Chrome sin ventana, y no cambia el que ya uses. Para ofertas, frases, avisos y carruseles, con cualquier agente.",
+    desc: "Crea ofertas, frases, avisos y carruseles con cualquier agente.",
+    detail:
+      "Usa Chrome Headless Shell y tipos de letra libres. Es el navegador Chrome sin ventana, y no cambia el que ya uses.",
   },
   video: {
     title: "Vídeos",
-    name: "HyperFrames, Chrome y FFmpeg",
-    desc: "HyperFrames crea el vídeo con el mismo Chrome y FFmpeg lo guarda. No cambian los que ya tengas.",
+    desc: "Crea en este equipo los vídeos que pides en el chat.",
+    detail:
+      "Usa HyperFrames, Chrome y FFmpeg. HyperFrames crea el vídeo con Chrome y FFmpeg lo guarda. No cambian los que ya tengas.",
   },
   ffmpeg: {
     title: "Edición de vídeo y audio",
-    name: "FFmpeg",
-    desc: "Para editar vídeos, añadir música y usar fotos HEIC y vídeos MOV de iPhone. Viene incluido en Vídeos.",
+    desc: "Edita vídeos, añade música y abre fotos HEIC y vídeos MOV de iPhone. Viene incluido en Vídeos.",
+    detail: "Usa FFmpeg. No cambia el que ya tengas.",
   },
   speech: {
     title: "Subtítulos",
-    name: "Motor de voz Whisper",
     desc: "Convierte en texto lo que se dice en un vídeo. Funciona en este equipo y el audio nunca se envía a internet.",
+    detail: "Usa el motor de voz Whisper.",
   },
 }
 
@@ -51,7 +53,7 @@ export function partText(part: SuitePart, { partial }: Pick<VideoStatus, "partia
   return part === "video" && partial
     ? {
         ...TEXTS.video,
-        desc: "Ya tienes una parte instalada. Solo falta lo que aparece en esta lista.",
+        desc: `${TEXTS.video.desc} Ya tienes una parte instalada: solo falta el resto.`,
       }
     : TEXTS[part]
 }
@@ -79,6 +81,42 @@ export function installingPart(
     if (install.state === "installing") return { part, percent: install.percent }
   }
   return undefined
+}
+
+export function PartDetails({
+  detail,
+  downloads,
+}: {
+  readonly detail: string
+  readonly downloads: readonly VideoDownload[]
+}): JSX.Element {
+  return (
+    <details className="text-xs text-(--ink-200)">
+      <summary className="w-fit cursor-pointer">Ver detalles</summary>
+      <p className="mt-2 mb-0">{detail}</p>
+      <ul className="m-0 mt-2 flex max-h-40 list-none flex-col gap-2 overflow-y-auto p-0">
+        {downloads.map((download) => (
+          <li key={download.name} className="flex gap-4">
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-foreground">{download.name}</span>
+              <span className="wrap-anywhere text-(--ink-250)">{downloadOrigin(download)}</span>
+            </span>
+            {download.legal === undefined ? null : (
+              <a
+                href={download.legal.sourceCode}
+                target="_blank"
+                rel="noreferrer"
+                className="flex-none text-brand underline underline-offset-2"
+              >
+                Código fuente
+              </a>
+            )}
+            <span className="flex-none tabular-nums">{megabytes(download.bytes)}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
 }
 
 export function InstallProgress({

@@ -5,6 +5,7 @@ import type {
   ProviderCompatibility,
   ProviderHealth,
   ProviderStatus,
+  UsageLimitWindow,
 } from "@aivora/contracts"
 import {
   buildModelCatalog,
@@ -43,6 +44,7 @@ import {
   type ProviderSettingsStore,
   providerDisabledMessage,
 } from "./settings-store.ts"
+import { createUsageStore } from "./usage-store.ts"
 
 export type { DetectedProviderId, ReportedModel }
 
@@ -85,6 +87,7 @@ export type AuthProbeResult =
       readonly status: "authenticated"
       readonly accountLabel?: string
       readonly models?: readonly ReportedModel[]
+      readonly limits?: readonly UsageLimitWindow[]
     }
   | { readonly status: "unauthenticated"; readonly message?: string }
   | {
@@ -134,6 +137,7 @@ export interface ProviderRegistry {
   reconcile(): Promise<ProviderStatus[]>
   descriptors(): ProviderInstanceDescriptor[]
   subscribeStatus(listener: (status: ProviderStatus) => void): () => void
+  recordLimits(instanceId: string, limits: readonly UsageLimitWindow[]): void
 }
 
 export const MAX_CONCURRENT_PROBES = 2
@@ -318,6 +322,7 @@ function claudeProbe(deps: ClaudeDeps): ProviderProbe {
         status: "authenticated",
         ...(result.subscriptionType === undefined ? {} : { accountLabel: result.subscriptionType }),
         ...(result.models === undefined ? {} : { models: result.models }),
+        ...(result.limits === undefined ? {} : { limits: result.limits }),
       }
     },
   }
@@ -343,6 +348,7 @@ export function createProviderRegistry(options: ProviderRegistryOptions = {}): P
   const envDataDir = probeEnv.AIVORA_DATA_DIR?.trim()
   const dataDir =
     options.dataDir ?? (envDataDir === undefined || envDataDir === "" ? undefined : envDataDir)
+  const usage = createUsageStore(dataDir, now)
   const customsOf = (instanceId: string) =>
     settings.view().instances?.[instanceId]?.config?.customModels ?? []
   const lastReported = new Map<string, readonly ReportedModel[] | undefined>()
@@ -444,7 +450,9 @@ export function createProviderRegistry(options: ProviderRegistryOptions = {}): P
   const snapshot = (): ProviderStatus[] =>
     descriptors().flatMap((descriptor) => {
       const status = cache.get(descriptor.instanceId)
-      return status === undefined ? [] : [status]
+      if (status === undefined) return []
+      const known = usage.get(descriptor.instanceId)
+      return [known === undefined ? status : { ...status, usage: known }]
     })
 
   async function check(instanceId: string, refreshModels: boolean): Promise<ProviderStatus> {
@@ -586,6 +594,13 @@ export function createProviderRegistry(options: ProviderRegistryOptions = {}): P
       listed ?? (authResult?.status === "authenticated" ? authResult.models : undefined)
     lastReported.set(instanceId, reported)
 
+    if (descriptorOf(instanceId) !== undefined) {
+      if (authResult?.status === "unauthenticated") usage.replace(instanceId, [])
+      else if (authResult?.status === "authenticated" && authResult.limits !== undefined) {
+        usage.replace(instanceId, authResult.limits)
+      }
+    }
+
     let status: ProviderHealth
     let auth: ProviderAuthStatus
     let message: string | undefined
@@ -725,6 +740,9 @@ export function createProviderRegistry(options: ProviderRegistryOptions = {}): P
       inFlight.delete(removed.instanceId)
       deleteLastGood(dataDir, removed.instanceId)
     }
+    for (const { instanceId } of [...diff.removed, ...diff.executionChanged]) {
+      usage.replace(instanceId, [])
+    }
     for (const changed of diff.presentationChanged) {
       const cached = cache.get(changed.instanceId)
       if (cached === undefined) continue
@@ -758,6 +776,9 @@ export function createProviderRegistry(options: ProviderRegistryOptions = {}): P
       return () => {
         statusListeners.delete(listener)
       }
+    },
+    recordLimits(instanceId, limits) {
+      if (descriptorOf(instanceId) !== undefined) usage.merge(instanceId, limits)
     },
     reconcile,
     async list() {

@@ -98,6 +98,12 @@ export interface ProviderStatus {
   readonly reportsContextWindow: boolean
   readonly supportsProviderSwitching?: boolean
   readonly checkedAt: string
+  readonly usage?: ProviderUsage
+}
+
+export interface ProviderUsage {
+  readonly limits: readonly UsageLimitWindow[]
+  readonly checkedAt: string
 }
 
 export type RunStatus =

@@ -1,9 +1,15 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import type { MentionCommand, ModelOptionChoice, ModelOptionDescriptor } from "@aivora/contracts"
+import type {
+  MentionCommand,
+  ModelOptionChoice,
+  ModelOptionDescriptor,
+  UsageLimitWindow,
+} from "@aivora/contracts"
 import type { ReportedModel } from "../catalog.ts"
 import { killTree } from "../probe-cli.ts"
 import type { AuthProbeResult } from "../registry.ts"
+import { codexLimits } from "./codex-items.ts"
 import {
   type CodexEnv,
   connectCodex,
@@ -21,6 +27,7 @@ export interface CodexProbeOptions {
 }
 
 const PROBE_REQUEST_TIMEOUT_MS = 10_000
+const USAGE_REQUEST_TIMEOUT_MS = 5_000
 const HELP_TIMEOUT_MS = 10_000
 const MODEL_PAGE_LIMIT = 100
 const MODEL_PAGE_CAP = 50
@@ -137,13 +144,39 @@ export function accountResult(result: unknown): AuthProbeResult {
   return { status: "authenticated" }
 }
 
+async function readUsage(
+  client: CodexModelListClient,
+  account: unknown,
+): Promise<readonly UsageLimitWindow[] | undefined> {
+  if (!isObject(account) || account.type !== "chatgpt") return []
+  try {
+    const result = await client.request(
+      "account/rateLimits/read",
+      undefined,
+      USAGE_REQUEST_TIMEOUT_MS,
+    )
+    if (!isObject(result)) return undefined
+    const byId = isObject(result.rateLimitsByLimitId) ? result.rateLimitsByLimitId : {}
+    return codexLimits(byId.codex ?? result.rateLimits)
+  } catch {
+    return undefined
+  }
+}
+
 export async function probeCodexAuth(options: CodexProbeOptions = {}): Promise<AuthProbeResult> {
   try {
     if (!(await helpRuns(options))) return { status: "unknown" }
-    const result = await withServer(options, (client) =>
-      client.request("account/read", { refreshToken: false }, PROBE_REQUEST_TIMEOUT_MS),
-    )
-    return accountResult(result)
+    return await withServer(options, async (client) => {
+      const answer = await client.request(
+        "account/read",
+        { refreshToken: false },
+        PROBE_REQUEST_TIMEOUT_MS,
+      )
+      const result = accountResult(answer)
+      if (result.status !== "authenticated" || !isObject(answer)) return result
+      const limits = await readUsage(client, answer.account)
+      return limits === undefined ? result : { ...result, limits }
+    })
   } catch {
     return { status: "unknown" }
   }

@@ -26,7 +26,7 @@ export interface ConversationListProps {
 }
 
 function GroupHeader({
-  group: { id, section, client, conversations },
+  group: { id, client, conversations },
   folded,
   onNewChat,
 }: {
@@ -36,9 +36,7 @@ function GroupHeader({
 }): JSX.Element {
   const Chevron = folded ? ChevronRight : ChevronDown
   const alerts = folded
-    ? ALERTS.filter(
-        (alert) => alert !== section && conversations.some(({ status }) => status === alert),
-      )
+    ? ALERTS.filter((alert) => conversations.some(({ status }) => status === alert))
     : []
   return (
     <div className="group/header relative">
@@ -46,13 +44,7 @@ function GroupHeader({
         title={client.name}
         className="flex h-9 w-full items-center gap-2 rounded-lg px-3 touch:h-11 text-left outline-none hover:bg-surface-card focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {section === undefined ? (
-          <ClientAvatar client={client} className="size-5" />
-        ) : (
-          <span className="flex size-5 shrink-0 items-center justify-center">
-            <StatusIcon status="working" />
-          </span>
-        )}
+        <ClientAvatar client={client} className="size-5" />
         <span className="min-w-0 truncate text-sm font-medium text-foreground">{client.name}</span>
         {alerts.map((status) => (
           <span key={status} className="shrink-0">
@@ -66,7 +58,7 @@ function GroupHeader({
           className="ml-auto box-content size-4 shrink-0 pl-8 text-(--ink-250)"
         />
       </CollapsibleTrigger>
-      {section !== undefined || id === MISSING_CLIENT ? null : (
+      {id === MISSING_CLIENT ? null : (
         <SidebarIconButton
           label={`Nuevo chat: ${client.name}`}
           onClick={() => onNewChat(id)}
@@ -123,7 +115,6 @@ export function ConversationList({
       <ul aria-label="Chats" className="m-0 flex list-none flex-col gap-3 px-2 pt-1 pb-3">
         {groups.map((group) => {
           const flat = group.section === "all"
-          const nested = group.section === undefined
           const isFolded = !flat && folded.includes(group.id)
           return (
             <li key={group.id}>
@@ -137,17 +128,17 @@ export function ConversationList({
                     className="m-0 flex list-none flex-col gap-1 p-0"
                   >
                     {group.conversations.map((conversation, index) => (
-                      <li key={conversation.id} className={nested ? "relative pl-7.5" : undefined}>
-                        {nested ? (
+                      <li key={conversation.id} className={flat ? undefined : "relative pl-7.5"}>
+                        {flat ? null : (
                           <ClientBranch
                             first={index === 0}
                             last={index === group.conversations.length - 1}
                           />
-                        ) : null}
+                        )}
                         <ConversationRow
                           conversation={conversation}
                           selected={conversation.id === activeId}
-                          nested={nested}
+                          nested={!flat}
                           onSelect={onSelect}
                           menu={menu}
                         />

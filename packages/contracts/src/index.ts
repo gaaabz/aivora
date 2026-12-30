@@ -66,6 +66,7 @@ export type {
   ProviderRun,
   ProviderStatus,
   ProviderStatusEvent,
+  ProviderUsage,
   ReasoningItem,
   RequestResolution,
   RequestResolvedEvent,

@@ -19,7 +19,7 @@ export interface ConversationClient {
 
 export interface ConversationGroup {
   readonly id: string
-  readonly section?: "working" | "all"
+  readonly section?: "all"
   readonly client: ConversationClient
   readonly conversations: readonly Conversation[]
 }

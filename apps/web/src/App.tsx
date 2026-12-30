@@ -6,7 +6,7 @@ import { AppLayout } from "@/layout/app-layout"
 import { ViewProvider } from "@/layout/view-context"
 import { PieceDraftsProvider } from "@/lotes/drafts-context"
 import { LotesProvider } from "@/lotes/lotes-context"
-import { MemoryWelcome } from "@/memory/memory-welcome"
+import { PrepareAivora } from "@/memory/memory-welcome"
 import { PublicationsProvider } from "@/publications/publications-context"
 import { isRemote } from "@/remote/only-on-computer"
 import { TasksProvider } from "@/tasks/tasks-context"
@@ -21,7 +21,7 @@ export function App(): JSX.Element {
               <TasksProvider>
                 <PublicationsProvider>
                   <AppLayout />
-                  {isRemote() ? null : <MemoryWelcome />}
+                  {isRemote() ? null : <PrepareAivora />}
                 </PublicationsProvider>
               </TasksProvider>
             </PieceDraftsProvider>

@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  isMemoryAction,
   MAX_MEMORY_QUERY_LENGTH,
   MEMORY_LESSON_LIMITS,
   parseMemoryEntriesRequest,
 } from "../src/memory.ts"
 
 const EDIT = { id: 3, revision: 2, title: "Tono", text: "Cercano" }
+
+describe("the actions of the memory", () => {
+  it("accepts a new search and refuses an unknown action", () => {
+    expect(isMemoryAction("look")).toBe(true)
+    expect(isMemoryAction("approve")).toBe(false)
+  })
+})
 
 describe("the request for what is remembered", () => {
   it("keeps only the known fields", () => {

@@ -18,7 +18,7 @@ export const CLIENT_ORDERS: readonly SettingsOption<ClientOrder>[] = [
   { value: "name", label: "Nombre" },
 ]
 
-type ToggleKey = "groupByClient" | "workingSection" | "confirmArchive" | "confirmDelete"
+type ToggleKey = "groupByClient" | "confirmArchive" | "confirmDelete"
 
 function ToggleRow({
   title,
@@ -68,11 +68,6 @@ export function GeneralPane(): JSX.Element {
               onChange={(value) => preferences.set({ clientOrder: value })}
             />
           </SettingsRow>
-          <ToggleRow
-            title="Sección “Trabajando”"
-            desc="Agrupa arriba las conversaciones con un agente activo."
-            name="workingSection"
-          />
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title="Confirmaciones">

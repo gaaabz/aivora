@@ -3,7 +3,12 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { AGENT_GOES_ON, InstallRequestView } from "../src/chat/install-request"
+import {
+  AGENT_GOES_ON,
+  InstallRequestView,
+  type InstallRequestViewProps,
+  VIDEO_PLUGIN_NOTE,
+} from "../src/chat/install-request"
 
 const PART: InstallablePart = {
   supported: true,
@@ -20,10 +25,13 @@ const STATUS: VideoStatus = {
   jobs: [],
 }
 
-function draw(changes: Partial<VideoStatus> = {}): string {
+function draw(
+  changes: Partial<VideoStatus> = {},
+  part: InstallRequestViewProps["part"] = "browser",
+): string {
   return renderToStaticMarkup(
     createElement(InstallRequestView, {
-      part: "browser",
+      part,
       after: AGENT_GOES_ON,
       status: { ...STATUS, ...changes },
       busy: false,
@@ -38,8 +46,9 @@ describe("the installation in the chat", () => {
   it("says what it is, its sizes and where it comes from before it asks", () => {
     const html = draw()
     for (const text of [
-      "Chrome Headless Shell y tipos de letra",
-      "Para ofertas",
+      "Imágenes diseñadas",
+      "Crea ofertas",
+      "Ver detalles",
       "Descarga 133 MB y ocupa 304 MB",
       "Desde browser.test",
       ">Instalar<",
@@ -49,11 +58,17 @@ describe("the installation in the chat", () => {
     }
   })
 
+  it("explains that the plugin of the agent does not make the video", () => {
+    expect(draw({}, "video")).toContain(VIDEO_PLUGIN_NOTE)
+    expect(draw()).not.toContain(VIDEO_PLUGIN_NOTE)
+    expect(draw({ install: { state: "installed" } }, "video")).not.toContain(VIDEO_PLUGIN_NOTE)
+  })
+
   it("shows the progress, also of an installation that began in the settings", () => {
     const installing = { ...PART, install: { state: "installing", percent: 42 } } as const
     expect(draw({ browser: installing })).toContain("42 %")
     const other = draw({ speech: installing })
-    expect(other).toContain("Instalando Motor de voz Whisper")
+    expect(other).toContain("Instalando Subtítulos")
     expect(other).not.toContain(">Instalar<")
   })
 

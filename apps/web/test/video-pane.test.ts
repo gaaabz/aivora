@@ -49,7 +49,7 @@ describe("the video settings", () => {
     for (const text of [
       "Descarga 164 MB y ocupa 410 MB",
       "HyperFrames, Chrome y FFmpeg",
-      "Chrome Headless Shell y tipos de letra",
+      "Chrome Headless Shell y tipos de letra libres",
       "HyperFrames 0.10.63",
       "registry.npmjs.org",
       "129 MB",
@@ -114,7 +114,7 @@ describe("the video settings", () => {
       ],
     })
     for (const text of [
-      "Solo falta lo que aparece en esta lista",
+      "solo falta el resto",
       "Descarga 119 MB y ocupa 233 MB",
       "Autor: Gyan. Licencia: GPLv3",
       'href="https://source.example.test"',

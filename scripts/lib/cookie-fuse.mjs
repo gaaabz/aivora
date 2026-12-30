@@ -3,7 +3,8 @@ import { createRequire } from "node:module"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 
-const builder = createRequire(import.meta.resolve("electron-builder")).resolve("app-builder-lib")
+const electronBuilder = createRequire(import.meta.url).resolve("electron-builder")
+const builder = createRequire(electronBuilder).resolve("app-builder-lib")
 const { FuseV1Options, getCurrentFuseWire } = createRequire(builder)("@electron/fuses")
 const ENABLED = "1".charCodeAt(0)
 

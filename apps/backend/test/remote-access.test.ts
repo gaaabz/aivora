@@ -246,6 +246,7 @@ const CLOSED_ROUTES = [
   "GET /providers/setup",
   "GET /remote",
   "POST /brand/posts",
+  "POST /client-folders",
   "POST /memory",
   "POST /providers/refresh",
   "POST /providers/setup",
@@ -293,6 +294,20 @@ describe("every route, with each permission and without one", () => {
     expect(await accepted(TOKEN)).toEqual(PUBLIC_ROUTES)
     expect(await accepted(device.installationId)).toEqual(PUBLIC_ROUTES)
     expect(await accepted(device.pairingId)).toEqual(PUBLIC_ROUTES)
+  })
+
+  it("does not let another device choose the folder of a client", async () => {
+    const aivora = await launch()
+    await change(aivora, { action: "enable" })
+    const { key } = await pair(aivora)
+    const port = publishedPort(aivora.tailscale)
+    const save = async (draft: unknown) =>
+      (await call(port, "PUT", "/clients", { key, body: draft })).status
+    const [client] = aivora.clients.save({ ...CLIENT, folder: aivora.dir })
+    expect(await save({ ...client, name: "Otro", folder: tmpdir() })).toBe(200)
+    expect(aivora.clients.list()[0]).toMatchObject({ name: "Otro", folder: aivora.dir })
+    expect(await save({ ...CLIENT, folder: aivora.dir })).toBe(200)
+    expect(aivora.clients.list()[1]).not.toHaveProperty("folder")
   })
 
   it("never takes a session key on the port of the window", async () => {

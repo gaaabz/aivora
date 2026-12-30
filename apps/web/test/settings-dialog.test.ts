@@ -112,7 +112,7 @@ describe("a client inside Ajustes", () => {
   })
 
   it.each([
-    ["general", "Carpeta (opcional)"],
+    ["general", "Ruta completa de una carpeta que ya exista"],
     ["brand", "Notas de marca"],
     ["accounts", "Cuenta de Instagram (opcional)"],
     ["memory", "Lo que Aivora recuerda"],
@@ -124,7 +124,7 @@ describe("a client inside Ajustes", () => {
     expect(html.match(/role="tabpanel"/g)).toHaveLength(1)
     for (const { label } of CLIENT_SECTIONS) expect(html).toContain(label)
     const others = [
-      "Carpeta (opcional)",
+      "Ruta completa de una carpeta que ya exista",
       "Notas de marca",
       "Cuenta de Instagram (opcional)",
       "Lo que Aivora recuerda",

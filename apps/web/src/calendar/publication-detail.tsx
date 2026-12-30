@@ -8,6 +8,7 @@ import { X } from "lucide-react"
 import { type JSX, useState } from "react"
 import { NETWORK_NAMES, NetworkTile } from "@/chat/network-tile"
 import { PieceMediaFrame } from "@/chat/piece-media"
+import { OpenPieceFolder } from "@/clients/client-folder"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { reschedules } from "@/lotes/piece-actions"
@@ -97,6 +98,7 @@ export function PublicationDetailBody({
           </div>
         )}
         <ImageVersions key={`versions:${piece.revision}`} piece={piece} />
+        <OpenPieceFolder key={`folder:${piece.id}`} clientId={piece.clientId} pieceId={piece.id} />
         <div className="flex flex-col gap-2">
           <span className="line-clamp-2 text-pretty font-semibold text-[#EDEDEF] text-base tracking-[-0.01em]">
             {event.title}

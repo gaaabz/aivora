@@ -6,6 +6,7 @@ import {
   BRAND_FONTS_PATH,
   BRAND_PATH,
   BRAND_POSTS_PATH,
+  CLIENT_FOLDERS_PATH,
   DICTATION_PATH,
   IDEMPOTENCY_HEADER,
   isSessionThreadId,
@@ -29,6 +30,8 @@ import {
   MAX_BRAND_REQUEST_BYTES,
   readBrandFont,
 } from "./brand/routes.ts"
+import type { ClientFolders } from "./client-folder/client-folders.ts"
+import { answerClientFolder, MAX_CLIENT_FOLDER_REQUEST_BYTES } from "./client-folder/routes.ts"
 import type { ClientsStore } from "./clients/clients-store.ts"
 import {
   answerClientSave,
@@ -230,6 +233,7 @@ export interface BackendServerOptions {
   readonly providers?: ProviderRegistry
   readonly orchestrator?: SessionSource
   readonly clients?: ClientsStore
+  readonly clientFolders?: ClientFolders
   readonly lotes?: LotesStore
   readonly library?: LibrarySurface
   readonly mentions?: MentionsSurface
@@ -269,6 +273,7 @@ function createHandler(options: BackendServerOptions) {
   const providers = options.providers
   const orchestrator = options.orchestrator
   const clients = options.clients
+  const clientFolders = options.clientFolders
   const lotes = options.lotes
   const library = options.library
   const mentions = options.mentions
@@ -810,7 +815,14 @@ function createHandler(options: BackendServerOptions) {
       }
       if (clients !== undefined && pathname === CLIENTS_PATH) {
         return serveProviderRoute(["GET", "PUT"], MAX_CLIENT_REQUEST_BYTES, (method, rawBody) =>
-          method === "GET" ? answerClientsList(clients) : answerClientSave(clients, rawBody),
+          method === "GET"
+            ? answerClientsList(clients)
+            : answerClientSave(clients, rawBody, viaRemote),
+        )
+      }
+      if (clientFolders !== undefined && pathname === CLIENT_FOLDERS_PATH) {
+        return serveProviderRoute(["POST"], MAX_CLIENT_FOLDER_REQUEST_BYTES, (_method, rawBody) =>
+          answerClientFolder(clientFolders, rawBody),
         )
       }
       if (lotes !== undefined && pathname === LOTES_PATH) {

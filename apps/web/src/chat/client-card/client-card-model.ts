@@ -26,6 +26,12 @@ export interface NextRoutine {
   readonly at: number
 }
 
+export interface ClientCardFolder {
+  readonly canOpen: boolean
+  readonly offered: boolean
+  readonly notice: string | undefined
+}
+
 export interface ClientCardSources {
   readonly client: Client
   readonly pieces: readonly Piece[]
@@ -33,6 +39,7 @@ export interface ClientCardSources {
   readonly routines: readonly Routine[]
   readonly proposals: number
   readonly lessons: number
+  readonly folder?: ClientCardFolder | undefined
   readonly now: number
 }
 
@@ -44,6 +51,7 @@ export interface ClientCardData {
   readonly notes: string
   readonly proposals: number
   readonly lessons: number
+  readonly folder?: ClientCardFolder | undefined
 }
 
 function momentIn(timeZone: PieceSchedule["timeZone"], now: number): string {
@@ -100,6 +108,7 @@ export function clientCardData({
   routines,
   proposals,
   lessons,
+  folder,
   now,
 }: ClientCardSources): ClientCardData {
   const ofClient = ({ clientId }: { readonly clientId?: string }): boolean => clientId === client.id
@@ -111,6 +120,7 @@ export function clientCardData({
     notes: client.brandNotes.trim().slice(0, NOTES_LENGTH),
     proposals,
     lessons,
+    folder,
   }
 }
 

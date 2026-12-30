@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
-import { statSync } from "node:fs"
-import { isAbsolute } from "node:path"
+import { existsSync, statSync } from "node:fs"
+import { isAbsolute, join } from "node:path"
 import {
   type Client,
   type ClientDraft,
@@ -9,9 +9,18 @@ import {
   parseClients,
   parseMetaPage,
 } from "@aivora/contracts"
+import { cleanName } from "../client-folder/folder-files.ts"
 import { readRecord, setRecordAside, writeRecord } from "../database.ts"
 
 export const CLIENTS_FILE = "clients.json"
+
+const FOLDER_NAME_LENGTH = 40
+
+export interface ClientsStoreOptions {
+  readonly dir?: string
+  readonly documents?: string | undefined
+  readonly onSaved?: (client: Client, isNew: boolean, hasOwnFolder: boolean) => void
+}
 
 export class ClientsStoreError extends Error {
   readonly code: ClientsRefusalCode
@@ -32,11 +41,15 @@ function isFolder(path: string): boolean {
 
 export class ClientsStore {
   readonly #dir: string | undefined
+  readonly #documents: string | undefined
+  readonly #onSaved: ClientsStoreOptions["onSaved"]
   #clients: readonly Client[] | undefined
   #pages: ReadonlyMap<string, MetaPage> = new Map()
 
-  constructor(options: { readonly dir?: string } = {}) {
+  constructor(options: ClientsStoreOptions = {}) {
     this.#dir = options.dir
+    this.#documents = options.documents
+    this.#onSaved = options.onSaved
   }
 
   list(): readonly Client[] {
@@ -77,14 +90,54 @@ export class ClientsStore {
         "La carpeta no existe. Escribe la ruta completa de una carpeta.",
       )
     }
-    const saved: Client = { ...draft, id: previous?.id ?? randomUUID() }
+    const folder =
+      draft.folder ?? (previous === undefined ? this.#freeFolder(draft.name) : undefined)
+    const saved: Client = {
+      ...draft,
+      ...(folder === undefined ? {} : { folder }),
+      id: previous?.id ?? randomUUID(),
+    }
     const next =
       previous === undefined
         ? [...clients, saved]
         : clients.map((client) => (client === previous ? saved : client))
     const pages = new Map(this.#pages)
     if (unlinkMetaPage === true) pages.delete(saved.id)
-    return this.#put(next, pages)
+    const stored = this.#put(next, pages)
+    this.#onSaved?.(saved, previous === undefined, draft.folder !== undefined)
+    return stored
+  }
+
+  giveFolder(clientId: string): Client {
+    const clients = this.list()
+    const client = clients.find(({ id }) => id === clientId)
+    if (client === undefined) {
+      throw new ClientsStoreError("unknown_client", "Este cliente ya no existe.")
+    }
+    const folder = this.#freeFolder(client.name)
+    if (folder === undefined) {
+      throw new ClientsStoreError(
+        "clients_failed",
+        "No se encontró la carpeta Documentos de este equipo. Elige una carpeta para el cliente.",
+      )
+    }
+    const given = { ...client, folder }
+    this.#put(
+      clients.map((candidate) => (candidate === client ? given : candidate)),
+      this.#pages,
+    )
+    return given
+  }
+
+  #freeFolder(clientName: string): string | undefined {
+    if (this.#documents === undefined) return undefined
+    const name = cleanName(clientName, FOLDER_NAME_LENGTH) || "Cliente"
+    const taken = new Set(this.list().map(({ folder }) => folder?.toLowerCase()))
+    for (let attempt = 1; ; attempt += 1) {
+      const free = attempt === 1 ? name : `${name} (${attempt})`
+      const folder = join(this.#documents, "Aivora", free)
+      if (!taken.has(folder.toLowerCase()) && !existsSync(folder)) return folder
+    }
   }
 
   #put(clients: readonly Client[], pages: ReadonlyMap<string, MetaPage>): readonly Client[] {

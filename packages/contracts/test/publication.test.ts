@@ -23,6 +23,14 @@ const PIECE: Piece = {
   media: [],
   schedule: { date: "2026-12-31", time: "09:30", timeZone: "America/Lima" },
 }
+const VIDEO = {
+  id: "v",
+  type: "video",
+  mime: "video/mp4",
+  width: 1080,
+  height: 1920,
+  durationMs: 15_000,
+} as const
 const CLIENT = { facebookAccount: "Café Andino" }
 const RECORD = {
   id: "x",
@@ -64,8 +72,11 @@ describe("what can be published", () => {
     expect(publicationAccount("instagram", client)).toBe("andino")
   })
 
-  it("asks for the account of the network", () => {
-    expect(publicationProblem(PIECE, { instagramAccount: "andino" })).toContain("Facebook")
+  it("asks for the Instagram account, and lets a Facebook page be chosen later", () => {
+    expect(publicationProblem(PIECE, {})).toBeUndefined()
+    expect(publicationProblem(PIECE, undefined)).toContain("cliente")
+    const post = { ...PIECE, network: "instagram", format: "video", media: [VIDEO] } as const
+    expect(publicationProblem(post, CLIENT)).toContain("Instagram")
   })
 
   it("schedules a future date and publishes now a past one", () => {

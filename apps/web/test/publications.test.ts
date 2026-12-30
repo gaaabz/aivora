@@ -1,4 +1,4 @@
-import type { Piece, Publication, PublicationsOutcome } from "@aivora/contracts"
+import type { Client, Piece, Publication, PublicationsOutcome } from "@aivora/contracts"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
@@ -35,8 +35,12 @@ const SCHEDULED: Partial<Piece> = {
   schedule: at("2099-12-17"),
 }
 
-function action(change: Partial<Piece>, state: PublicationsState = { publications: [] }): string {
-  const clients = CLIENTS.map((client) => ({ ...client, facebookAccount: "Café Andino" }))
+function action(
+  change: Partial<Piece>,
+  state: PublicationsState = { publications: [] },
+  accounts: Partial<Client> = { facebookAccount: "Café Andino" },
+): string {
+  const clients = CLIENTS.map((client) => ({ ...client, ...accounts }))
   return renderToStaticMarkup(
     createElement(
       ClientsProvider,
@@ -55,6 +59,13 @@ describe("the publication of a piece", () => {
     expect(action({})).toContain("Programar en Meta")
     expect(action({})).toContain("Café Andino")
     expect(action({ schedule: at("2020-12-17") })).toContain("Publicar ahora en Meta")
+  })
+
+  it("starts on Facebook without a page, and never shows an empty name", () => {
+    const html = action({}, undefined, {})
+    expect(html).not.toMatch(/disabled=""[^>]*>Programar en Meta/)
+    expect(html).toContain("la página que elijas")
+    expect(html).not.toContain("«»")
   })
 
   it("says why it cannot start", () => {

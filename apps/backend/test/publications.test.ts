@@ -29,6 +29,7 @@ import {
   isAccepting,
   isJobDialog,
   normalized,
+  pageMentions,
   publishesElsewhere,
 } from "../src/publications/page-reading.ts"
 import { PUBLICATIONS_FILE } from "../src/publications/publications-store.ts"
@@ -455,12 +456,12 @@ describe("a publication", () => {
 
   it("does not write over the text of another draft nor pay for ads", async () => {
     const job = setup(async (act) => {
+      job.page.text = "Borrador ajeno"
       await act("look")
       await act("check_account", { name: ACCOUNT })
       expect((await act("write_caption", { ref: TEXT })).ok).toBe(false)
       expect((await act("click", { ref: 7 })).ok).toBe(false)
     })
-    job.page.text = "Borrador ajeno"
     job.start()
     await job.ended()
     expect(job.page.text).toBe("Borrador ajeno")
@@ -647,6 +648,66 @@ describe("the page of the client", () => {
     const kept = JSON.stringify([job.publisher.list(), job.audit.records(), job.prompts])
     expect(kept).not.toContain(PAGE.pageId)
     expect(kept).not.toContain(PAGE.businessId)
+  })
+
+  it("does not need a name written before the page is chosen", async () => {
+    const job = setup(publish)
+    const { facebookAccount: _, metaPageName: __, ...client } = job.clients.list()[0] as Client
+    job.clients.save({ ...client, unlinkMetaPage: true })
+    job.start()
+    const { id, account } = job.publisher.list()[0] as Publication
+    expect(account).toBe("Sin vincular")
+    await job.asks("choose_page")
+    job.page.address = PAGE
+    job.publisher.usePage(id)
+    expect(await job.asks("confirm_page")).toEqual({ need: "confirm_page" })
+    job.publisher.usePage(id, ACCOUNT)
+    expect(await job.ended()).toMatchObject({ status: "published", account: ACCOUNT })
+    expect(job.prompts[0]).toContain('Account: "Café Andino"')
+  })
+
+  it("finds the page inside a longer label, but the composer needs the exact name", async () => {
+    const label = `${ACCOUNT}, cambiar de página`
+    const job = setup(async (act) => {
+      await act("look")
+      expect((await act("check_account", { name: ACCOUNT })).text).toContain("does not show")
+      job.page.account = ACCOUNT
+      await prepare(act)
+      job.page.account = label
+      expect((await act("click", { ref: PUBLISH, final: true })).text).toContain("no longer shows")
+      expect(job.finals()).toBe(0)
+      await act("stop_publication", { reason: "Fin." })
+    })
+    unlink(job)
+    job.page.account = label
+    job.start()
+    const { id } = job.publisher.list()[0] as Publication
+    await job.asks("choose_page")
+    job.page.address = PAGE
+    job.publisher.usePage(id)
+    await job.asks("confirm_page")
+    job.publisher.usePage(id, ACCOUNT)
+    expect((await job.ended()).reason).toBe("Fin.")
+    expect(job.clients.metaPageOf(clientId)).toEqual(PAGE)
+  })
+
+  it.each([
+    ["Sol", "Página: Sol", true],
+    ["Sol", "SOL, cambiar de página", true],
+    ["Sol", "Soluciones", false],
+    ["Sol", "Girasol", false],
+    ["Café (Lima)", "Página: cafe (lima)", true],
+    ["Café + Té", "Café y Té", false],
+  ])("looks for «%s» in «%s» as whole words", (name, label, found) => {
+    const page = {
+      trust: "untrusted",
+      source: "embedded-browser",
+      label: "",
+      url: "https://business.facebook.com/latest",
+      truncated: false,
+      nodes: [{ role: "button", name: label }],
+    } as const
+    expect(pageMentions(page, name)).toBe(found)
   })
 
   it("can be linked again, and the old link stays until another page is saved", async () => {

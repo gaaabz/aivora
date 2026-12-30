@@ -55,6 +55,17 @@ export function pageNames(page: UntrustedPageSnapshot, account: string): boolean
   )
 }
 
+export function pageMentions(page: UntrustedPageSnapshot, account: string): boolean {
+  const key = accountKey(account)
+  if (key === "") return false
+  const escaped = key.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")
+  const words = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "u")
+  return (
+    pageNames(page, account) ||
+    page.nodes.some((node) => !isField(node) && words.test(normalized(node.name)))
+  )
+}
+
 export function isField({ role }: BrowserSnapshotNode): boolean {
   return FIELD_ROLES.includes(role)
 }

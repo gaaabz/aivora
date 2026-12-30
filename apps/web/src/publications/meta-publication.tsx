@@ -122,7 +122,7 @@ export function MetaPublication({ piece, onStarted }: MetaPublicationProps): JSX
       </Button>
       <p className="m-0 text-[#A1A1AA] text-xs">
         {problem ??
-          `Un agente usará la cuenta «${account ?? ""}» en el navegador, a la vista. Puedes detenerlo cuando quieras.`}
+          `Un agente usará ${account === undefined ? "la página que elijas" : `la cuenta «${account}»`} en el navegador, a la vista. Puedes detenerlo cuando quieras.`}
       </p>
       {problem === undefined && client?.metaPageName === undefined ? (
         <p className="m-0 text-[#A1A1AA] text-xs">

@@ -41,6 +41,7 @@ import {
   type OpenDialog,
   onlyAccepts,
   openDialogs,
+  pageMentions,
   pageNames,
   publishesElsewhere,
   renderPage,
@@ -507,12 +508,12 @@ export class PublishJob implements AgentTools {
         ...(sharedWith.length === 0 ? {} : { sharedWith }),
       }) as const
     const suggested =
-      suggestedPage !== undefined && pageNames(seen, suggestedPage) ? suggestedPage : undefined
+      suggestedPage !== undefined && pageMentions(seen, suggestedPage) ? suggestedPage : undefined
     if (name === undefined) return confirm(suggested)
     if (known?.pageId !== pageId || known.businessId !== address.businessId) {
       return confirm(suggested, "Meta tiene abierta ahora otra página. Revísala antes de guardar.")
     }
-    if (!pageNames(seen, name)) {
+    if (!pageMentions(seen, name)) {
       return confirm(name, "Meta no muestra ese nombre. Escríbelo tal como aparece en Meta.")
     }
     const page = parseMetaPage({ ...address, name })
@@ -700,7 +701,7 @@ export class PublishJob implements AgentTools {
     if (other || !page.url.startsWith(`${META_BUSINESS_ORIGIN}/`)) {
       this.#pageReady = false
       this.#accountReady = false
-    } else if (pageId !== undefined && pageNames(page, linked.name)) {
+    } else if (pageId !== undefined && pageMentions(page, linked.name)) {
       this.#pageReady = true
     }
   }

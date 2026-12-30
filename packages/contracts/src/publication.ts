@@ -144,8 +144,9 @@ export function publicationProblem(
   if (caption.length > PUBLICATION_LIMITS.captionLength) {
     return `El texto pasa de ${PUBLICATION_LIMITS.captionLength} caracteres, el máximo que Aivora escribe en Meta.`
   }
-  return publicationAccount(network, client) === undefined
-    ? `Falta la cuenta de ${network === "facebook" ? "Facebook" : "Instagram"} de este cliente. Escríbela en Ajustes › Clientes.`
+  if (client === undefined) return "No se encontró el cliente de esta pieza."
+  return network === "instagram" && client.instagramAccount === undefined
+    ? "Falta la cuenta de Instagram de este cliente. Escríbela en Ajustes › Clientes."
     : undefined
 }
 

@@ -25,6 +25,7 @@ import {
 } from "./publish-job.ts"
 
 const TIMEOUT_MS = 20 * 60 * 1000
+const NO_PAGE = "Sin vincular"
 const RESTART_REASON =
   "Aivora se cerró en medio de la publicación, así que no se sabe si llegó a Meta. Compruébalo en Meta."
 
@@ -144,8 +145,7 @@ export class Publisher {
     }
     const { network, clientId } = piece
     if (network !== "facebook" && network !== "instagram") return
-    const account = publicationAccount(network, client)
-    if (account === undefined) return
+    const account = publicationAccount(network, client) ?? NO_PAGE
     const id = randomUUID()
     if (!this.#lease.take(id)) {
       throw new PublicationsError(

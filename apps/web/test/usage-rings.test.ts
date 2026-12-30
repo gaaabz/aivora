@@ -147,7 +147,7 @@ describe("the usage rings", () => {
       expect(html).toContain('aria-label="Uso de Claude: sin datos todavía"')
       expect(dasharrays(html)).toEqual([])
       expect(card(empty)).toContain("Sin datos todavía")
-      expect(card(empty)).not.toContain("%")
+      expect(card(empty).replace(/<[^>]*>/g, "")).not.toMatch(/[\d%]/)
     }
   })
 

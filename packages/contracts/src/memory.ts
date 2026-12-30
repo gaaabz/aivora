@@ -11,7 +11,11 @@ export interface MemoryStatus {
   readonly task?: MemoryTask
   readonly percent?: number
   readonly version?: string
-  readonly engram?: { readonly version?: string; readonly usable: boolean }
+  readonly engram?: {
+    readonly version?: string
+    readonly usable: boolean
+    readonly required?: string
+  }
   readonly latest?: string
   readonly checkedAt?: string
   readonly error?: string
@@ -19,7 +23,7 @@ export interface MemoryStatus {
   readonly obsidianError?: string
 }
 
-export const MEMORY_ACTIONS = ["install", "decline", "check", "repair", "update"] as const
+export const MEMORY_ACTIONS = ["install", "decline", "look", "check", "repair", "update"] as const
 
 export type MemoryAction = (typeof MEMORY_ACTIONS)[number]
 

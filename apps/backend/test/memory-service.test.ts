@@ -180,9 +180,45 @@ describe("an Engram that is already installed", () => {
     const file = program()
     const { service } = memory({ find: async () => ({ file, ...found }) })
     service.start()
-    expect((await settled(service)).engram).toEqual({ ...found, usable: false })
+    expect((await settled(service)).engram).toEqual({
+      ...found,
+      usable: false,
+      ...("version" in found ? { required: "1.0.0" } : {}),
+    })
     service.install()
     expect(await settled(service)).toMatchObject({ state: "ready", version: "1.0.0" })
+  })
+
+  it("searches again without a restart", async () => {
+    const file = program()
+    let found: { file: string; version?: string } | undefined
+    const { service, calls } = memory({ find: async () => found })
+    const search = async () => {
+      service.look()
+      expect(service.status().checking).toBe(true)
+      return (await settled(service)).engram
+    }
+    service.start()
+    expect((await settled(service)).engram).toBeUndefined()
+    found = { file, version: "0.9.0" }
+    expect(await search()).toEqual({ version: "0.9.0", usable: false, required: "1.0.0" })
+    found = { file, version: "1.0.5" }
+    expect(await search()).toEqual({ version: "1.0.5", usable: true })
+    found = { file }
+    expect(await search()).toEqual({ usable: false })
+    found = undefined
+    expect(await search()).toBeUndefined()
+    expect(calls).toEqual([])
+  })
+
+  it("does not search while it installs or once it is installed", async () => {
+    const find = vi.fn(async () => undefined)
+    const { service } = memory({ find })
+    service.install()
+    service.look()
+    await settled(service)
+    service.look()
+    expect(find).not.toHaveBeenCalled()
   })
 
   it("removes a copy that fails, explains it and then downloads", async () => {

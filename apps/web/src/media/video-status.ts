@@ -27,7 +27,7 @@ export async function askVideo(
 export interface VideoStatusState {
   readonly status: VideoStatus | undefined
   readonly error: string | undefined
-  readonly change: (action: VideoSuiteAction) => Promise<void>
+  readonly change: (action?: VideoSuiteAction) => Promise<void>
 }
 
 export function useVideoStatus(): VideoStatusState {

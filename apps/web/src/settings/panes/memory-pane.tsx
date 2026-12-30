@@ -4,8 +4,9 @@ import type { JSX } from "react"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { ClientMemory } from "@/memory/client-memory"
-import { ENGRAM_SEARCH, engramAction, engramPlan } from "@/memory/engram-text"
+import { engramSize } from "@/memory/engram-text"
 import { useMemoryStatus } from "@/memory/memory-status"
+import { EngramDetails } from "@/memory/memory-welcome"
 import { ObsidianNotes } from "@/memory/obsidian-notes"
 import { isRemote, OnlyOnComputer } from "@/remote/only-on-computer"
 
@@ -59,7 +60,7 @@ function StateControl({
         disabled={status.checking}
         onClick={() => onChange("install")}
       >
-        {engramAction(status)}
+        {`Activar la memoria (${engramSize(status)})`}
       </Button>
     )
   }
@@ -90,7 +91,6 @@ export function MemoryPaneView({ status, error, onChange }: MemoryPaneViewProps)
         <h2 className="m-0 text-lg font-semibold">Memoria</h2>
         <span className="text-(--ink-250)">
           Guarda en este equipo lo importante de cada cliente, para que no tengas que repetirlo.
-          Funciona con Engram, un programa gratuito.
         </span>
       </div>
       {failure === undefined ? null : (
@@ -105,15 +105,16 @@ export function MemoryPaneView({ status, error, onChange }: MemoryPaneViewProps)
               <SettingsRow
                 first
                 title={status.task === undefined ? title : TASK_LABELS[status.task]}
-                desc={
-                  !missing
-                    ? desc
-                    : [desc, ...(status.checking ? [ENGRAM_SEARCH] : engramPlan(status))].join(" ")
-                }
+                desc={desc}
               >
                 <StateControl status={status} onChange={onChange} />
               </SettingsRow>
             </div>
+            {missing ? (
+              <div className="border-t border-white/6 px-4 py-3">
+                <EngramDetails status={status} onSearch={() => onChange("look")} />
+              </div>
+            ) : null}
             {status.version === undefined ? null : (
               <>
                 <SettingsRow

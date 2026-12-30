@@ -1,4 +1,9 @@
-import type { BrowserOperation, BrowserOutcome, MainMessage } from "@aivora/contracts"
+import type {
+  BrowserOperation,
+  BrowserOutcome,
+  BrowserPageDialog,
+  MainMessage,
+} from "@aivora/contracts"
 import type { WebContents } from "electron"
 import { describe, expect, it, vi } from "vitest"
 import type { BrowserHost } from "../src/browser-host.ts"
@@ -153,6 +158,8 @@ describe("what an agent may not touch", () => {
     "click_ref",
     "type_ref",
     "attach_files",
+    "picture",
+    "point",
   ]
 
   it("does nothing while a sign-in or verification page is open", async () => {
@@ -225,6 +232,7 @@ describe("the operations on an element of a snapshot", () => {
     const listeners = new Set<(event: unknown, method: string, params: unknown) => void>()
     const contents = {
       getURL: () => "https://business.facebook.com/latest",
+      isDestroyed: () => false,
       debugger: {
         isAttached: () => true,
         attach: () => {},
@@ -318,6 +326,303 @@ describe("the operations on an element of a snapshot", () => {
   })
 })
 
+describe("a page with frames and dialogs", () => {
+  const PAGE = "https://business.facebook.com/latest"
+  const FAR = "https://ads.example"
+  const FRAME_OWNER = 50
+  const FAR_OWNER = 60
+  const CREATE = 4
+  const text = (value: string) => ({ value })
+  const node = (nodeId: string, role: string, name: string, id: number, childIds: string[] = []) =>
+    ({ nodeId, role: text(role), name: text(name), backendDOMNodeId: id, childIds }) as const
+  const NODES = {
+    main: [
+      node("1", "RootWebArea", "Meta", 1, ["2", "3", "5"]),
+      node("2", "button", "Crear", CREATE),
+      node("3", "Iframe", "", FRAME_OWNER),
+      node("5", "Iframe", "", FAR_OWNER),
+    ],
+    inner: [
+      node("1", "RootWebArea", "", 1, ["2"]),
+      node("2", "dialog", "Novedades", 2, ["3"]),
+      node("3", "button", "Ahora no", CREATE),
+    ],
+  }
+
+  function framedPage() {
+    const messages: MainMessage[] = []
+    const sent: { method: string; params: Record<string, unknown>; sessionId?: string }[] = []
+    const listeners = new Set<(...args: unknown[]) => void>()
+    const state = {
+      top: undefined as number | undefined,
+      reachable: true,
+      loader: "loader-1",
+      mark: "one",
+      signIn: false,
+      farLoaded: true,
+    }
+    const box = (id: unknown) =>
+      id === FRAME_OWNER
+        ? { content: [100, 200], width: 300, height: 200 }
+        : { content: [500, 200], width: 100, height: 100 }
+    const answer = (method: string, params: Record<string, unknown>, sessionId?: string) => {
+      const where = sessionId === undefined ? "main" : "inner"
+      switch (method) {
+        case "Runtime.evaluate": {
+          const view = { mark: state.mark, x: 0, y: 0, width: 2000, height: 1000, ratio: 1 }
+          const whole = String(params.expression).includes("devicePixelRatio")
+          return { result: { value: whole ? view : false } }
+        }
+        case "Target.setAutoAttach":
+          if (params.autoAttach === true && sessionId === undefined) {
+            const attached = { sessionId: "s1", targetInfo: { targetId: "inner" } }
+            for (const listener of listeners) listener({}, "Target.attachedToTarget", attached, "")
+          }
+          return {}
+        case "Page.getFrameTree": {
+          const failed = { url: "chrome-error://chromewebdata/", unreachableUrl: `${FAR}/ad` }
+          const far = {
+            id: "far",
+            parentId: "main",
+            loaderId: "x",
+            ...(state.farLoaded ? { url: `${FAR}/ad` } : failed),
+          }
+          return where === "main"
+            ? {
+                frameTree: {
+                  frame: { id: "main", loaderId: "m", url: PAGE },
+                  childFrames: [{ frame: far }],
+                },
+              }
+            : {
+                frameTree: {
+                  frame: {
+                    id: "inner",
+                    parentId: "main",
+                    loaderId: state.loader,
+                    url: "https://www.instagram.com/embed",
+                  },
+                },
+              }
+        }
+        case "DOM.getFrameOwner":
+          return { backendNodeId: params.frameId === "inner" ? FRAME_OWNER : FAR_OWNER }
+        case "DOM.getBoxModel":
+          return { model: box(params.backendNodeId) }
+        case "Accessibility.getFullAXTree":
+          return { nodes: NODES[where] }
+        case "Accessibility.getRootAXNode":
+          return { node: NODES[where][0] }
+        case "DOM.resolveNode":
+          return { object: { objectId: `${where}:${String(params.backendNodeId)}` } }
+        case "Accessibility.getPartialAXTree": {
+          const id = Number(params.backendNodeId ?? String(params.objectId).split(":")[1])
+          return { nodes: NODES[where].filter((entry) => entry.backendDOMNodeId === id) }
+        }
+        case "DOM.describeNode": {
+          const id = Number(String(params.objectId).split(":")[1])
+          if (id === FRAME_OWNER) return { node: { nodeName: "IFRAME", frameId: "inner" } }
+          if (id === FAR_OWNER) return { node: { nodeName: "IFRAME", frameId: "far" } }
+          return { node: { nodeName: "BUTTON" } }
+        }
+        case "Runtime.callFunctionOn": {
+          const source = String(params.functionDeclaration)
+          if (source.includes("scrollIntoView")) {
+            return { result: { value: { x: 10, y: 20, reachable: state.reachable } } }
+          }
+          if (source.includes("querySelector")) return { result: { value: state.signIn } }
+          if (source.includes("elementFromPoint")) {
+            const [x = 0] = (params.arguments as { value: number }[]).map(({ value }) => value)
+            const id =
+              where === "inner" ? CREATE : x >= 500 ? FAR_OWNER : x >= 100 ? FRAME_OWNER : CREATE
+            return { result: { objectId: `${where}:${String(state.top ?? id)}` } }
+          }
+          if (source.includes("dialog")) return { result: {} }
+          return source.includes("labels")
+            ? { result: { value: ["Ahora no"] } }
+            : { result: { objectId: params.objectId } }
+        }
+        case "Page.captureScreenshot":
+          return { data: "cGljdHVyZQ==" }
+        default:
+          return {}
+      }
+    }
+    const contents = {
+      getURL: () => PAGE,
+      isDestroyed: () => false,
+      debugger: {
+        isAttached: () => true,
+        attach: () => {},
+        on: (_name: string, listener: (...args: unknown[]) => void) => listeners.add(listener),
+        off: (_name: string, listener: (...args: unknown[]) => void) => listeners.delete(listener),
+        sendCommand: async (
+          method: string,
+          params: Record<string, unknown> = {},
+          sessionId?: string,
+        ) => {
+          sent.push({ method, params, ...(sessionId === undefined ? {} : { sessionId }) })
+          return answer(method, params, sessionId)
+        },
+      },
+    }
+    let onDialog: ((dialog: BrowserPageDialog) => void) | undefined
+    const released = vi.fn()
+    const host = {
+      clientId: "client-a",
+      webContents: contents as unknown as WebContents,
+      checkDocument: () => undefined,
+      signInOpen: () => false,
+      open: () => new Promise(() => {}),
+      watchDialogs: (_clientId: string, listener: (dialog: BrowserPageDialog) => void) => {
+        onDialog = listener
+        return released
+      },
+    } as unknown as BrowserHost
+    const service = createBrowserService({
+      host: () => host,
+      post: (message) => messages.push(message),
+    })
+    const call = async (operation: BrowserOperation, args: unknown = {}) => {
+      const id = `call-${String(messages.length)}`
+      await service.handle({
+        type: "browser.call",
+        id,
+        operation,
+        clientId: "client-a",
+        arguments: args,
+      })
+      return answerFor(messages, id)
+    }
+    const look = async () => {
+      const outcome = await call("snapshot")
+      if (!outcome.ok || outcome.result.operation !== "snapshot") throw new Error("no snapshot")
+      return outcome.result
+    }
+    const mouse = () =>
+      sent
+        .filter(({ method }) => method === "Input.dispatchMouseEvent")
+        .map(({ params, sessionId }) => [params.type, params.x, params.y, sessionId])
+    const dialog = (shown: BrowserPageDialog) => onDialog?.(shown)
+    return { call, look, mouse, sent, state, listeners, dialog, released }
+  }
+
+  const refOf = (nodes: readonly { name: string; ref?: number }[], name: string): number =>
+    nodes.find((entry) => entry.name === name)?.ref ?? -1
+
+  it("reads the frame of an allowed origin and only names a foreign one", async () => {
+    const page = framedPage()
+    const { nodes } = await page.look()
+    expect(nodes.map(({ role, name }) => [role, name])).toEqual([
+      ["dialog", "Novedades"],
+      ["button", "Ahora no"],
+      ["button", "Crear"],
+      ["frame", FAR],
+    ])
+    expect(refOf(nodes, "Crear")).toBe(CREATE)
+    expect(refOf(nodes, "Ahora no")).not.toBe(CREATE)
+    expect(refOf((await page.look()).nodes, "Ahora no")).toBe(refOf(nodes, "Ahora no"))
+
+    expect(
+      page.sent.filter(
+        ({ method, params }) => method.startsWith("Accessibility.") && params.frameId === "far",
+      ),
+    ).toEqual([])
+    expect(page.listeners.size).toBe(0)
+    expect(page.sent.at(-1)).toMatchObject({
+      method: "Target.setAutoAttach",
+      params: { autoAttach: false },
+    })
+  })
+
+  it("presses inside a frame at its place in the page, and never in another document", async () => {
+    const page = framedPage()
+    const ref = refOf((await page.look()).nodes, "Ahora no")
+    expect((await page.call("click_ref", { ref, name: "Ahora no" })).ok).toBe(true)
+    expect(page.mouse()).toEqual([
+      ["mouseMoved", 110, 220, undefined],
+      ["mousePressed", 110, 220, undefined],
+      ["mouseReleased", 110, 220, undefined],
+    ])
+    page.state.loader = "loader-2"
+    const outcome = await page.call("click_ref", { ref, name: "Ahora no" })
+    expect(refusalOf(outcome).code).toBe("element_not_found")
+    expect(page.mouse()).toHaveLength(3)
+  })
+
+  it("says what covers an element, with its number", async () => {
+    const page = framedPage()
+    await page.look()
+    page.state.reachable = false
+    page.state.top = CREATE
+    const covered = refusalOf(await page.call("click_ref", { ref: CREATE, name: "Crear" }))
+    expect(covered.code).toBe("element_not_found")
+    expect(covered.message).toContain('button "Crear" [4]')
+    page.state.top = FAR_OWNER
+    const far = refusalOf(await page.call("click_ref", { ref: CREATE, name: "Crear" }))
+    expect(far.message).toContain(`a frame of ${FAR}`)
+    expect(page.mouse()).toEqual([])
+  })
+
+  it("does not read a frame that asks for a password", async () => {
+    const page = framedPage()
+    page.state.signIn = true
+    expect(refusalOf(await page.call("snapshot")).code).toBe("sign_in_open")
+    expect(refusalOf(await page.call("picture")).code).toBe("sign_in_open")
+    expect(page.sent.some(({ method }) => method === "Page.captureScreenshot")).toBe(false)
+  })
+
+  it("never takes a picture of a page that shows a foreign document", async () => {
+    const page = framedPage()
+    expect(refusalOf(await page.call("picture")).code).toBe("document_not_allowed")
+    expect(page.sent.some(({ method }) => method === "Page.captureScreenshot")).toBe(false)
+  })
+
+  it("bounds the picture and finds the element at one of its points", async () => {
+    const page = framedPage()
+    page.state.farLoaded = false
+    const ref = refOf((await page.look()).nodes, "Ahora no")
+    expect(await page.call("picture")).toMatchObject({
+      ok: true,
+      result: { captureId: 1, image: "cGljdHVyZQ==", width: 1568, height: 784 },
+    })
+    const shot = page.sent.find(({ method }) => method === "Page.captureScreenshot")
+    expect(shot?.params).toMatchObject({ format: "jpeg", clip: { scale: 0.784 } })
+    const point = await page.call("point", { captureId: 1, x: 156.8, y: 196 })
+    expect(point).toMatchObject({ ok: true, result: { ref, labels: ["Ahora no"] } })
+    if (!point.ok || point.result.operation !== "point") throw new Error("no point")
+    expect(point.result.x).toBeCloseTo(200)
+    expect(point.result.y).toBeCloseTo(250)
+    const { x, y } = point.result
+    expect((await page.call("click_ref", { ref, name: "Ahora no", x, y })).ok).toBe(true)
+    expect(page.mouse()).toHaveLength(3)
+    const far = await page.call("point", { captureId: 1, x: 400, y: 196 })
+    expect(refusalOf(far).code).toBe("click_refused")
+    const other = await page.call("click_ref", { ref: CREATE, name: "Crear", x, y })
+    expect(refusalOf(other).code).toBe("element_not_found")
+    expect(page.mouse()).toHaveLength(3)
+    page.state.mark = "two"
+    const stale = await page.call("point", { captureId: 1, x: 10, y: 10 })
+    expect(refusalOf(stale).code).toBe("stale_capture")
+  })
+
+  it("answers the dialogs of the browser with the next look, until the job ends", async () => {
+    const page = framedPage()
+    expect((await page.call("dialogs", { watch: true })).ok).toBe(true)
+    const alert = { type: "alert", message: "Hola" } as const
+    page.dialog(alert)
+    expect((await page.look()).answered).toEqual([alert])
+    expect((await page.look()).answered).toBeUndefined()
+    const leaving = page.call("navigate", { url: PAGE })
+    await tick()
+    page.dialog({ type: "beforeunload", message: "" })
+    expect(refusalOf(await leaving).code).toBe("load_failed")
+    expect(page.released).not.toHaveBeenCalled()
+    await page.call("dialogs", { watch: false })
+    expect(page.released).toHaveBeenCalledOnce()
+  })
+})
+
 describe("the deadline every browser operation runs under", () => {
   it("answers the work when the work finishes first, and clears its timer", async () => {
     const answer = await withinDeadline(Promise.resolve("page"), 5_000, () => "timed out")
@@ -372,6 +677,9 @@ describe("a browser that is not hosted", () => {
     "click_ref",
     "type_ref",
     "attach_files",
+    "picture",
+    "point",
+    "dialogs",
   ]
 
   it("refuses every operation as unavailable, once each, instead of hanging", async () => {

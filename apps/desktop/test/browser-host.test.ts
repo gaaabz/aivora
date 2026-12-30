@@ -5,6 +5,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import type { BrowserSnapshotNode } from "@aivora/contracts"
 import { afterEach, describe, expect, it } from "vitest"
 import { originOf } from "../src/browser-policy.ts"
 
@@ -599,6 +600,38 @@ describe("the embedded browser host", () => {
       context(),
     ).toEqual([false, false])
     expect(navigation.isOpenAfterClose, context()).toBe(false)
+
+    const dialogs = report.dialogs as {
+      nodes: BrowserSnapshotNode[]
+      foreignOrigin: string
+      origin: string
+      covered: { ok: boolean; refusal?: { code: string; message: string } }
+    }
+    const listed = (name: string) => dialogs.nodes?.find((node) => node.name === name)
+    expect(listed("Aviso"), context()).toMatchObject({ role: "alertdialog", states: ["modal"] })
+    expect(listed("Cerrar")?.dialog, context()).toBe(listed("Aviso")?.dialog)
+    expect(listed("Crear")?.blocked, context()).toBe(true)
+    expect(listed("Novedades")?.role, context()).toBe("dialog")
+    expect(listed("Ahora no")?.dialog, context()).toBe(listed("Novedades")?.dialog)
+    expect(listed(dialogs.foreignOrigin), context()).toMatchObject({ role: "frame" })
+    expect(dialogs.covered.refusal?.code, context()).toBe("element_not_found")
+    expect(dialogs.covered.refusal?.message, context()).toContain('alertdialog "Aviso"')
+    expect(dialogs, context()).toMatchObject({
+      closed: true,
+      created: { changed: true },
+      postponed: { changed: true },
+      alerted: { changed: true, answered: [{ type: "alert", message: "Hola" }] },
+      confirmed: { changed: true, answered: [{ type: "confirm", message: "¿Seguir?" }] },
+      shot: { jpeg: true, captureId: 1 },
+      points: ["Creado", "Pospuesto", "nothing"],
+      held: { changed: true },
+      stayed: {
+        code: "load_failed",
+        url: `${dialogs.origin}/dialogs`,
+        answered: [{ type: "beforeunload" }],
+      },
+      listeners: 0,
+    })
 
     // (8b) S5 a: the window-chrome surface, driven through the real host. The properties that need
     //      a real window are the ones asserted here — one child view however many times it is asked,

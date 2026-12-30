@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto"
+import type { BrowserPageDialog } from "@aivora/contracts"
 import {
   type BrowserWindow,
   type BrowserWindowConstructorOptions,
@@ -12,6 +13,7 @@ import {
 } from "electron"
 import type { AccessView } from "./browser-access.ts"
 import { checkViewBounds, fitViewBounds } from "./browser-bounds.ts"
+import { watchDialogs } from "./browser-dialogs.ts"
 import {
   type BrowserRefusal,
   browserPartitionName,
@@ -118,6 +120,10 @@ export interface BrowserHost {
   setBounds(bounds: unknown, clientId?: unknown): boolean
   showing(clientId: string): boolean
   allows(url: string, clientId: string): boolean
+  watchDialogs(
+    clientId: string | undefined,
+    onDialog: (dialog: BrowserPageDialog) => void,
+  ): () => void
   /** Destroys the view, and clears its session when it has no client. Idempotent. */
   close(): Promise<void>
 }
@@ -128,6 +134,12 @@ const MIN_PANEL_WIDTH = 360
 const STOP_LOADING_TIMEOUT_MS = 2_000
 
 const POPUP_SIZE = { width: 620, height: 720 } as const
+
+interface DialogWatch {
+  readonly clientId: string | undefined
+  readonly onDialog: (dialog: BrowserPageDialog) => void
+  release: (() => void) | undefined
+}
 
 interface OpenView {
   readonly view: WebContentsView
@@ -179,6 +191,17 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
   let lastOpen = 0
   let requested: Rectangle | null | undefined
   let shownFor: unknown
+  let dialogs: DialogWatch | undefined
+
+  function attachDialogs(open: OpenView): void {
+    if (dialogs === undefined || dialogs.clientId !== open.clientId) return
+    dialogs.release ??= watchDialogs(open.view.webContents, dialogs.onDialog)
+  }
+
+  function releaseDialogs(): void {
+    dialogs?.release?.()
+    if (dialogs !== undefined) dialogs.release = undefined
+  }
 
   function panelBounds(): Rectangle {
     const { width, height } = window.getContentBounds()
@@ -342,6 +365,7 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
 
     const detach = (): void => {
       releaseAccess?.()
+      releaseDialogs()
       if (!window.isDestroyed()) {
         window.off("resize", relayout)
         window.contentView.removeChildView(view)
@@ -384,6 +408,7 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
       if (open !== undefined) open.detach()
       open = createView(clientId, allowlist)
       current = open
+      attachDialogs(open)
       report({ type: "opened", profileId, partition: open.partition, url: recordedUrl(url) })
     }
 
@@ -504,6 +529,17 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
       requested.width > 0 &&
       requested.height > 0,
     allows: (url, clientId) => checkNavigation(url, allowlistOf(clientId)) === undefined,
+    watchDialogs(clientId, onDialog) {
+      releaseDialogs()
+      const mine: DialogWatch = { clientId, onDialog, release: undefined }
+      dialogs = mine
+      if (current !== undefined && !current.view.webContents.isDestroyed()) attachDialogs(current)
+      return () => {
+        if (dialogs !== mine) return
+        releaseDialogs()
+        dialogs = undefined
+      }
+    },
     open,
     close,
   }

@@ -1,4 +1,9 @@
-import type { BrowserSnapshotNode, PublicationMode, UntrustedPageSnapshot } from "@aivora/contracts"
+import type {
+  BrowserPageDialog,
+  BrowserSnapshotNode,
+  PublicationMode,
+  UntrustedPageSnapshot,
+} from "@aivora/contracts"
 
 const FIELD_ROLES: readonly string[] = ["combobox", "searchbox", "spinbutton", "textbox"]
 const RISKY_LABEL =
@@ -6,6 +11,15 @@ const RISKY_LABEL =
 const SCHEDULE_LABEL = /\b(programar|programa|schedule)\b/
 const FORBIDDEN_LABEL =
   /^(promocionar|crear anuncio|boost|create ad|eliminar|borrar|delete|pagar|pay)\b/
+const CLOSING_LABEL =
+  /^((cerrar|close)( (el |la |este |this )?(dialogo|cuadro de dialogo|ventana|aviso|mensaje|dialog|window|popup|banner|notice))?|x|×|(ahora|por ahora) no|no,? por ahora|not now|omitir|saltar|skip|(quizas? )?mas tarde|(maybe )?later|recordar(me|melo) mas tarde|remind me later|en otro momento|no,? gracias|no,? thanks|cancelar|cancel|seguir editando|keep editing|rechazar( las)? cookies( opcionales)?|decline optional cookies)$/
+const CANCEL_LABEL = /^cancel(ar)?$/
+const ACCEPTING_LABEL =
+  /\b(acepto|aceptar|aceptas|accept|agree|de acuerdo|permitir|permite|allow|autorizar|authorize|activar|activa|turn on|enable|probar|prueba|try|empezar|comenzar|get started|suscribir\w*|subscribe|comprar|buy|obtener|get|canjear|claim|redeem|conectar|conecta|connect|vincular|vincula|link|upgrade|promocionar|promociona|boost|anuncio|advertise)\b/
+const ELSEWHERE_LABEL =
+  /\b(publicar|publica|compartir|comparte|post|publish|share)\b.*\b(tambien|also|as well)\b|\b(tambien|also)\b.*\b(publicar|publica|compartir|comparte|post|publish|share|en|on|to)\b/
+const JOB_TITLE =
+  /^((crear|nueva|editar) (publicacion|reel|foto|video)|(create|new|edit) (a )?(new )?(post|reel|photo|video)|(programar|schedule)( (la |tu |your )?(publicacion|reel|post))?|(configuracion|opciones|ajustes) de( la)? publicacion|post (settings|options)|(agregar|anadir|subir|seleccionar|add|upload|select) (fotos?|videos?|archivos?|photos?|files?|media)( (o|y|or|and|\/) (fotos?|videos?|photos?))?)$/
 const SECURITY_NOTICE =
   /captcha|no soy un robot|not a robot|(control|comprobacion|verificacion) de seguridad|security check|confirma(r)? (tu|que|la) (identidad|eres|cuenta)|confirm (your identity|it.s you)|verify your (identity|account)|verifica(r)? tu (identidad|cuenta)|two-factor|en dos pasos|codigo de (verificacion|seguridad|inicio)|(security|verification|login) code|unusual (activity|login)|actividad (inusual|sospechosa)|automated behavio|comportamiento automatizado|temporarily (blocked|restricted)|bloque(o|ado|ada) temporal/
 const FAILED_TEXT =
@@ -54,6 +68,62 @@ export function isForbidden({ name }: BrowserSnapshotNode): boolean {
   return FORBIDDEN_LABEL.test(normalized(name))
 }
 
+export interface OpenDialog {
+  readonly id: number
+  readonly title: string
+  readonly modal: boolean
+  readonly nodes: readonly BrowserSnapshotNode[]
+}
+
+export function openDialogs({ nodes }: UntrustedPageSnapshot): readonly OpenDialog[] {
+  return nodes.flatMap((node) =>
+    node.dialog !== undefined && (node.role === "dialog" || node.role === "alertdialog")
+      ? [
+          {
+            id: node.dialog,
+            title: node.name,
+            modal: node.states?.includes("modal") === true,
+            nodes: nodes.filter((inner) => inner !== node && inner.dialog === node.dialog),
+          },
+        ]
+      : [],
+  )
+}
+
+export function isJobTitle(title: string): boolean {
+  return JOB_TITLE.test(normalized(title))
+}
+
+export function isJobDialog({ title, nodes }: OpenDialog): boolean {
+  return isJobTitle(title) || nodes.some(isField)
+}
+
+export function closesDialog({ role, name, url }: BrowserSnapshotNode, title: string): boolean {
+  const label = normalized(name)
+  if (!["button", "link"].includes(role) || url !== undefined || !CLOSING_LABEL.test(label)) {
+    return false
+  }
+  return !(CANCEL_LABEL.test(label) && /cancel/.test(normalized(title)))
+}
+
+export function isAccepting(node: BrowserSnapshotNode): boolean {
+  return !isField(node) && ACCEPTING_LABEL.test(normalized(node.name))
+}
+
+export function publishesElsewhere(node: BrowserSnapshotNode): boolean {
+  const on = node.states?.some((state) => ["checked", "pressed", "selected"].includes(state))
+  return !isField(node) && on !== true && ELSEWHERE_LABEL.test(normalized(node.name))
+}
+
+export function onlyAccepts(dialog: OpenDialog): boolean {
+  const usable = dialog.nodes.filter(({ ref }) => ref !== undefined)
+  return (
+    !isJobDialog(dialog) &&
+    usable.some((node) => isAccepting(node) || isForbidden(node) || publishesElsewhere(node)) &&
+    !usable.some((node) => closesDialog(node, dialog.title))
+  )
+}
+
 export function labelMode({ name }: BrowserSnapshotNode): PublicationMode | undefined {
   const label = normalized(name)
   if (label === "") return undefined
@@ -74,7 +144,8 @@ export function sameText(left: string, right: string): boolean {
 
 export function hasSecurityNotice(page: UntrustedPageSnapshot, caption: string): boolean {
   const own = normalized(caption)
-  return page.nodes.some((node) => {
+  const said = (page.answered ?? []).map(({ message }) => ({ role: "alert", name: message }))
+  return [...page.nodes, ...said].some((node: BrowserSnapshotNode) => {
     const text = normalized(node.name)
     return (
       node.role !== "link" && !isField(node) && !own.includes(text) && SECURITY_NOTICE.test(text)
@@ -92,8 +163,20 @@ export function confirmationProblem(said: string, mode: PublicationMode): string
     : undefined
 }
 
-export function renderPage(page: UntrustedPageSnapshot): string {
-  const body = page.nodes.map(({ role, name, ref, value, url, states }) =>
+function renderAnswered({ type, message }: BrowserPageDialog): string {
+  const answer = type === "alert" ? "closed" : "answered with cancel"
+  return `The browser showed this ${type} and Aivora ${answer}: ${JSON.stringify(message)}`
+}
+
+export function renderPage(
+  page: UntrustedPageSnapshot,
+  answered: readonly BrowserPageDialog[] = [],
+): string {
+  const dialogs = openDialogs(page).map(
+    ({ id, title, modal }) =>
+      `Dialog ${id} is open${modal ? " and blocks what is behind it" : ""}: ${JSON.stringify(title)}`,
+  )
+  const body = page.nodes.map(({ role, name, ref, value, url, states, dialog, blocked }) =>
     [
       `> ${role}`,
       ...(ref === undefined ? [] : [`[${ref}]`]),
@@ -101,11 +184,15 @@ export function renderPage(page: UntrustedPageSnapshot): string {
       ...(value === undefined ? [] : [`value=${JSON.stringify(value)}`]),
       ...(url === undefined ? [] : [`url=${JSON.stringify(url)}`]),
       ...(states === undefined ? [] : [`(${states.join(", ")})`]),
+      ...(dialog === undefined ? [] : [`{dialog ${dialog}}`]),
+      ...(blocked === undefined ? [] : ["{blocked behind a dialog}"]),
     ].join(" "),
   )
   return [
     page.label,
     `Page: ${page.url}`,
+    ...answered.map(renderAnswered),
+    ...dialogs,
     ...body,
     ...(page.truncated ? ["The page is longer than this: the rest was cut."] : []),
   ].join("\n")

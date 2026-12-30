@@ -20,6 +20,7 @@ describe("provider frames", () => {
     expect(sourceOf(state).kind).toBe("live")
     expect(providerRowsOf(state).map((row) => row.kind)).toEqual([
       "provider-user",
+      "provider-turn-header",
       "provider-assistant",
     ])
   })

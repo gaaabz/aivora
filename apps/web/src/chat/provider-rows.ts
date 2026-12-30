@@ -8,7 +8,6 @@ import type {
   TurnItem,
 } from "@aivora/contracts"
 import {
-  ASK_PERSON_TOOL,
   CREATE_DESIGN_TOOL,
   CREATE_VIDEO_TOOL,
   EDIT_VIDEO_TOOL,
@@ -20,26 +19,25 @@ import {
 import { commandDisplayText } from "@/vendor/t3code/commandLabel"
 
 import { resolveHandoffEndpoints, runSelectionOf } from "./handoff-model"
-import type { ProviderRow, ProviderWorkEntry, ProviderWorkGroupRow } from "./model/rows"
+import type {
+  ProviderRow,
+  ProviderThinkingRow,
+  ProviderTurnHeaderRow,
+  ProviderWorkEntry,
+  ProviderWorkGroupRow,
+} from "./model/rows"
 import {
   formatDuration,
   type ProviderRunState,
   type ProviderState,
   runDurationMs,
 } from "./provider-state"
+import { asksPerson, foldedRowIds, isSteer } from "./timeline/turn-fold"
 
 const READ_TOOLS = new Set(["read", "read_file", "readfile", "view", "view_file"])
 
-function asksPerson(item: TurnItem): boolean {
-  return (
-    item.type === "dynamic_tool" &&
-    (item.name.endsWith(ASK_PERSON_TOOL) || item.name === "AskUserQuestion")
-  )
-}
-
 function drawsNothing(item: TurnItem): boolean {
-  if (item.type === "reasoning") return item.text.trim() === ""
-  if (item.type === "assistant_message") return item.text.trim() === "" && !item.streaming
+  if (item.type === "reasoning" || item.type === "assistant_message") return item.text.trim() === ""
   if (item.type !== "user_input_request") return false
   const { browser, install } = item.questions[0] ?? {}
   return (
@@ -353,7 +351,7 @@ function standaloneRow(
         text: item.text,
         ...(item.attachments === undefined ? {} : { attachments: item.attachments }),
         ...(item.references === undefined ? {} : { references: item.references }),
-        steered: item.inputIntent === "steer" || item.inputIntent === "promoted_queued_to_steer",
+        steered: isSteer(item),
         at: item.startedAt,
         status: item.status,
       }
@@ -451,7 +449,7 @@ function standaloneRow(
   }
 }
 
-function thinkingRow(entries: readonly ProviderWorkEntry[]): ProviderRow | null {
+function thinkingRow(entries: readonly ProviderWorkEntry[]): ProviderThinkingRow | null {
   const blocks = entries.filter((entry) => entry.kind === "thinking")
   const first = blocks[0]
   const last = blocks.at(-1)
@@ -498,54 +496,28 @@ function groupRow(entries: readonly ProviderWorkEntry[]): ProviderWorkGroupRow {
   const current = entries.findLast((entry) => isActive(entry.status))
   return {
     kind: "provider-work-group",
-    id: `group:${entries[0]?.id ?? ""}`,
+    id: entries[0]?.id ?? "",
     summary: current === undefined ? summarizeWorkEntries(entries) : currentStep(current),
     active: current !== undefined,
+    step: current?.kind ?? null,
     failures: entries.filter(hasFailed).length,
     entries,
   }
 }
 
-function withTurnHeaders(
-  rows: readonly { readonly row: ProviderRow; readonly runId: string }[],
-  state: ProviderState,
-): readonly ProviderRow[] {
-  const lastAssistant = new Map<string, number>()
-  const lastRow = new Map<string, number>()
-  rows.forEach(({ row, runId }, index) => {
-    if (row.kind === "provider-assistant") lastAssistant.set(runId, index)
-    lastRow.set(runId, index)
-  })
-  const headersAt = new Map<number, ProviderRow[]>()
-  for (const runId of state.runOrder) {
-    const run = state.runs[runId]
-    if (run === undefined || !isTerminalRunStatus(run.status)) continue
-    const lastIndex = lastRow.get(runId)
-    const at = lastAssistant.get(runId) ?? (lastIndex === undefined ? undefined : lastIndex + 1)
-    if (at === undefined) continue
-    const header: ProviderRow = {
-      kind: "provider-turn-header",
-      id: `turn:${runId}`,
-      runId,
-      label: turnHeaderLabel(run),
-    }
-    headersAt.set(at, [...(headersAt.get(at) ?? []), header])
-  }
-  const result: ProviderRow[] = []
-  rows.forEach(({ row, runId }, index) => {
-    const run = state.runs[runId]
-    const answered =
-      lastAssistant.get(runId) === index && (run === undefined || isTerminalRunStatus(run.status))
-    result.push(
-      ...(headersAt.get(index) ?? []),
-      row.kind === "provider-assistant" && !answered ? { ...row, at: null } : row,
-    )
-  })
-  result.push(...(headersAt.get(rows.length) ?? []))
-  return result
+interface PlacedRow {
+  readonly row: ProviderRow
+  readonly runId: string
+  readonly work?: readonly ProviderWorkEntry[]
 }
 
 const ACTIVE_RUN: ReadonlySet<RunStatus> = new Set(["preparing", "starting", "running", "waiting"])
+
+export function activeRun(state: ProviderState): ProviderRunState | undefined {
+  return state.runOrder
+    .map((runId) => state.runs[runId])
+    .findLast((run) => run !== undefined && ACTIVE_RUN.has(run.status))
+}
 
 function showsActivity(item: TurnItem): boolean {
   if (!isActive(item.status) && !("streaming" in item && item.streaming)) return false
@@ -564,38 +536,169 @@ function showsActivity(item: TurnItem): boolean {
   }
 }
 
-export function workingSince(state: ProviderState, sendingAt?: string): string | null {
-  const run = state.runOrder
-    .map((runId) => state.runs[runId])
-    .findLast((entry) => entry !== undefined && ACTIVE_RUN.has(entry.status))
-  if (run === undefined) return sendingAt ?? null
-  if (run.status === "waiting") return null
+function waitsForPerson(item: TurnItem): boolean {
+  return (
+    isActive(item.status) &&
+    (item.type === "approval_request" || item.type === "user_input_request" || asksPerson(item))
+  )
+}
+
+function liveRow(
+  entries: readonly ProviderWorkEntry[],
+  state: ProviderState,
+  waiting: boolean,
+): ProviderThinkingRow | ProviderWorkGroupRow {
+  const thinking = thinkingRow(entries)
+  if (thinking !== null) {
+    return waiting ? thinking : { ...thinking, label: "Pensando", active: true }
+  }
+  const group = groupRow(entries)
+  const last = entries.at(-1)
+  if (group.active || last === undefined) return group
+  if (waiting) return { ...group, summary: currentStep(last), step: last.kind }
+  const item =
+    last.status === "completed" && !hasFailed(last)
+      ? state.items.find(({ id }) => id === last.id)
+      : undefined
+  const step = item === undefined ? null : workEntry({ ...item, status: "running" }, state)
+  return {
+    ...group,
+    active: true,
+    summary: step === null ? "Pensando" : currentStep(step),
+    step: step?.kind ?? "thinking",
+  }
+}
+
+function settledRow(entry: PlacedRow): PlacedRow {
+  const { row, work } = entry
+  if (row.kind === "provider-thinking" && row.active) {
+    return { ...entry, row: { ...row, label: "Pensó", active: false } }
+  }
+  if (row.kind !== "provider-work-group" || !row.active || work === undefined) return entry
+  const summary = summarizeWorkEntries(work)
+  return { ...entry, row: { ...row, summary, active: false, step: null } }
+}
+
+function withLiveRow(rows: readonly PlacedRow[], state: ProviderState): readonly PlacedRow[] {
+  const run = activeRun(state)
+  if (run === undefined) return rows
   const items = state.items.filter((item) => item.runId === run.id)
-  if (items.some(showsActivity)) return null
-  return items.find((item) => item.type === "user_message")?.startedAt ?? run.startedAt
+  const waiting = run.status === "waiting" || items.some(waitsForPerson)
+  const at = rows.findLastIndex(({ runId }) => runId === run.id)
+  const work = rows[at]?.work
+  if (work !== undefined) {
+    const row = liveRow(work, state, waiting)
+    return rows.map((entry, index) => {
+      if (index === at) return { ...entry, row }
+      return row.active ? settledRow(entry) : entry
+    })
+  }
+  if (waiting || items.some(showsActivity)) return rows
+  const row: ProviderRow = { kind: "provider-activity", id: "activity" }
+  return rows.toSpliced(at === -1 ? rows.length : at + 1, 0, { row, runId: run.id })
+}
+
+interface TurnRow {
+  readonly row: ProviderRow
+  readonly index: number
+}
+
+function byRun<T extends { readonly runId: string }>(
+  entries: readonly T[],
+): ReadonlyMap<string, readonly T[]> {
+  const runs = new Map<string, T[]>()
+  for (const entry of entries) {
+    const own = runs.get(entry.runId)
+    if (own === undefined) runs.set(entry.runId, [entry])
+    else own.push(entry)
+  }
+  return runs
+}
+
+function headerIndex(turn: readonly TurnRow[], end: number): number {
+  const message = turn.find(({ row }) => row.kind === "provider-user")
+  if (message !== undefined) return message.index + 1
+  const first = turn.find(({ row }) => row.kind !== "provider-handoff")
+  return first?.index ?? (turn.at(-1)?.index ?? end - 1) + 1
+}
+
+function withTurnHeaders(rows: readonly PlacedRow[], state: ProviderState): readonly ProviderRow[] {
+  const turns = byRun(rows.map(({ row, runId }, index) => ({ row, runId, index })))
+  const items = byRun(state.items)
+  const active = activeRun(state)
+  const latest = state.runOrder.findLast((runId) => state.runs[runId]?.status !== "queued")
+  const headersAt = new Map<number, ProviderRow[]>()
+  const answers = new Set<number>()
+  for (const [runId, turn] of turns) {
+    const run = state.runs[runId]
+    const answer = turn.findLast(({ row }) => row.kind === "provider-assistant")
+    if (answer !== undefined && (run === undefined || isTerminalRunStatus(run.status))) {
+      answers.add(answer.index)
+    }
+  }
+  for (const runId of state.runOrder) {
+    const run = state.runs[runId]
+    const turn = turns.get(runId) ?? []
+    if (run === undefined) continue
+    const ended = isTerminalRunStatus(run.status)
+    if (ended ? turn.length === 0 : run !== active) continue
+    const own = items.get(runId) ?? []
+    const stopped = run.status === "interrupted" && runId === latest
+    const header: ProviderTurnHeaderRow = {
+      kind: "provider-turn-header",
+      id: `turn:${runId}`,
+      runId,
+      ...(ended
+        ? {
+            label: turnHeaderLabel(run),
+            folds: stopped
+              ? []
+              : foldedRowIds(
+                  turn.map(({ row }) => row),
+                  own,
+                ),
+          }
+        : {
+            label: "Trabajando",
+            since: own.find(({ type }) => type === "user_message")?.startedAt ?? run.startedAt,
+            folds: [],
+          }),
+    }
+    const at = headerIndex(turn, rows.length)
+    headersAt.set(at, [...(headersAt.get(at) ?? []), header])
+  }
+  const result: ProviderRow[] = []
+  rows.forEach(({ row }, index) => {
+    result.push(
+      ...(headersAt.get(index) ?? []),
+      row.kind === "provider-assistant" && !answers.has(index) ? { ...row, at: null } : row,
+    )
+  })
+  result.push(...(headersAt.get(rows.length) ?? []))
+  return result
 }
 
 export function projectProviderRows(
   state: ProviderState,
   providers: readonly ProviderStatus[] = [],
 ): readonly ProviderRow[] {
-  const rows: { row: ProviderRow; runId: string }[] = []
+  const rows: PlacedRow[] = []
   let work: ProviderWorkEntry[] = []
-  let workRuns = new Set<string>()
+  let workRun = ""
 
   const flushWork = () => {
     if (work.length === 0) return
-    rows.push({ row: thinkingRow(work) ?? groupRow(work), runId: [...workRuns][0] ?? "" })
+    rows.push({ row: thinkingRow(work) ?? groupRow(work), runId: workRun, work })
     work = []
-    workRuns = new Set()
   }
 
   for (const item of state.items) {
     if (asksPerson(item) || drawsNothing(item)) continue
     const entry = workEntry(item, state)
     if (entry !== null) {
+      if (item.runId !== workRun) flushWork()
       work.push(entry)
-      workRuns.add(item.runId)
+      workRun = item.runId
       continue
     }
     flushWork()
@@ -603,5 +706,5 @@ export function projectProviderRows(
     if (row !== null) rows.push({ row, runId: item.runId })
   }
   flushWork()
-  return withTurnHeaders(rows, state)
+  return withTurnHeaders(withLiveRow(rows, state), state)
 }

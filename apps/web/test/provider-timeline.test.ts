@@ -20,9 +20,9 @@ import {
   WORK_GROUP_EVENTS,
 } from "./provider-events-fixture"
 
-function render(events: readonly ProviderEvent[]): string {
+function render(events: readonly ProviderEvent[], markedRowId?: string): string {
   const rows = projectProviderRows(reduceProviderEvents(events))
-  return renderToStaticMarkup(createElement(ProviderTimeline, { rows }))
+  return renderToStaticMarkup(createElement(ProviderTimeline, { rows, markedRowId }))
 }
 
 describe("ProviderTimeline", () => {
@@ -73,7 +73,12 @@ describe("ProviderTimeline", () => {
   })
 
   it("folds the work while it runs and after it fails, and says so", () => {
-    const failed = render(COMMAND_EVENTS)
+    const ended: ProviderEvent = {
+      seq: COMMAND_EVENTS.length + 1,
+      type: "run.updated",
+      run: { id: "run-1", status: "completed", updatedAt: "2026-01-01T10:00:09.000Z" },
+    }
+    const failed = render([...COMMAND_EVENTS, ended], "c1")
     expect(failed).toContain("Ejecutó 3 comandos")
     expect(failed).toContain("1 fallo")
     expect(failed).not.toContain('data-slot-name="command"')
@@ -114,8 +119,9 @@ describe("ProviderTimeline", () => {
     expect(html).toContain("guia.pdf")
   })
 
-  it("folds a finished work group under its summary and the turn header", () => {
-    const html = render(WORK_GROUP_EVENTS)
+  it("folds a finished work group under the turn header and its summary", () => {
+    expect(render(WORK_GROUP_EVENTS)).not.toContain("Leyó 2 archivos")
+    const html = render(WORK_GROUP_EVENTS, "t1")
     expect(html).toContain("Leyó 2 archivos, cambió 1 archivo y ejecutó 1 comando")
     expect(html).not.toContain('data-slot-name="file-change"')
     expect(html).toContain("Trabajó durante 1 m 5 s")

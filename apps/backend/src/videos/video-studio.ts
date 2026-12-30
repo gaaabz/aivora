@@ -86,6 +86,7 @@ import {
   clipArgs,
   deadParts,
   type EditPlan,
+  GRAPH_FILE,
   gainOf,
   type HeardClip,
   LOUDNESS_FILE,
@@ -93,6 +94,7 @@ import {
   type MusicTrack,
   mixArgs,
   movingParts,
+  type PlacedMoves,
   planEdit,
   STILL_FILE,
   type StillPart,
@@ -104,6 +106,7 @@ import {
   type VideoChanges,
   type VideoClip,
 } from "./video-edit.ts"
+import type { Shot, ShotInput } from "./video-moves.ts"
 import type { VideoSuite, VideoTools } from "./video-suite.ts"
 import {
   type PlacedTexts,
@@ -149,6 +152,7 @@ export interface VideoEditRequest extends VideoChanges {
   readonly name: string
   readonly clips: readonly (VideoClip & { readonly video: PieceMediaFile })[]
   readonly music?: ChosenMusic | undefined
+  readonly shots?: readonly Shot[] | undefined
   readonly subtitles?: { readonly box: string | undefined; readonly words: boolean } | undefined
   readonly texts?:
     | { readonly box: string | undefined; readonly items: readonly VideoText[] }
@@ -194,6 +198,7 @@ export interface EditedVideo {
   readonly drawing?: Drawing | undefined
   readonly silences?: CutSilences | undefined
   readonly words?: CutWords | undefined
+  readonly moves?: PlacedMoves | undefined
 }
 
 export interface VideoStudio {
@@ -292,12 +297,26 @@ export function createVideoStudio({
     })
   }
 
-  function sourcesOf({ clientId, clips, music }: VideoEditRequest): readonly FileSource[] {
+  function sourcesOf({
+    clientId,
+    clips,
+    music,
+    shots = [],
+  }: VideoEditRequest): readonly FileSource[] {
     const known = library.list(clientId)
-    const used = clips.map(({ video }) => video.id)
-    return [...new Set(music === undefined ? used : [...used, music.audio.id])].map((id) => ({
+    const photos = new Set(
+      shots.filter(({ media }) => media.type === "image").map(({ media }) => media.id),
+    )
+    const used = [
+      ...clips.map(({ video }) => video.id),
+      ...(music === undefined ? [] : [music.audio.id]),
+      ...shots.map(({ media }) => media.id),
+    ]
+    return [...new Set(used)].map((id) => ({
       id,
-      name: known.find(({ file }) => file.id === id)?.name ?? "Vídeo creado en Aivora",
+      name:
+        known.find(({ file }) => file.id === id)?.name ??
+        (photos.has(id) ? "Imagen creada en Aivora" : "Vídeo creado en Aivora"),
     }))
   }
 
@@ -661,7 +680,7 @@ export function createVideoStudio({
     },
     edit(request, cancelled) {
       if (dir === undefined) throw noFolder()
-      const { clientId, name, clips, subtitles, silences, removeWords = [] } = request
+      const { clientId, name, clips, subtitles, silences, removeWords = [], shots = [] } = request
       const letter = letterOf(request)
       const cutting = silences !== undefined || removeWords.length > 0
       const transcripts = subtitles === undefined && !cutting ? [] : transcriptsOf(dir, request)
@@ -681,6 +700,7 @@ export function createVideoStudio({
       let cutSilences: CutSilences | undefined
       let cutWords: CutWords | undefined
       let drawing: Drawing | undefined
+      let moves: PlacedMoves | undefined
       const work = library
         .made(clientId, name, sourcesOf(request), (output) =>
           converter.work(signal, async (media) => {
@@ -688,6 +708,12 @@ export function createVideoStudio({
             for (const clip of clips) {
               const path = fileOf(dir, clientId, clip.video.id)
               inputs.push({ ...clip, path, source: await media.probe(path) })
+            }
+            const over: ShotInput[] = []
+            for (const shot of shots) {
+              const path = join(dir, mediaPath({ clientId, ...shot.media }))
+              const source = shot.media.type === "video" ? await media.probe(path) : undefined
+              over.push({ ...shot, path, source })
             }
             const silent = inputs.findIndex(
               ({ source }, at) => source.sound && transcripts[at] === undefined,
@@ -713,9 +739,11 @@ export function createVideoStudio({
               inputs.map((input, at) => ({ ...input, cuts: cuts[at] })),
               request,
               output,
-              { subtitles: letter !== undefined, music },
+              { subtitles: letter !== undefined, music, shots: over },
             )
-            const { args, seconds, maxBytes } = plan
+            const { args, graph, seconds, maxBytes } = plan
+            moves = plan.moves
+            if (graph !== undefined) writeFileSync(join(job, GRAPH_FILE), graph)
             if (silences !== undefined) {
               const removed = plan.ranges
                 .flatMap((range) => range.cuts)
@@ -761,6 +789,7 @@ export function createVideoStudio({
             drawing,
             silences: cutSilences,
             words: cutWords,
+            moves,
           }
         })
         .finally(async () => {

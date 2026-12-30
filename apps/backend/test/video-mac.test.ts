@@ -222,6 +222,47 @@ describe.skipIf(!REAL)("the real video tools on a Mac", { timeout: WORK_MS }, ()
     await allGone()
   })
 
+  it("zooms, covers the picture with a photo and joins with a transition", async () => {
+    const video = studio.find(client, clip)
+    if (video === undefined) throw new Error("the converted video is missing")
+    const photo = { type: "image", mime: "image/png", width: 1200, height: 1600 } as const
+    ffmpeg(
+      ...["-f", "lavfi", "-i", "color=c=white:s=1200x1600", "-frames:v", "1"],
+      join(dir, "media", client, "photo.png"),
+    )
+    const focus = { focusX: 0.5, focusY: 0.5 }
+    const { file, moves } = await studio.edit(
+      {
+        clientId: client,
+        name: "Reel",
+        clips: [
+          { video, end: 2, ...focus },
+          { video, start: 3, end: 5, ...focus, transition: "zoom" },
+        ],
+        fit: "crop",
+        shape: "9:16",
+        zooms: [
+          { start: 0, end: 1, scale: 1.2, kind: "push" },
+          { start: 3, end: 4, scale: 1.3, kind: "cut" },
+        ],
+        shots: [
+          { media: { id: "photo", ...photo }, start: 1, end: 2, from: 0, place: "top", ...focus },
+        ],
+      },
+      SIGNAL,
+    )
+    expect(file).toMatchObject({ width: 1080, height: 1920 })
+    expect(Math.abs((file.durationMs ?? 0) - 4000)).toBeLessThan(200)
+    expect(moves).toMatchObject({ zooms: { shown: 2 }, shots: { shown: 1 } })
+    for (const second of [0.5, 2.2, 3.5]) {
+      expect(brightest(stored(file.id), second)).toBeLessThan(NAVY)
+    }
+    expect(brightest(stored(file.id), 1.5)).toBeGreaterThan(WHITE)
+    copyFileSync(stored(file.id), join(EVIDENCE, `dynamic-${process.arch}.mp4`))
+    expect(jobsLeft()).toEqual([])
+    await allGone()
+  })
+
   it("creates a video in one group of processes, with the browser protected", async () => {
     const work = studio.create(
       {

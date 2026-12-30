@@ -29,6 +29,7 @@ import {
   EDIT_LIMITS,
   MUSIC_VOLUMES,
   type MusicVolume,
+  type PlacedMoves,
   SOUNDS,
   STILL_LIMITS,
   type StillPart,
@@ -36,6 +37,16 @@ import {
   VIDEO_SHAPES,
   type VideoShape,
 } from "../videos/video-edit.ts"
+import {
+  SHOT_LIMITS,
+  SHOT_PLACES,
+  type Shot,
+  TRANSITIONS,
+  type Transition,
+  ZOOM_KINDS,
+  ZOOM_LIMITS,
+  type Zoom,
+} from "../videos/video-moves.ts"
 import type { CutSilences, CutWords, Drawing } from "../videos/video-studio.ts"
 import {
   TEXT_ANIMATIONS,
@@ -101,8 +112,9 @@ const LONGEST_TEXT = 300
 const SHAPES = Object.keys(VIDEO_SHAPES)
 
 const EDIT_GUIDE = [
-  `Edit videos of this client: cut, join, remove silences or words, change the shape, add subtitles and animated texts, change the sound, add music and compress. Use it when the person asks to change a video they added (listed by ${LIST_IMPORTS_TOOL}) or one made by Aivora (listed in media by read_lotes). It always makes a new video in the client's library and never touches the original.`,
+  `Edit videos of this client: cut, join, remove silences or words, change the shape, add zooms, support shots, transitions, subtitles and animated texts, change the sound, add music and compress. Use it when the person asks to change a video they added (listed by ${LIST_IMPORTS_TOOL}) or one made by Aivora (listed in media by read_lotes). It always makes a new video in the client's library and never touches the original.`,
   "Send in one call everything the person asked for: it is done in a single pass, faster and without losing quality twice.",
+  "For a person talking to the camera, or when the person asks for a reel or a dynamic video, first call read_video_skill and follow its recipe.",
   `First call ${VIEW_VIDEO_TOOL} on each video, to choose the cut and the focus point from what you see.`,
   `clips: from 1 to ${EDIT_LIMITS.clips} videos, joined in this order. start and end are seconds of that video; without them it is used whole. The same video can appear several times, for example to remove its middle.`,
   'silences: removes the pauses of a spoken video, measured in its sound; it does not need a transcript. "natural" removes only long pauses, "fast" also the short ones, for reels. Use it when the person asks to remove silences or pauses, or for a more agile video, never on your own without saying it. Do not cut pauses by hand with clips. Then tell the person how many pauses it removed and how many seconds it saved.',
@@ -113,6 +125,10 @@ const EDIT_GUIDE = [
   `subtitles: writes on the picture what is said, at most two lines, away from the buttons of the social networks. First call ${TRANSCRIBE_VIDEO_TOOL} on every video of clips and fix its mistakes with ${CORRECT_TRANSCRIPT_TOOL}. "brand" (use it unless the person asks for another look) uses the font and first colour of the client's brand, or white letters with a black edge if there is no colour. "plain" is always white letters with a black edge. A colour that the person names, as #C2410C, puts a box of that colour behind the letters. This tool draws the saved transcript and cannot change its words: when the person asks for other words, also in a finished video, first call ${CORRECT_TRANSCRIPT_TOOL} on the original video and then this tool again with the original videos and the same values: never put subtitles on a video that already has them.`,
   'subtitleStyle: "fixed" (default), or "words" when the person asks for animated or word-by-word subtitles: up to three big words at a time, with a box of the colour of subtitles behind the word being said.',
   `texts: up to ${TEXT_LIMITS.count} animated texts over the picture, of up to ${TEXT_LIMITS.length} characters each, with the font of the brand and the colour of the subtitles, or of the brand without them. They need no transcript. start and end are seconds of the finished video, with its clips joined and its silences and words removed: if a text must match a moment and you remove something, look at the result and call again with the original videos and the right seconds. A text that starts after the end is left out and one that ends later stops with the video; tell the person what drawingNotes says. Two texts at the same time need different places.`,
+  `zooms: up to ${ZOOM_LIMITS.count} approaches to a point of the picture, that do not overlap. "push" (default) grows slowly from start to end, "cut" jumps closer at once like a second camera; both return to the whole picture at end, so end them where a sentence or a clip ends. scale goes from ${ZOOM_LIMITS.least} to ${ZOOM_LIMITS.most}. x and y are the point of the finished picture that stays in its place, for a person the middle of the face; without them it is the focus of the clip.`,
+  `shots: up to ${SHOT_LIMITS.count} photos or videos of this client over the picture while the voice goes on, without their own sound, from ${SHOT_LIMITS.minSeconds} to ${SHOT_LIMITS.maxSeconds} s each and one at a time. place: "full" (default), or a half of the frame: top, bottom, left or right. Subtitles and texts stay on top. Look at each one before using it, and never use one that does not show what is said.`,
+  "transition, in a clip: how it enters after the clip before. It keeps the length and the seconds of everything. Without it the cut is direct, which is the best choice for most joins.",
+  "start and end of zooms and shots are seconds of the finished video, like those of texts. Tell the person what movesNotes says.",
   `sound: "keep" (default), "even" makes the volume steady and right for social networks, "mute" removes the sound of the clips.`,
   `music: an audio the person added, listed by ${LIST_IMPORTS_TOOL} with type audio. It repeats if it is short, goes down when someone speaks and fades at the end. volume: low for "quiet" or background, medium, or high when nobody speaks. You cannot search for or download music: if there is none, ask the person to add their file in Gráficas.`,
   "It can take minutes: wait for its answer before you finish. Then say what you did in one sentence; the person already sees the video in the chat. To put it in a piece, use use_video.",
@@ -138,15 +154,29 @@ function optionalNumber(value: unknown, field: string, most = Number.MAX_VALUE) 
 }
 
 function readClip(scope: AgentToolScope, input: unknown, at: number) {
-  const { videoId, start, end, focusX, focusY }: Fields = isFields(input) ? input : {}
+  const { videoId, start, end, focusX, focusY, transition }: Fields = isFields(input) ? input : {}
   const field = (name: string) => `clips[${at}].${name}`
+  const entering = readTransition(transition, field("transition"))
+  if (at === 0 && entering !== undefined) {
+    throw new AgentToolError(
+      "malformed_request",
+      "El primer vídeo no tiene otro antes: pon la transición en el siguiente.",
+      field("transition"),
+    )
+  }
   return {
     video: requireVideo(scope, videoId, field("videoId")),
     start: optionalNumber(start, field("start")),
     end: optionalNumber(end, field("end")),
     focusX: optionalNumber(focusX, field("focusX"), 1) ?? 0.5,
     focusY: optionalNumber(focusY, field("focusY"), 1) ?? 0.5,
+    transition: entering,
   }
+}
+
+function readTransition(value: unknown, field: string): Transition | undefined {
+  if (value === undefined || value === null) return undefined
+  return oneOf(TRANSITIONS, value, field, "dissolve")
 }
 
 function oneOf<T extends string>(
@@ -239,6 +269,107 @@ function readTexts(input: unknown): readonly VideoText[] {
     )
   }
   return texts
+}
+
+function readList<T extends { readonly start: number; readonly end: number }>(
+  input: unknown,
+  field: string,
+  most: number,
+  read: (entry: Fields, at: number) => T,
+): readonly T[] {
+  if (input === undefined || input === null) return []
+  if (!Array.isArray(input) || input.length > most) {
+    throw new AgentToolError(
+      "malformed_request",
+      `Se pueden poner hasta ${most} en una edición.`,
+      field,
+    )
+  }
+  const items = input.map((entry, at) => read(isFields(entry) ? entry : {}, at))
+  const crossed = items.findIndex((item, at) =>
+    items.slice(0, at).some((other) => together(other, item)),
+  )
+  if (crossed !== -1) {
+    throw new AgentToolError(
+      "malformed_request",
+      "Coincide en el tiempo con otro de la lista. Cambia sus segundos.",
+      `${field}[${crossed}]`,
+    )
+  }
+  return items
+}
+
+function readStretch(
+  { start, end }: Fields,
+  field: string,
+  least: number,
+  most = Number.POSITIVE_INFINITY,
+) {
+  const from = optionalNumber(start, `${field}.start`)
+  const until = optionalNumber(end, `${field}.end`)
+  if (from === undefined || until === undefined || until - from < least || until - from > most) {
+    const limit = Number.isFinite(most)
+      ? `entre ${least} y ${most} s`
+      : `al menos ${least.toLocaleString("es")} s`
+    throw new AgentToolError(
+      "malformed_request",
+      `Hacen falta el segundo de inicio y el de fin, con ${limit} entre los dos.`,
+      `${field}.end`,
+    )
+  }
+  return { start: from, end: until }
+}
+
+function readZoom(input: Fields, at: number): Zoom {
+  const field = `zooms[${at}]`
+  const scale = optionalNumber(input.scale, `${field}.scale`) ?? ZOOM_LIMITS.usual
+  if (scale < ZOOM_LIMITS.least || scale > ZOOM_LIMITS.most) {
+    const [least, most] = [ZOOM_LIMITS.least, ZOOM_LIMITS.most].map((n) => n.toLocaleString("es"))
+    throw new AgentToolError(
+      "malformed_request",
+      `El acercamiento va de ${least} a ${most}.`,
+      `${field}.scale`,
+    )
+  }
+  return {
+    ...readStretch(input, field, ZOOM_LIMITS.minSeconds),
+    scale,
+    kind: oneOf(ZOOM_KINDS, input.kind, `${field}.kind`, "push"),
+    x: optionalNumber(input.x, `${field}.x`, 1),
+    y: optionalNumber(input.y, `${field}.y`, 1),
+  }
+}
+
+function readShot(scope: AgentToolScope, input: Fields, at: number): Shot {
+  const field = `shots[${at}]`
+  const { clientId, images, videos } = scope
+  const media = images.find(clientId, input.mediaId) ?? videos.find(clientId, input.mediaId)
+  if (media === undefined) {
+    throw new AgentToolError(
+      "unknown_media",
+      "Esta foto o vídeo no está entre los de este cliente.",
+      `${field}.mediaId`,
+    )
+  }
+  const { minSeconds: least, maxSeconds: most } = SHOT_LIMITS
+  const stretch = readStretch(input, field, least, most)
+  const from = optionalNumber(input.from, `${field}.from`) ?? 0
+  const until = from + stretch.end - stretch.start
+  if (media.type === "video" && until > shownSeconds(media) + 0.05) {
+    throw new AgentToolError(
+      "malformed_request",
+      `Este vídeo dura ${shownSeconds(media).toLocaleString("es")} s y se pide hasta su segundo ${tenths(until).toLocaleString("es")}.`,
+      `${field}.${from > 0 ? "from" : "end"}`,
+    )
+  }
+  return {
+    ...stretch,
+    media,
+    from,
+    place: oneOf(SHOT_PLACES, input.place, `${field}.place`, "full"),
+    focusX: optionalNumber(input.focusX, `${field}.focusX`, 1) ?? 0.5,
+    focusY: optionalNumber(input.focusY, `${field}.focusY`, 1) ?? 0.5,
+  }
 }
 
 function requireAudio({ library, clientId }: AgentToolScope, id: unknown): AudioFile {
@@ -486,6 +617,41 @@ function drawingNote(
   }
 }
 
+function movesNote(
+  moves: PlacedMoves | undefined,
+  asked: { readonly zooms: number; readonly shots: number },
+  seconds: number,
+): Fields {
+  if (moves === undefined || asked.zooms + asked.shots === 0) return {}
+  const { zooms, shots } = moves
+  const end = seconds.toLocaleString("es")
+  const notes = [
+    ...[
+      { name: "Acercamientos", ...zooms },
+      { name: "Tomas de apoyo", ...shots },
+    ].flatMap(({ name, late, shortened }) => [
+      ...(late.length === 0
+        ? []
+        : [
+            `${name} que no se pusieron, porque el vídeo termina antes, en el segundo ${end}: ${late.join(", ")}.`,
+          ]),
+      ...(shortened.length === 0
+        ? []
+        : [`${name} que terminan con el vídeo, en el segundo ${end}: ${shortened.join(", ")}.`]),
+    ]),
+    ...(zooms.enlarged.length === 0
+      ? []
+      : [
+          `Acercamientos que pasan de la resolución del original y se ven algo menos nítidos: ${zooms.enlarged.join(", ")}.`,
+        ]),
+  ]
+  return {
+    ...(asked.zooms === 0 ? {} : { zoomsShown: zooms.shown }),
+    ...(asked.shots === 0 ? {} : { shotsShown: shots.shown }),
+    ...(notes.length === 0 ? {} : { movesNotes: notes }),
+  }
+}
+
 function musicNote(music: unknown): Fields {
   return music === undefined || music === null
     ? {}
@@ -711,6 +877,7 @@ export const VIDEO_TOOLS: readonly AgentTool[] = [
                 description: "What must stay in view when cropping: 0 left, 0.5 centre, 1 right.",
               },
               focusY: { type: "number", description: "0 top, 0.5 centre, 1 bottom." },
+              transition: { type: "string", enum: TRANSITIONS },
             },
             required: ["videoId"],
             additionalProperties: false,
@@ -764,6 +931,41 @@ export const VIDEO_TOOLS: readonly AgentTool[] = [
             additionalProperties: false,
           },
         },
+        zooms: {
+          type: "array",
+          maxItems: ZOOM_LIMITS.count,
+          items: {
+            type: "object",
+            properties: {
+              start: { type: "number", description: "Second of the finished video." },
+              end: { type: "number", description: "Second of the finished video." },
+              scale: { type: "number", description: `${ZOOM_LIMITS.usual} by default.` },
+              kind: { type: "string", enum: ZOOM_KINDS },
+              x: { type: "number", description: "0 left, 1 right." },
+              y: { type: "number", description: "0 top, 1 bottom." },
+            },
+            required: ["start", "end"],
+            additionalProperties: false,
+          },
+        },
+        shots: {
+          type: "array",
+          maxItems: SHOT_LIMITS.count,
+          items: {
+            type: "object",
+            properties: {
+              mediaId: { type: "string", description: "Photo or video of this client." },
+              start: { type: "number", description: "Second of the finished video." },
+              end: { type: "number", description: "Second of the finished video." },
+              from: { type: "number", description: "Second of the support video where it begins." },
+              place: { type: "string", enum: SHOT_PLACES },
+              focusX: { type: "number", description: "What stays in view: 0 left, 1 right." },
+              focusY: { type: "number", description: "0 top, 1 bottom." },
+            },
+            required: ["mediaId", "start", "end"],
+            additionalProperties: false,
+          },
+        },
         sound: { type: "string", enum: SOUNDS },
         music: MUSIC_SCHEMA,
         maxMegabytes: { type: "number", description: "Most the new video can weigh, in MB." },
@@ -773,7 +975,7 @@ export const VIDEO_TOOLS: readonly AgentTool[] = [
     },
     async run(input, scope) {
       const { name, clips, silences, shape, fit, subtitles, subtitleStyle } = input
-      const { removeWords, texts, sound, music, maxMegabytes } = input
+      const { removeWords, texts, zooms, shots, sound, music, maxMegabytes } = input
       if (typeof name !== "string" || name.trim() === "") {
         throw new AgentToolError("malformed_request", "Falta el nombre del vídeo nuevo.", "name")
       }
@@ -786,6 +988,10 @@ export const VIDEO_TOOLS: readonly AgentTool[] = [
       }
       const look = readSubtitles(scope, subtitles, subtitleStyle)
       const items = readTexts(texts)
+      const approaches = readList(zooms, "zooms", ZOOM_LIMITS.count, readZoom)
+      const support = readList(shots, "shots", SHOT_LIMITS.count, (entry, at) =>
+        readShot(scope, entry, at),
+      )
       const edited = await scope.videos.edit(
         {
           clientId: scope.clientId,
@@ -800,6 +1006,8 @@ export const VIDEO_TOOLS: readonly AgentTool[] = [
             items.length === 0
               ? undefined
               : { items, box: look === undefined ? firstColor(scope) : look.box },
+          zooms: approaches,
+          shots: support,
           sound: oneOf(SOUNDS, sound, "sound", "keep"),
           music: readMusic(scope, music),
           maxMegabytes: optionalNumber(maxMegabytes, "maxMegabytes"),
@@ -818,6 +1026,11 @@ export const VIDEO_TOOLS: readonly AgentTool[] = [
         ...silencesNote(edited.silences, edited.words),
         ...wordsNote(edited.words),
         ...drawingNote(edited.drawing, look, shownSeconds(file)),
+        ...movesNote(
+          edited.moves,
+          { zooms: approaches.length, shots: support.length },
+          shownSeconds(file),
+        ),
         ...musicNote(music),
       }
     },

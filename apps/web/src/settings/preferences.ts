@@ -12,7 +12,6 @@ export interface Preferences {
   readonly inAppNotices: boolean
   readonly groupByClient: boolean
   readonly clientOrder: ClientOrder
-  readonly workingSection: boolean
   readonly confirmArchive: boolean
   readonly confirmDelete: boolean
   readonly accent: string
@@ -39,7 +38,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   inAppNotices: true,
   groupByClient: true,
   clientOrder: "recent",
-  workingSection: true,
   confirmArchive: false,
   confirmDelete: true,
   accent: "#FF5A00",
@@ -53,7 +51,6 @@ const ALLOWED: { readonly [K in keyof Preferences]: readonly Preferences[K][] } 
   inAppNotices: [true, false],
   groupByClient: [true, false],
   clientOrder: ["recent", "name"],
-  workingSection: [true, false],
   confirmArchive: [true, false],
   confirmDelete: [true, false],
   accent: ACCENTS.map(({ color }) => color),

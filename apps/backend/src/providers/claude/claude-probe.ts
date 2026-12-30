@@ -1,7 +1,8 @@
-import type { MentionCommand, ProviderAuthStatus } from "@aivora/contracts"
+import type { MentionCommand, ProviderAuthStatus, UsageLimitWindow } from "@aivora/contracts"
 import type {
   ModelInfo,
   Options,
+  SDKControlGetUsageResponse,
   SDKControlInitializeResponse,
 } from "@anthropic-ai/claude-agent-sdk"
 import type { ReportedModel } from "../catalog.ts"
@@ -9,10 +10,11 @@ import { cliEnvironment } from "../probe-cli.ts"
 import {
   type ClaudeDeps,
   ClaudeInput,
+  type ClaudeQuery,
   type ClaudeQueryFn,
   loadClaudeQuery,
 } from "./claude-adapter.ts"
-import { sanitizeFailureMessage } from "./claude-events.ts"
+import { limitWindowLabel, sanitizeFailureMessage } from "./claude-events.ts"
 
 export type ClaudeAuthUnknownReason = "load-failed" | "init-failed" | "no-account"
 
@@ -24,6 +26,7 @@ export interface ClaudeAuthProbe {
   readonly tokenSource?: string
   readonly apiKeySource?: string
   readonly models?: readonly ReportedModel[]
+  readonly limits?: readonly UsageLimitWindow[]
 }
 
 export interface ClaudeProbeDeps extends ClaudeDeps {
@@ -70,12 +73,58 @@ function failed(
   return { auth: "unknown", unknownReason }
 }
 
-async function readInitialization(
+const USAGE_TIMEOUT_MS = 8_000
+const USAGE_WINDOWS = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"] as const
+
+export function claudeUsageLimits(
+  usage: Pick<
+    SDKControlGetUsageResponse,
+    "rate_limits_available" | "rate_limits" | "subscription_type"
+  >,
+): readonly UsageLimitWindow[] | undefined {
+  if (!usage.rate_limits_available) return usage.subscription_type === null ? [] : undefined
+  const { rate_limits: windows } = usage
+  if (!windows) return undefined
+  return USAGE_WINDOWS.flatMap((type) => {
+    const window = windows[type]
+    const usedPercent = window?.utilization
+    if (typeof usedPercent !== "number" || !Number.isFinite(usedPercent)) return []
+    const resetsAt = Date.parse(window?.resets_at ?? "")
+    return [
+      {
+        label: limitWindowLabel(type),
+        usedPercent,
+        status: usedPercent >= 100 ? ("rejected" as const) : ("allowed" as const),
+        ...(Number.isFinite(resetsAt) ? { resetsAt: new Date(resetsAt).toISOString() } : {}),
+      },
+    ]
+  })
+}
+
+async function readUsage(query: ClaudeQuery): Promise<readonly UsageLimitWindow[] | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const usage = await Promise.race([
+      query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?.({ skipBehaviors: true }),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), USAGE_TIMEOUT_MS)
+      }),
+    ])
+    return usage === undefined ? undefined : claudeUsageLimits(usage)
+  } catch {
+    return undefined
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function withClaude<T>(
   queryFn: ClaudeQueryFn,
   deps: ClaudeProbeDeps,
   withUserSettings: boolean,
+  read: (query: ClaudeQuery) => Promise<T>,
   cwd?: string,
-): Promise<SDKControlInitializeResponse> {
+): Promise<T> {
   deps.signal?.throwIfAborted()
   const input = new ClaudeInput()
   const query = queryFn({
@@ -94,7 +143,7 @@ async function readInitialization(
   }
   deps.signal?.addEventListener("abort", close, { once: true })
   try {
-    return await query.initializationResult()
+    return await read(query)
   } finally {
     deps.signal?.removeEventListener("abort", close)
     close()
@@ -149,8 +198,15 @@ async function readAccount(
     return failed(deps, "load-failed", error)
   }
   let initialization: SDKControlInitializeResponse
+  let limits: readonly UsageLimitWindow[] | undefined
   try {
-    initialization = await readInitialization(queryFn, deps, withUserSettings)
+    initialization = await withClaude(queryFn, deps, withUserSettings, async (query) => {
+      const result = await query.initializationResult()
+      if (result?.account && claudeAuthStatus(result.account) === "authenticated") {
+        limits = await readUsage(query)
+      }
+      return result
+    })
   } catch (error) {
     return failed(deps, "init-failed", error)
   }
@@ -165,6 +221,7 @@ async function readAccount(
     ...(account.tokenSource ? { tokenSource: account.tokenSource } : {}),
     ...(account.apiKeySource ? { apiKeySource: account.apiKeySource } : {}),
     models: reportedModels(initialization.models ?? []),
+    ...(limits === undefined ? {} : { limits }),
   }
 }
 
@@ -178,6 +235,12 @@ export async function readClaudeCommands(
   deps: ClaudeProbeDeps,
   cwd: string,
 ): Promise<readonly MentionCommand[]> {
-  const { commands } = await readInitialization(await loadClaudeQuery(deps), deps, true, cwd)
+  const { commands } = await withClaude(
+    await loadClaudeQuery(deps),
+    deps,
+    true,
+    (query) => query.initializationResult(),
+    cwd,
+  )
   return commands.map(({ name, description }) => ({ name, description }))
 }

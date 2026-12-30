@@ -304,6 +304,7 @@ async function main(): Promise<void> {
         cwd: process.cwd(),
         threadId,
         onChange,
+        onLimits: (instanceId, limits) => providers.recordLimits(instanceId, limits),
         cancelTools: tools.cancel,
         memory: memories.of(threadId),
         references: mentions.resolve,

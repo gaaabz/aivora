@@ -20,6 +20,7 @@ import {
   type RuntimeMode,
   type SessionThreadSummary,
   type TurnItem,
+  type UsageLimitWindow,
   type UserInputAnswers,
   type UserInputIntent,
   type UserQuestion,
@@ -142,6 +143,7 @@ export interface OrchestratorOptions {
   readonly cwd: string
   readonly threadId?: string
   readonly onChange?: () => void
+  readonly onLimits?: (instanceId: string, limits: readonly UsageLimitWindow[]) => void
   readonly cancelTools?: (threadId: string) => void
   readonly eventWindow?: number
   readonly timers?: Timers
@@ -295,6 +297,7 @@ export class SessionOrchestrator {
   readonly #cwd: string
   readonly #threadId: string
   readonly #onChange: (() => void) | undefined
+  readonly #onLimits: OrchestratorOptions["onLimits"]
   readonly #cancelTools: ((threadId: string) => void) | undefined
   readonly #timers: Timers
   readonly #log: EventLog
@@ -329,6 +332,7 @@ export class SessionOrchestrator {
     this.#cwd = options.cwd
     this.#threadId = options.threadId ?? MAIN_THREAD_ID
     this.#onChange = options.onChange
+    this.#onLimits = options.onLimits
     this.#cancelTools = options.cancelTools
     this.#contextWindowTokens = options.contextWindowTokens
     this.#env = options.env
@@ -1597,6 +1601,9 @@ export class SessionOrchestrator {
     void (async () => {
       for await (const event of stream) {
         if (this.#open !== open) break
+        if (event.type === "limits.updated") {
+          this.#onLimits?.(instanceIdOf(selection), event.limits)
+        }
         this.#onAdapterEvent(event)
       }
     })().catch(() => undefined)

@@ -58,6 +58,13 @@ describe("preferences", () => {
     ).toEqual({ ...DEFAULT_PREFERENCES, clientOrder: "name" })
   })
 
+  it("opens preferences stored with the removed working section", () => {
+    const stored = { workingSection: true, clientOrder: "name" }
+    const read = parsePreferences(JSON.stringify(stored))
+    expect(read).toEqual({ ...DEFAULT_PREFERENCES, clientOrder: "name" })
+    expect(read).not.toHaveProperty("workingSection")
+  })
+
   it("keeps working when the storage fails", () => {
     const broken = {
       getItem: () => {
@@ -122,8 +129,9 @@ describe("settings panes", () => {
     const html = renderToStaticMarkup(createElement(GeneralPane))
     expect(html).toContain("Solo sonido")
     expect(html).toContain("Último mensaje")
-    expect(html.match(/role="switch"/g)).toHaveLength(5)
-    expect(html.match(/aria-checked="true"/g)).toHaveLength(4)
+    expect(html).not.toContain("Trabajando")
+    expect(html.match(/role="switch"/g)).toHaveLength(4)
+    expect(html.match(/aria-checked="true"/g)).toHaveLength(3)
   })
 
   it("uses the same notification setting in General and Notificaciones", () => {

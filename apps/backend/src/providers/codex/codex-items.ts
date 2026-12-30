@@ -81,6 +81,7 @@ function resetAt(seconds: unknown): string | undefined {
 
 export function codexLimits(rateLimits: unknown): UsageLimitWindow[] {
   if (!isObject(rateLimits)) return []
+  if (typeof rateLimits.limitId === "string" && rateLimits.limitId !== "codex") return []
   return ["primary", "secondary"].flatMap((key) => {
     const window = rateLimits[key]
     if (!isObject(window)) return []

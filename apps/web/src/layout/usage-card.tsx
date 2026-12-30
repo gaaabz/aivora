@@ -5,6 +5,7 @@ import type { JSX } from "react"
 import { limitLine } from "@/chat/usage-limits"
 import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
+import { timeAgo } from "@/settings/provider-status-model"
 
 import { type Provider, ProviderLogo } from "./provider-logo"
 
@@ -12,10 +13,13 @@ export interface MeasuredWindow extends UsageLimitWindow {
   readonly usedPercent: number
 }
 
-export interface UsageProvider {
-  readonly id: Provider
+export interface UsageAccount {
+  readonly instanceId: string
+  readonly provider: Provider
   readonly name: string
   readonly windows: readonly MeasuredWindow[]
+  readonly checkedAt?: string
+  readonly old: boolean
 }
 
 export function remainingOf({ usedPercent }: MeasuredWindow): number {
@@ -47,17 +51,31 @@ function UsageRowView({ window }: { readonly window: MeasuredWindow }): JSX.Elem
   )
 }
 
-export function UsageCardBody({ provider }: { readonly provider: UsageProvider }): JSX.Element {
+export function UsageCardBody({
+  account: { provider, name, windows, checkedAt, old },
+  now,
+}: {
+  readonly account: UsageAccount
+  readonly now: number
+}): JSX.Element {
+  const ago = timeAgo(checkedAt, now)
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
         <Gauge strokeWidth={2} aria-hidden="true" className="size-4" />
-        Uso de {provider.name}
-        <ProviderLogo provider={provider.id} size={16} tile={false} />
+        Uso de {name}
+        <ProviderLogo provider={provider} size={16} tile={false} />
       </div>
-      {provider.windows.map((window) => (
+      {windows.map((window) => (
         <UsageRowView key={window.label} window={window} />
       ))}
+      {windows.length === 0 ? (
+        <p className="m-0 text-xs text-muted-foreground">Sin datos todavía</p>
+      ) : ago === undefined ? null : (
+        <p className={cn("m-0 text-xs", old ? "text-warning" : "text-(--ink-250)")}>
+          {old ? `Dato antiguo · actualizado ${ago}` : `Actualizado ${ago}`}
+        </p>
+      )}
     </div>
   )
 }

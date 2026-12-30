@@ -689,6 +689,7 @@ export function createCodexAdapter(deps: CodexDeps = {}): CodexAdapter {
     const fields = isObject(params) ? params : {}
     if (method === "account/rateLimits/updated") {
       const limits = codexLimits(fields.rateLimits)
+      if (limits.length === 0) return
       lastLimits = limits
       for (const thread of threads.values()) {
         if (thread.server === server) emit(thread, [{ type: "limits.updated", limits }])

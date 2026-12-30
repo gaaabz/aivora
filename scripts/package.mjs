@@ -60,7 +60,9 @@ await pack({
     productName: APP_NAME,
     directories: { app: APP, output: `${WORK}/out` },
     files: ["**/*", "!**/node_modules/**"],
-    ...(MAC ? { extraResources: NOTICES } : { extraFiles: NOTICES }),
+    ...(MAC
+      ? { extraResources: NOTICES }
+      : { extraFiles: NOTICES, electronFuses: { enableCookieEncryption: true } }),
     electronLanguages: ["es", "es-419", "en-US"],
     npmRebuild: false,
     publish: PUBLISH,

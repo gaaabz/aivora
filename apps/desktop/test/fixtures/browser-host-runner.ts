@@ -1434,7 +1434,30 @@ async function dialogsEvidence(): Promise<Record<string, unknown>> {
     const alerted = await pressUntil("Avisar", "Avisado")
     const confirmed = await pressUntil("Confirmar", "Respuesta false")
     const windows = BaseWindow.getAllWindows().length
+    const layout = async () => {
+      const view = host.webContents
+      if (view === undefined) return "no view"
+      const page = await view.executeJavaScript(
+        "[innerWidth, innerHeight, scrollX, scrollY, devicePixelRatio, document.visibilityState].join(' ')",
+      )
+      const [bounds] = window.contentView.children.map((child) => child.getBounds())
+      const place = bounds === undefined ? "away" : `${bounds.width}x${bounds.height}`
+      const { width, height } = window.getContentBounds()
+      return `page ${String(page)}, view ${place}, window ${width}x${height}`
+    }
+    const layouts = [`before: ${await layout()}`]
+    let taking = true
+    const watching = (async () => {
+      while (taking) {
+        const seen = `during: ${await layout()}`
+        if (layouts.at(-1) !== seen) layouts.push(seen)
+        await delay(10)
+      }
+    })()
     const { answer: picture } = await serve("picture", {})
+    taking = false
+    await watching
+    layouts.push(`after: ${await layout()}`)
     const after = {
       visible: window.isVisible(),
       views: window.contentView.children.length,
@@ -1487,6 +1510,7 @@ async function dialogsEvidence(): Promise<Record<string, unknown>> {
       alerted,
       confirmed,
       shot,
+      layouts,
       after,
       points,
       signIn,

@@ -101,6 +101,17 @@ export interface BrowserHostOptions {
   readonly onClientView?: (view: AccessView) => () => void
 }
 
+export interface PageSize {
+  readonly width: number
+  readonly height: number
+}
+
+export interface CaptureRequest {
+  readonly maxSide: number
+  readonly page: PageSize
+  ready(size: PageSize): Promise<void>
+}
+
 export interface ViewPicture {
   readonly jpeg: string
   readonly width: number
@@ -132,7 +143,7 @@ export interface BrowserHost {
     clientId: string | undefined,
     onDialog: (dialog: BrowserPageDialog) => void,
   ): () => void
-  capture(maxSide: number, signal: AbortSignal): Promise<ViewPicture | undefined>
+  capture(request: CaptureRequest, signal: AbortSignal): Promise<ViewPicture | undefined>
   /** Destroys the view, and clears its session when it has no client. Idempotent. */
   close(): Promise<void>
 }
@@ -149,6 +160,9 @@ const NEXT_FRAME =
   "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))"
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+const toWindow = (length: number, zoom: number): number => Math.ceil(length * zoom - 0.001)
+const toPage = (length: number, zoom: number): number => Math.floor(length / zoom + 0.001)
 
 function pictureOf(image: NativeImage, maxSide: number): ViewPicture {
   const size = image.getSize()
@@ -222,7 +236,7 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
   let requested: Rectangle | null | undefined
   let shownFor: unknown
   let dialogs: DialogWatch | undefined
-  let staged: { readonly view: WebContentsView; giveBack(): void } | undefined
+  let staged: { readonly view: WebContentsView; moved: boolean; giveBack(): void } | undefined
 
   function attachDialogs(open: OpenView): void {
     if (dialogs === undefined || dialogs.clientId !== open.clientId) return
@@ -244,14 +258,19 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
   }
 
   function layout(view: WebContentsView): void {
-    if (view.webContents.isDestroyed() || staged?.view === view) return
+    if (view.webContents.isDestroyed()) return
+    if (staged?.view === view) {
+      staged.moved = true
+      return
+    }
     view.setVisible(requested !== null)
     view.setBounds(panelBounds())
   }
 
-  function stage(open: OpenView): () => void {
+  function stage(open: OpenView, { width, height }: PageSize): () => void {
     const { view } = open
-    const { width, height } = view.getBounds()
+    const bounds = view.getBounds()
+    const visible = view.getVisible()
     const { x, y } = window.getNormalBounds()
     const host = new BaseWindow({
       x,
@@ -270,15 +289,22 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
     host.setIgnoreMouseEvents(true)
     const giveBack = (): void => {
       if (staged?.giveBack !== giveBack) return
+      const { moved } = staged
       staged = undefined
+      view.setVisible(false)
       if (!host.isDestroyed()) host.contentView.removeChildView(view)
       if (current === open && !window.isDestroyed() && !view.webContents.isDestroyed()) {
         window.contentView.addChildView(view)
-        layout(view)
+        if (moved) layout(view)
+        else {
+          view.setBounds(bounds)
+          view.setVisible(visible)
+        }
       }
       if (!host.isDestroyed()) host.destroy()
     }
-    staged = { view, giveBack }
+    staged = { view, moved: false, giveBack }
+    view.setVisible(false)
     window.contentView.removeChildView(view)
     host.contentView.addChildView(view)
     view.setBounds({ x: 0, y: 0, width, height })
@@ -287,15 +313,26 @@ export function createBrowserHost(options: BrowserHostOptions): BrowserHost {
     return giveBack
   }
 
-  async function capture(maxSide: number, signal: AbortSignal): Promise<ViewPicture | undefined> {
+  async function capture(
+    { maxSide, page, ready }: CaptureRequest,
+    signal: AbortSignal,
+  ): Promise<ViewPicture | undefined> {
     const open = current
     if (open === undefined || staged !== undefined || window.isDestroyed()) return undefined
     const contents = open.view.webContents
     const shown = window.isVisible() && !window.isMinimized() && requested !== null
-    const giveBack = shown ? (): void => {} : stage(open)
+    const zoom = contents.getZoomFactor()
+    const bounds = open.view.getBounds()
+    const size =
+      open.view.getVisible() || page.width === 0 || page.height === 0
+        ? { width: bounds.width, height: bounds.height }
+        : { width: toWindow(page.width, zoom), height: toWindow(page.height, zoom) }
+    const giveBack = shown ? (): void => {} : stage(open, size)
     signal.addEventListener("abort", giveBack, { once: true })
     try {
       while (!signal.aborted && !contents.isDestroyed()) {
+        await ready({ width: toPage(size.width, zoom), height: toPage(size.height, zoom) })
+        if (signal.aborted || contents.isDestroyed()) return undefined
         const drawn = contents.executeJavaScript(NEXT_FRAME).catch(() => undefined)
         await Promise.race([drawn, pause(NEXT_FRAME_MS)])
         if (signal.aborted || contents.isDestroyed()) return undefined

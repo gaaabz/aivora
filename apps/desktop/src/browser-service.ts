@@ -175,7 +175,9 @@ const PICTURE_VIEW = `(() => {
   let scroll = scrollY
   for (const element of document.querySelectorAll("*")) scroll += element.scrollTop
   return {
-    mark: [location.href, performance.timeOrigin, Math.round(scroll), innerWidth, innerHeight].join(" "),
+    address: location.href,
+    document: performance.timeOrigin,
+    scroll: Math.round(scroll),
     width: innerWidth,
     height: innerHeight,
   }
@@ -184,6 +186,8 @@ const PICTURE_VIEW = `(() => {
 const MAX_PICTURE_SIDE = 1_568
 const MAX_PICTURE_LENGTH = 3_000_000
 const DEFAULT_CAPTURE_MS = 4_000
+const SETTLE_MS = 500
+const SETTLE_STEP_MS = 25
 const FRAME_REF_BASE = 1_000_000_000
 const MAX_ANSWERED_DIALOGS = 10
 const DIALOG_WATCH_MS = 5 * 60_000
@@ -697,7 +701,7 @@ interface ViewMemory {
   readonly byKey: Map<string, number>
   readonly byRef: Map<number, FrameElement>
   listed: ReadonlySet<number>
-  picture: { readonly id: number; readonly mark: string; readonly scale: Place } | undefined
+  picture: { readonly id: number; readonly view: PictureView; readonly scale: Place } | undefined
 }
 
 function refFor(memory: ViewMemory, frame: PageFrame, backendNodeId: number): number {
@@ -712,9 +716,36 @@ function refFor(memory: ViewMemory, frame: PageFrame, backendNodeId: number): nu
 }
 
 interface PictureView {
-  readonly mark: string
+  readonly address: string
+  readonly document: number
+  readonly scroll: number
   readonly width: number
   readonly height: number
+}
+
+function changeOf(before: PictureView, after: PictureView): string | undefined {
+  const size = ({ width, height }: PictureView) => `${String(width)}x${String(height)}`
+  const changes = [
+    ...(before.address === after.address ? [] : ["address"]),
+    ...(before.document === after.document ? [] : ["document"]),
+    ...(before.scroll === after.scroll
+      ? []
+      : [`scroll ${String(before.scroll)} -> ${String(after.scroll)}`]),
+    ...(size(before) === size(after) ? [] : [`size ${size(before)} -> ${size(after)}`]),
+  ]
+  return changes.length === 0 ? undefined : changes.join(", ")
+}
+
+async function viewWhen(
+  contents: WebContents,
+  settled: (view: PictureView) => boolean,
+): Promise<PictureView> {
+  const until = Date.now() + SETTLE_MS
+  for (;;) {
+    const view = (await evaluate(contents, PICTURE_VIEW)) as PictureView
+    if (settled(view) || Date.now() >= until) return view
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_STEP_MS))
+  }
 }
 
 interface DialogWatch {
@@ -1149,12 +1180,32 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     return { nodes: cut.nodes, truncated: truncated || cut.truncated }
   }
 
-  async function capture(host: BrowserHost, call: ServedCall): Promise<ViewPicture | undefined> {
+  async function capture(
+    host: BrowserHost,
+    contents: WebContents,
+    call: ServedCall,
+  ): Promise<{ readonly shot: ViewPicture; readonly view: PictureView } | undefined> {
+    const page = (await evaluate(contents, PICTURE_VIEW)) as PictureView
+    let view = page
     const stop = new AbortController()
     call.cleanups.push(() => stop.abort())
     try {
-      const taken = host.capture(MAX_PICTURE_SIDE, stop.signal)
-      return await withinDeadline(taken, captureMs, () => undefined)
+      const taken = host.capture(
+        {
+          maxSide: MAX_PICTURE_SIDE,
+          page,
+          async ready(size) {
+            view = await viewWhen(
+              contents,
+              ({ width, height }) =>
+                Math.abs(width - size.width) <= 1 && Math.abs(height - size.height) <= 1,
+            )
+          },
+        },
+        stop.signal,
+      )
+      const shot = await withinDeadline(taken, captureMs, () => undefined)
+      return shot === undefined ? undefined : { shot, view }
     } finally {
       stop.abort()
     }
@@ -1175,16 +1226,16 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         "the page shows a frame of another origin, or one that could not be checked",
       )
       if (await frames.showsUnread()) return unread
-      const view = (await evaluate(contents, PICTURE_VIEW)) as PictureView
-      const shot = await capture(host, call)
-      if (shot === undefined) {
+      const taken = await capture(host, contents, call)
+      if (taken === undefined) {
         return refusal(
           "picture",
           "input_failed",
           "the browser gave no picture of the page: go on with the list of elements",
         )
       }
-      const after = (await evaluate(contents, PICTURE_VIEW)) as PictureView
+      const { shot, view } = taken
+      const after = await viewWhen(contents, (now) => changeOf(view, now) === undefined)
       if (
         host.signInOpen() ||
         (await evaluate(contents, SIGN_IN_CHECK)) ||
@@ -1193,8 +1244,13 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         return signInRefusal("picture")
       }
       if (await frames.showsUnread()) return unread
-      if (after.mark !== view.mark) {
-        return refusal("picture", "stale_capture", "the page moved: try again")
+      const change = changeOf(view, after)
+      if (change !== undefined) {
+        return refusal(
+          "picture",
+          "stale_capture",
+          `the page changed while the picture was taken (${change}): try again`,
+        )
       }
       if (shot.jpeg.length > MAX_PICTURE_LENGTH) {
         return refusal("picture", "input_failed", "the picture is too large")
@@ -1202,7 +1258,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       if (call.abandoned) return notOpen("picture")
       pictures += 1
       const scale = { x: shot.width / view.width, y: shot.height / view.height }
-      memoryOf(contents).picture = { id: pictures, mark: view.mark, scale }
+      memoryOf(contents).picture = { id: pictures, view, scale }
       return {
         ok: true,
         result: {
@@ -1234,8 +1290,16 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     const memory = memoryOf(contents)
     const seen = memory.picture
     const view = (await evaluate(contents, PICTURE_VIEW)) as PictureView
-    if (seen === undefined || seen.id !== args.captureId || seen.mark !== view.mark) {
-      return refusal("point", "stale_capture", "the page changed since that picture: see it again")
+    if (seen === undefined || seen.id !== args.captureId) {
+      return refusal("point", "stale_capture", "that is not the last picture: see the page again")
+    }
+    const change = changeOf(seen.view, view)
+    if (change !== undefined) {
+      return refusal(
+        "point",
+        "stale_capture",
+        `the page changed since that picture (${change}): see it again`,
+      )
     }
     const x = args.x / seen.scale.x
     const y = args.y / seen.scale.y

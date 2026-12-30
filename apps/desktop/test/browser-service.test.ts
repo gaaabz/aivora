@@ -6,7 +6,7 @@ import type {
 } from "@aivora/contracts"
 import type { WebContents } from "electron"
 import { describe, expect, it, vi } from "vitest"
-import type { BrowserHost } from "../src/browser-host.ts"
+import type { BrowserHost, CaptureRequest } from "../src/browser-host.ts"
 import { createBrowserService, withinDeadline } from "../src/browser-service.ts"
 
 /**
@@ -349,6 +349,8 @@ describe("a page with frames and dialogs", () => {
     ],
   }
 
+  const VIEW = { address: PAGE, document: 1, scroll: 0, width: 2000, height: 1000 }
+
   function framedPage(options: { readonly deadlineMs?: number; readonly captureMs?: number } = {}) {
     const messages: MainMessage[] = []
     const sent: { method: string; params: Record<string, unknown>; sessionId?: string }[] = []
@@ -357,7 +359,9 @@ describe("a page with frames and dialogs", () => {
       top: undefined as number | undefined,
       reachable: true,
       loader: "loader-1",
-      mark: "one",
+      view: VIEW,
+      passing: [] as (typeof VIEW)[],
+      onCapture: () => {},
       signIn: false,
       checkFails: false,
       farLoaded: true,
@@ -375,9 +379,8 @@ describe("a page with frames and dialogs", () => {
       const where = sessionId === undefined ? "main" : "inner"
       switch (method) {
         case "Runtime.evaluate": {
-          const view = { mark: state.mark, width: 2000, height: 1000 }
           const whole = String(params.expression).includes("innerWidth")
-          return { result: { value: whole ? view : false } }
+          return { result: { value: whole ? (state.passing.shift() ?? state.view) : false } }
         }
         case "Target.setAutoAttach":
           if (params.autoAttach === true && sessionId === undefined) {
@@ -484,11 +487,13 @@ describe("a page with frames and dialogs", () => {
       checkDocument: () => undefined,
       signInOpen: () => false,
       open: () => new Promise(() => {}),
-      capture: (_maxSide: number, signal: AbortSignal) => {
+      capture: async ({ page, ready }: CaptureRequest, signal: AbortSignal) => {
         state.captures += 1
         signal.addEventListener("abort", () => {
           state.stopped += 1
         })
+        await ready(page)
+        state.onCapture()
         const taken = { jpeg: "cGljdHVyZQ==", ...state.size }
         return state.captureHangs ? new Promise(() => {}) : Promise.resolve(taken)
       },
@@ -656,9 +661,10 @@ describe("a page with frames and dialogs", () => {
     const other = await page.call("click_ref", { ref: CREATE, name: "Crear", x, y })
     expect(refusalOf(other).code).toBe("element_not_found")
     expect(page.mouse()).toHaveLength(3)
-    page.state.mark = "two"
+    page.state.view = { ...VIEW, scroll: 40 }
     const stale = await page.call("point", { captureId: 1, x: 10, y: 10 })
     expect(refusalOf(stale).code).toBe("stale_capture")
+    expect(refusalOf(stale).message).toContain("(scroll 0 -> 40)")
   })
 
   it("maps a point back when the picture has more pixels than the page", async () => {
@@ -669,6 +675,38 @@ describe("a page with frames and dialogs", () => {
     await page.call("picture")
     const point = await page.call("point", { captureId: 1, x: 300, y: 375 })
     expect(point).toMatchObject({ ok: true, result: { x: 200, y: 250 } })
+  })
+
+  it("waits for the size of the page to settle around the capture", async () => {
+    const page = framedPage()
+    page.state.farLoaded = false
+    const lagging = { ...VIEW, width: 1000, height: 600 }
+    page.state.passing = [VIEW, lagging, lagging]
+    page.state.onCapture = () => {
+      page.state.passing = [lagging, lagging]
+    }
+    expect(await page.call("picture")).toMatchObject({ ok: true, result: { captureId: 1 } })
+    const point = await page.call("point", { captureId: 1, x: 156.8, y: 196 })
+    expect(point.ok).toBe(true)
+  })
+
+  it.each([
+    ["scroll 0 -> 40", { scroll: 40 }],
+    ["size 2000x1000 -> 1000x600", { width: 1000, height: 600 }],
+    ["document", { document: 2 }],
+    ["address", { address: "https://business.facebook.com/secret" }],
+  ])("refuses a picture of a page that changed: %s", async (reason, change) => {
+    const page = framedPage()
+    page.state.farLoaded = false
+    page.state.onCapture = () => {
+      page.state.view = { ...VIEW, ...change }
+    }
+    const refused = refusalOf(await page.call("picture"))
+    expect(refused.code).toBe("stale_capture")
+    expect(refused.message).toContain(`(${reason})`)
+    expect(refused.message).not.toContain("secret")
+    const point = await page.call("point", { captureId: 1, x: 10, y: 10 })
+    expect(refusalOf(point).code).toBe("stale_capture")
   })
 
   it("goes on without a picture when the capture never answers", async () => {

@@ -43,7 +43,9 @@ export function answerPublicationChange(publisher: Publisher, rawBody: string): 
   const parsed = parsePublicationCommand(body)
   if (!parsed.ok) return refusal("malformed_request", parsed.error)
   const command = parsed.value
-  return answerPublicationsList(publisher, () =>
-    command.kind === "start" ? publisher.start(command) : publisher.stop(command.id),
-  )
+  return answerPublicationsList(publisher, () => {
+    if (command.kind === "start") publisher.start(command)
+    else if (command.kind === "stop") publisher.stop(command.id)
+    else publisher.usePage(command.id, command.name)
+  })
 }

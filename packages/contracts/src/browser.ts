@@ -24,6 +24,7 @@
 
 import type { CaptureOutcome } from "./browser-surface.ts"
 import type { ImageFitResult } from "./media.ts"
+import type { MetaAddress } from "./meta-page.ts"
 import type { PermissionRefusal } from "./permission.ts"
 import type { VaultAnswer } from "./vault.ts"
 
@@ -148,6 +149,7 @@ export interface BrowserSnapshotResult {
   readonly nodes: readonly BrowserSnapshotNode[]
   readonly truncated: boolean
   readonly answered?: readonly BrowserPageDialog[]
+  readonly metaAddress?: MetaAddress
 }
 
 export interface BrowserPicture {
@@ -361,6 +363,7 @@ export interface UntrustedPageSnapshot {
   readonly nodes: readonly BrowserSnapshotNode[]
   readonly truncated: boolean
   readonly answered?: readonly BrowserPageDialog[]
+  readonly metaAddress?: MetaAddress
 }
 
 export interface UntrustedPagePicture extends BrowserPicture {

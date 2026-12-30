@@ -359,7 +359,7 @@ export function createBrowserTools(options: BrowserToolsOptions): BrowserTools {
   function snapshotOf(
     tool: BrowserToolId,
     url: string,
-    { nodes, truncated: cutByMain, answered }: BrowserSnapshotResult,
+    { nodes, truncated: cutByMain, answered, metaAddress }: BrowserSnapshotResult,
   ): BrowserToolOutcome {
     const maxBytes = contextBudget(tool)
     if (typeof maxBytes !== "number") return maxBytes
@@ -381,6 +381,7 @@ export function createBrowserTools(options: BrowserToolsOptions): BrowserTools {
           nodes: cut === -1 ? nodes : nodes.slice(0, cut),
           truncated: cutByMain || cut !== -1,
           ...(answered === undefined ? {} : { answered }),
+          ...(metaAddress === undefined ? {} : { metaAddress }),
         },
       },
     }

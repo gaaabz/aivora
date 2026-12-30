@@ -2,6 +2,7 @@ import {
   type MetaOutcome,
   type Piece,
   type PublicationEvidence,
+  publicationAccount,
   publicationMode,
   publicationProblem,
 } from "@aivora/contracts"
@@ -100,7 +101,7 @@ export function MetaPublication({ piece, onStarted }: MetaPublicationProps): JSX
 
   const client = clients.find((candidate) => candidate.id === piece.clientId)
   const mode = publicationMode(piece, Date.now())
-  const account = network === "facebook" ? client?.facebookAccount : client?.instagramAccount
+  const account = publicationAccount(network, client)
   const problem =
     publicationProblem(piece, client) ?? (running ? "Ya hay una publicación en marcha." : undefined)
   const last = lastPublication(publications, pieceId)
@@ -121,8 +122,13 @@ export function MetaPublication({ piece, onStarted }: MetaPublicationProps): JSX
       </Button>
       <p className="m-0 text-[#A1A1AA] text-xs">
         {problem ??
-          `Un agente usará la cuenta «${account ?? ""}» en el navegador, a la vista. Puedes detenerlo cuando quieras.`}
+          `Un agente usará ${account === undefined ? "la página que elijas" : `la cuenta «${account}»`} en el navegador, a la vista. Puedes detenerlo cuando quieras.`}
       </p>
+      {problem === undefined && client?.metaPageName === undefined ? (
+        <p className="m-0 text-[#A1A1AA] text-xs">
+          Antes te pedirá elegir en Meta la página de este cliente. Solo hace falta una vez.
+        </p>
+      ) : null}
       {notice}
     </div>
   )

@@ -42,6 +42,15 @@ describe("parseClientDraft", () => {
 })
 
 describe("parseClients", () => {
+  it("reads the name of a linked page, which a draft can only remove", () => {
+    const client = { ...DRAFT, id: "a", metaPageName: "Sol Lima" }
+    expect(parseClients([client])).toEqual({ ok: true, value: [client] })
+    expect(parseClientDraft({ ...client, unlinkMetaPage: true })).toEqual({
+      ok: true,
+      value: { ...DRAFT, id: "a", unlinkMetaPage: true },
+    })
+  })
+
   it("needs a list whose clients have distinct ids", () => {
     const client = { ...DRAFT, id: "a" }
     expect(parseClients([client, { ...client, id: "b" }])).toMatchObject({ ok: true })

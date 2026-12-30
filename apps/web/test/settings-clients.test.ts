@@ -81,6 +81,16 @@ describe("ClientForm", () => {
     }
   })
 
+  it("shows the linked page and lets the person change or remove it", () => {
+    const form = (client: Client) =>
+      renderToStaticMarkup(createElement(ClientForm, { client, onSave: vi.fn(), onClose: vi.fn() }))
+    const html = form({ ...SOL, metaPageName: "Sol Lima Centro" })
+    expect(html).toContain("Página de Meta vinculada")
+    expect(html).toContain('value="Sol Lima Centro"')
+    expect(html).toContain("Cambiar o quitar")
+    expect(form(SOL)).not.toContain("Cambiar o quitar")
+  })
+
   it("sends a clean draft and refuses an invalid one before saving", async () => {
     const onSave = vi.fn(async () => undefined)
     const draft = { name: " Sol ", initials: "S", color: "#22C55E", brandNotes: "", folder: " " }

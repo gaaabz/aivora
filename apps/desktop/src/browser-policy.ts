@@ -2,6 +2,9 @@ import { createHash } from "node:crypto"
 import {
   type BrowserRefusalReason,
   isClientId,
+  META_BUSINESS_ORIGIN,
+  type MetaAddress,
+  parseMetaAddress,
   SOCIAL_NETWORKS,
   type SocialNetwork,
 } from "@aivora/contracts"
@@ -77,6 +80,16 @@ export function recordedUrl(rawUrl: string): string {
   } catch {
     return rawUrl.split(/[?#]/)[0] ?? ""
   }
+}
+
+export function metaAddressOf(rawUrl: string): MetaAddress | undefined {
+  if (originOf(rawUrl) !== META_BUSINESS_ORIGIN) return undefined
+  const { searchParams } = new URL(rawUrl)
+  const only = (name: string): string | undefined => {
+    const [value, another] = searchParams.getAll(name)
+    return another === undefined ? value : undefined
+  }
+  return parseMetaAddress({ pageId: only("asset_id"), businessId: only("business_id") })
 }
 
 const SIGN_IN_SEGMENTS: ReadonlySet<string> = new Set([

@@ -368,6 +368,8 @@ describe("a page with frames and dialogs", () => {
       size: { width: 1568, height: 784 },
       captureHangs: false,
       hangs: undefined as string | undefined,
+      url: PAGE,
+      extra: [] as ReturnType<typeof node>[],
       captures: 0,
       stopped: 0,
     }
@@ -422,7 +424,12 @@ describe("a page with frames and dialogs", () => {
           if (state.checkFails && where === "inner" && params.depth === 1) {
             throw new Error("Internal error")
           }
-          return { nodes: NODES[where] }
+          if (where === "main") {
+            const [root, ...rest] = NODES.main
+            const childIds = [...(root?.childIds ?? []), ...state.extra.map((one) => one.nodeId)]
+            return { nodes: [{ ...root, childIds }, ...rest, ...state.extra] }
+          }
+          return { nodes: NODES.inner }
         case "DOM.resolveNode":
           return { object: { objectId: `${where}:${String(params.backendNodeId)}` } }
         case "Accessibility.getPartialAXTree": {
@@ -461,7 +468,7 @@ describe("a page with frames and dialogs", () => {
       }
     }
     const contents = {
-      getURL: () => PAGE,
+      getURL: () => state.url,
       isDestroyed: () => false,
       debugger: {
         isAttached: () => true,
@@ -556,6 +563,35 @@ describe("a page with frames and dialogs", () => {
     expect(page.sent.at(-1)).toMatchObject({
       method: "Target.setAutoAttach",
       params: { autoAttach: false },
+    })
+  })
+
+  it("says which page of Meta its address names, and nothing else of it", async () => {
+    const page = framedPage()
+    expect((await page.look()).metaAddress).toBeUndefined()
+    page.state.url = `${PAGE}/home?business_id=2002&asset_id=1001&token=secret`
+    const seen = await page.look()
+    expect(seen.url).toBe(`${PAGE}/home`)
+    expect(seen.metaAddress).toEqual({ pageId: "1001", businessId: "2002" })
+    expect(JSON.stringify(seen)).not.toContain("secret")
+  })
+
+  it("can say only whether a security check is still there, without its content", async () => {
+    const page = framedPage()
+    page.state.extra = [
+      node("6", "textbox", "Código de seguridad", 70),
+      node("7", "heading", "Confirma tu identidad", 71),
+    ]
+    const asked = await page.call("snapshot", { checkOnly: true })
+    expect(refusalOf(asked).code).toBe("sign_in_open")
+    expect(JSON.stringify(asked)).not.toContain("identidad")
+    expect(
+      page.sent.filter(({ params }) => String(params.functionDeclaration).includes("8192")),
+    ).toEqual([])
+    page.state.extra = []
+    expect(await page.call("snapshot", { checkOnly: true })).toEqual({
+      ok: true,
+      result: { operation: "snapshot", url: PAGE, nodes: [], truncated: false },
     })
   })
 

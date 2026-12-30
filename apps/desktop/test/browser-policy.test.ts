@@ -12,6 +12,7 @@ import {
   documentRequestFilter,
   isSignInPage,
   loadFailureRefusal,
+  metaAddressOf,
   originOf,
   parseAllowedOrigins,
   recordedUrl,
@@ -180,6 +181,32 @@ describe("what is recorded of a URL", () => {
     const failed = loadFailureRefusal(`${ALLOWED}/a?token=1`, "ERR_ABORTED")
     expect(JSON.stringify([blocked, failed])).not.toContain("token")
     expect(blocked?.url).toBe(`${FOREIGN}/a`)
+  })
+})
+
+describe("the page named by an address of Meta", () => {
+  const PLANNER = "https://business.facebook.com/latest/content_calendar"
+
+  it("is only its two identifiers", () => {
+    expect(metaAddressOf(`${PLANNER}?business_id=2002&asset_id=1001&token=secret#x`)).toEqual({
+      pageId: "1001",
+      businessId: "2002",
+    })
+    expect(metaAddressOf(`${PLANNER}?asset_id=1001`)).toEqual({ pageId: "1001" })
+  })
+
+  it("is nothing when the address is not clear or not of the planner's site", () => {
+    for (const url of [
+      PLANNER,
+      `${PLANNER}?asset_id=1001&asset_id=1002`,
+      `${PLANNER}?asset_id=10a`,
+      `${PLANNER}?asset_id=${"1".repeat(21)}`,
+      "https://www.facebook.com/?asset_id=1001",
+      "https://business.facebook.com.evil.test/?asset_id=1001",
+      "nonsense?asset_id=1001",
+    ]) {
+      expect(metaAddressOf(url), url).toBeUndefined()
+    }
   })
 })
 

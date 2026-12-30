@@ -45,7 +45,11 @@ export function ClientForm({ client, onSave, onClose }: ClientFormProps): JSX.El
   const [color, setColor] = useState(client?.color ?? DEFAULT_COLOR)
   const [brandNotes, setBrandNotes] = useState(client?.brandNotes ?? "")
   const [folder, setFolder] = useState(client?.folder ?? "")
-  const [facebookAccount, setFacebookAccount] = useState(client?.facebookAccount ?? "")
+  const [facebookAccount, setFacebookAccount] = useState(
+    client?.metaPageName ?? client?.facebookAccount ?? "",
+  )
+  const [unlinked, setUnlinked] = useState(false)
+  const linkedPage = unlinked ? undefined : client?.metaPageName
   const [instagramAccount, setInstagramAccount] = useState(client?.instagramAccount ?? "")
   const [error, setError] = useState<string | undefined>(undefined)
   const [saving, setSaving] = useState(false)
@@ -65,6 +69,7 @@ export function ClientForm({ client, onSave, onClose }: ClientFormProps): JSX.El
         folder,
         facebookAccount,
         instagramAccount,
+        ...(unlinked ? { unlinkMetaPage: true } : {}),
       },
       onSave,
     )
@@ -143,17 +148,31 @@ export function ClientForm({ client, onSave, onClose }: ClientFormProps): JSX.El
         <div className="flex gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <label htmlFor="client-facebook" className={LABEL_CLASS}>
-              Página de Facebook (opcional)
+              {linkedPage === undefined
+                ? "Página de Facebook (opcional)"
+                : "Página de Meta vinculada"}
             </label>
             <Input
               id="client-facebook"
               value={facebookAccount}
+              readOnly={linkedPage !== undefined}
               maxLength={CLIENT_LIMITS.accountLength}
               onChange={(event) => setFacebookAccount(event.target.value)}
               placeholder="Nombre de la página"
               aria-describedby="client-accounts-note"
               className={FIELD_CLASS}
             />
+            {linkedPage === undefined ? null : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="self-start"
+                onClick={() => setUnlinked(true)}
+              >
+                Cambiar o quitar
+              </Button>
+            )}
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <label htmlFor="client-instagram" className={LABEL_CLASS}>
@@ -172,7 +191,9 @@ export function ClientForm({ client, onSave, onClose }: ClientFormProps): JSX.El
           </div>
         </div>
         <p id="client-accounts-note" className="m-0 text-[#A1A1AA] text-xs">
-          Escríbelas tal como las muestra Meta. Aivora solo publica si la cuenta abierta coincide.
+          {unlinked
+            ? "Al guardar se quita la página vinculada. La próxima vez que publiques, Aivora te pedirá elegir otra en Meta."
+            : "Escríbelas tal como las muestra Meta. Aivora solo publica si la cuenta abierta coincide."}
         </p>
       </div>
       {error === undefined ? null : (

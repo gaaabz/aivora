@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react"
 
+import { useClients } from "@/clients/clients-context"
 import { useLotes } from "@/lotes/lotes-context"
 
 import {
@@ -47,10 +48,14 @@ export function PublicationsProvider({
   children,
 }: PublicationsProviderProps): JSX.Element {
   const { reload } = useLotes()
+  const { reload: reloadClients } = useClients()
   const [store] = useState(() =>
     createPublicationsStore(
       readPublicationsBridge((globalThis as { aivora?: unknown }).aivora),
-      () => void reload(),
+      () => {
+        void reload()
+        reloadClients()
+      },
       initialState,
     ),
   )

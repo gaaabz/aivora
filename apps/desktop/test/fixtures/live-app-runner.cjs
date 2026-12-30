@@ -1,10 +1,15 @@
+const { mkdirSync } = require("node:fs")
 const { createRequire } = require("node:module")
+const { join } = require("node:path")
 const electron = require("electron")
 
 const { app, dialog, shell, BrowserWindow } = electron
 const { AIVORA_LIVE_USERDATA, AIVORA_LIVE_MAIN, AIVORA_LIVE_FOREIGN } = process.env
 if (!AIVORA_LIVE_USERDATA || !AIVORA_LIVE_MAIN || !AIVORA_LIVE_FOREIGN) app.exit(2)
 app.setPath("userData", AIVORA_LIVE_USERDATA)
+const documents = join(AIVORA_LIVE_USERDATA, "..", "documents")
+mkdirSync(documents, { recursive: true })
+app.setPath("documents", documents)
 
 const opened = []
 const dialogs = []

@@ -83,6 +83,7 @@ export interface LotesStoreOptions {
   readonly clients: Pick<ClientsStore, "list">
   readonly now?: () => number
   readonly isRecreation?: (clientId: string, id: string) => boolean
+  readonly onChange?: (clientId: string) => void
 }
 
 export class LotesStore {
@@ -90,6 +91,7 @@ export class LotesStore {
   readonly #clients: Pick<ClientsStore, "list">
   readonly #now: () => number
   readonly #isRecreation: (clientId: string, id: string) => boolean
+  readonly #onChange: (clientId: string) => void
   #snapshot: LotesSnapshot | undefined
 
   constructor(options: LotesStoreOptions) {
@@ -97,6 +99,7 @@ export class LotesStore {
     this.#clients = options.clients
     this.#now = options.now ?? Date.now
     this.#isRecreation = options.isRecreation ?? (() => false)
+    this.#onChange = options.onChange ?? (() => undefined)
   }
 
   list(): LotesSnapshot {
@@ -136,6 +139,7 @@ export class LotesStore {
     )
     const { lotes, pieces: previous } = this.list()
     this.#save({ lotes: [...lotes, lote], pieces: [...previous, ...pieces] })
+    this.#onChange(clientId)
     return { lotes: [lote], pieces }
   }
 
@@ -174,6 +178,7 @@ export class LotesStore {
       lotes,
       pieces: pieces.map((candidate) => (candidate === piece ? changed : candidate)),
     })
+    this.#onChange(piece.clientId)
     return { lotes: lotes.filter((lote) => lote.id === piece.loteId), pieces: [changed] }
   }
 

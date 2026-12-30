@@ -73,6 +73,11 @@ export const PROVIDER_SETUP_CHANGE_CHANNEL = "aivora:provider-setup-change"
 export const CLIENTS_LIST_CHANNEL = "aivora:clients-list"
 export const CLIENTS_SAVE_CHANNEL = "aivora:clients-save"
 
+export const CLIENT_FOLDER_CHANNEL = "aivora:client-folder"
+export const CLIENT_FOLDER_FILL_CHANNEL = "aivora:client-folder-fill"
+export const CLIENT_FOLDER_OPEN_CHANNEL = "aivora:client-folder-open"
+export const FOLDER_CHOOSE_CHANNEL = "aivora:folder-choose"
+
 export const LOTES_LIST_CHANNEL = "aivora:lotes-list"
 export const LOTES_CHANGE_CHANNEL = "aivora:lotes-change"
 

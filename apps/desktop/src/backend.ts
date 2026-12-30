@@ -18,6 +18,7 @@ export interface BackendStartOptions {
   readonly allowedOrigins: readonly string[]
   /** Where the backend keeps its state file; absent means it keeps none. */
   readonly dataDir?: string
+  readonly documentsDir?: string | undefined
   readonly cwd?: string
   readonly startupTimeoutMs?: number
   readonly signal?: AbortSignal
@@ -112,6 +113,7 @@ export function startBackend(options: BackendStartOptions): Promise<BackendHandl
         AIVORA_BACKEND_TOKEN: options.token,
         AIVORA_ALLOWED_ORIGINS: JSON.stringify(options.allowedOrigins),
         ...(options.dataDir === undefined ? {} : { AIVORA_DATA_DIR: options.dataDir }),
+        AIVORA_DOCUMENTS_DIR: options.documentsDir ?? "",
       },
       stdio: ["ignore", "pipe", "pipe", "ipc"],
     })

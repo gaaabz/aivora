@@ -28,6 +28,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, RouteRule>> = {
   "/providers/secrets": { PUT: "closed" },
   "/providers/setup": { GET: "closed", POST: "closed" },
   "/clients": { GET: "device", PUT: "device" },
+  "/client-folders": { POST: "closed" },
   "/lotes": { GET: "device", POST: "device" },
   "/library": { GET: "device", POST: "device" },
   "/library/files": { GET: "device", POST: "device" },

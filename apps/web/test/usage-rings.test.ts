@@ -1,21 +1,57 @@
-import type { UsageLimitWindow } from "@aivora/contracts"
+import type { ProviderStatus, ProviderUsage, UsageLimitWindow } from "@aivora/contracts"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
-import { UsageCardBody, type UsageProvider } from "../src/layout/usage-card"
+import { UsageCardBody } from "../src/layout/usage-card"
 import { UsageRing } from "../src/layout/usage-ring"
-import { UsageRings, UsageRingsView, usageOf } from "../src/layout/usage-rings"
+import {
+  pollUsage,
+  USAGE_OLD_MS,
+  USAGE_POLL_MS,
+  UsageRings,
+  UsageRingsView,
+  usageAccountsOf,
+} from "../src/layout/usage-rings"
 
 const OUTER = 2 * Math.PI * 15.5
 const INNER = 2 * Math.PI * 11
 const FIVE_HOURS: UsageLimitWindow = { label: "5-hour", usedPercent: 35, status: "allowed" }
 const WEEKLY: UsageLimitWindow = { label: "7-day", usedPercent: 80, status: "allowed" }
 
-function measured(providerId: string, limits: readonly UsageLimitWindow[]): UsageProvider {
-  const usage = usageOf(providerId, limits)
-  if (usage === null) throw new Error("missing usage")
-  return usage
+const NOW = Date.parse("2026-01-01T12:00:00.000Z")
+
+function usage(limits: readonly UsageLimitWindow[], age = 0): ProviderUsage {
+  return { limits, checkedAt: new Date(NOW - age).toISOString() }
+}
+
+function account(instanceId: string, overrides: Partial<ProviderStatus> = {}): ProviderStatus {
+  return {
+    id: "claude",
+    instanceId,
+    continuationKey: instanceId,
+    displayName: "Claude",
+    enabled: true,
+    installed: true,
+    version: "2.1.300",
+    status: "ready",
+    auth: "authenticated",
+    models: [],
+    supportedRuntimeModes: [],
+    reportsContextWindow: true,
+    checkedAt: "2026-01-01T12:00:00.000Z",
+    ...overrides,
+  }
+}
+
+function rings(...providers: ProviderStatus[]): string {
+  return renderToStaticMarkup(createElement(UsageRingsView, { providers, now: NOW }))
+}
+
+function card(provider: ProviderStatus): string {
+  const [shown] = usageAccountsOf([provider], NOW)
+  if (shown === undefined) throw new Error("missing account")
+  return renderToStaticMarkup(createElement(UsageCardBody, { account: shown, now: NOW }))
 }
 
 function dash(percent: number, circumference: number): string {
@@ -64,40 +100,104 @@ describe("UsageRing", () => {
   })
 })
 
-describe("usageOf", () => {
-  it("keeps only the windows that the provider measured", () => {
-    const usage = measured("claude", [FIVE_HOURS, { label: "sin medir", status: "allowed" }])
-    expect(usage).toEqual({ id: "claude", name: "Claude", windows: [FIVE_HOURS] })
+describe("the usage rings", () => {
+  it("draws one ring per connected account, each with its own windows", () => {
+    const html = rings(
+      account("claude", { usage: usage([FIVE_HOURS, WEEKLY]) }),
+      account("claude_work", { displayName: "Claude trabajo", usage: usage([WEEKLY]) }),
+      account("codex", { id: "codex", displayName: "Codex", usage: usage([FIVE_HOURS]) }),
+    )
+    expect([...html.matchAll(/aria-label="(Uso de [^"]+)"/g)].map((match) => match[1])).toEqual([
+      "Uso de Claude",
+      "Uso de Claude trabajo",
+      "Uso de Codex",
+    ])
+    expect(dasharrays(html)).toEqual([
+      dash(65, OUTER),
+      dash(20, INNER),
+      dash(20, OUTER),
+      dash(65, OUTER),
+    ])
   })
 
-  it("has nothing to show without a run, without measures or for another provider", () => {
-    expect(usageOf(undefined, [FIVE_HOURS])).toBeNull()
-    expect(usageOf("claude", [])).toBeNull()
-    expect(usageOf("codex", [{ label: "sin medir", status: "allowed" }])).toBeNull()
-    expect(usageOf("otro", [FIVE_HOURS])).toBeNull()
+  it("leaves out the accounts that are off or signed out and the other providers", () => {
+    const known = usage([FIVE_HOURS])
+    expect(
+      rings(
+        account("off", { enabled: false, usage: known }),
+        account("out", { auth: "unauthenticated", usage: known }),
+        account("unsure", { auth: "unknown" }),
+        account("acp", { id: "acp", usage: known }),
+      ),
+    ).toBe("")
   })
-})
 
-describe("UsageCardBody", () => {
-  it("shows the remaining quota of every window and flags the low one", () => {
-    const provider = measured("codex", [FIVE_HOURS, WEEKLY])
-    const html = renderToStaticMarkup(createElement(UsageCardBody, { provider }))
+  it("keeps the ring of an account that could not be checked but has a known value", () => {
+    expect(rings(account("claude", { auth: "unknown", usage: usage([FIVE_HOURS]) }))).toContain(
+      'aria-label="Uso de Claude"',
+    )
+  })
+
+  it("says that there is no data instead of hiding the ring or drawing a number", () => {
+    for (const empty of [
+      account("claude"),
+      account("claude", { usage: usage([{ label: "sin medir", status: "allowed" }]) }),
+    ]) {
+      const html = rings(empty)
+      expect(html).toContain('aria-label="Uso de Claude: sin datos todavía"')
+      expect(dasharrays(html)).toEqual([])
+      expect(card(empty)).toContain("Sin datos todavía")
+      expect(card(empty)).not.toContain("%")
+    }
+  })
+
+  it("marks a value as old by its age or because a window already reset", () => {
+    const reset = { ...FIVE_HOURS, resetsAt: "2026-01-01T11:59:00.000Z" }
+    const aged = account("claude", { usage: usage([FIVE_HOURS], USAGE_OLD_MS + 60_000) })
+    for (const old of [aged, account("claude", { usage: usage([reset]) })]) {
+      expect(rings(old)).toContain('aria-label="Uso de Claude: dato antiguo"')
+      expect(rings(old)).toContain("opacity-50")
+      expect(card(old)).toContain("Dato antiguo")
+    }
+    expect(card(aged)).toContain("hace 16 min")
+    expect(rings(account("claude", { usage: usage([FIVE_HOURS], USAGE_OLD_MS) }))).not.toContain(
+      "antiguo",
+    )
+  })
+
+  it("shows in the card what is left of every window, when it resets and when it was read", () => {
+    const html = card(
+      account("codex", {
+        id: "codex",
+        displayName: "Codex",
+        usage: usage([{ ...FIVE_HOURS, resetsAt: "2026-01-01T14:00:00.000Z" }, WEEKLY], 120_000),
+      }),
+    )
     expect(html).toContain("Uso de Codex")
     expect(html).toContain("65 % restante")
     expect(html).toContain("20 % restante")
+    expect(html).toContain("se restablece")
+    expect(html).toContain("Actualizado hace 2 min")
     expect(html.match(/bg-danger/g)).toHaveLength(1)
   })
-})
 
-describe("UsageRings", () => {
-  it("draws the measured windows of the provider", () => {
-    const usage = measured("claude", [FIVE_HOURS, WEEKLY])
-    const html = renderToStaticMarkup(createElement(UsageRingsView, { usage }))
-    expect(html).toContain('aria-label="Uso de Claude"')
-    expect(dasharrays(html)).toEqual([dash(65, OUTER), dash(20, INNER)])
+  it("asks once at the start and then once per interval until it stops", () => {
+    vi.useFakeTimers()
+    try {
+      const load = vi.fn(async () => undefined)
+      const stop = pollUsage({ load })
+      expect(load).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(USAGE_POLL_MS * 2)
+      expect(load).toHaveBeenCalledTimes(3)
+      stop()
+      vi.advanceTimersByTime(USAGE_POLL_MS * 2)
+      expect(load).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
-  it("draws nothing when no usage is known", () => {
+  it("draws nothing without the desktop bridge", () => {
     expect(renderToStaticMarkup(createElement(UsageRings))).toBe("")
   })
 })

@@ -22,21 +22,23 @@ function Arc({
 }: {
   readonly radius: number
   readonly circumference: number
-  readonly percent: number
+  readonly percent: number | null
 }): JSX.Element {
   return (
     <>
       <circle cx="17" cy="17" r={radius} fill="none" stroke="var(--ink-500)" strokeWidth="2.2" />
-      <circle
-        cx="17"
-        cy="17"
-        r={radius}
-        fill="none"
-        stroke={usageTone(percent)}
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeDasharray={dash(percent, circumference)}
-      />
+      {percent === null ? null : (
+        <circle
+          cx="17"
+          cy="17"
+          r={radius}
+          fill="none"
+          stroke={usageTone(percent)}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeDasharray={dash(percent, circumference)}
+        />
+      )}
     </>
   )
 }
@@ -46,7 +48,7 @@ export function UsageRing({
   secondary,
   children,
 }: {
-  readonly primary: number
+  readonly primary: number | null
   readonly secondary: number | null
   readonly children?: ReactNode
 }): JSX.Element {

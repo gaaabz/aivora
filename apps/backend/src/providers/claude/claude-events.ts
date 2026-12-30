@@ -25,7 +25,7 @@ const WINDOW_LABELS: Readonly<Record<string, string>> = {
   seven_day: "7-day",
   seven_day_opus: "7-day Opus",
   seven_day_sonnet: "7-day Sonnet",
-  seven_day_overage_included: "7-day",
+  seven_day_overage_included: "7-day with overage",
   overage: "Overage",
 }
 

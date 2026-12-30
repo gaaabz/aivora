@@ -8,11 +8,14 @@ const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5
 
 function fakeContents() {
   const sent: unknown[] = []
+  let enabled = false
   const session = Object.assign(new EventEmitter(), {
     isAttached: () => true,
     attach: () => {},
     sendCommand: async (method: string, params: unknown) => {
       sent.push([method, params])
+      if (method === "Page.enable") enabled = true
+      else if (!enabled) throw new Error("No dialog is showing")
       return {}
     },
   })
@@ -23,7 +26,7 @@ function fakeContents() {
   const native = vi.fn()
   contents.on("-cancel-dialogs", native)
   const open = (type: string, message: string) =>
-    session.emit("message", {}, "Page.javascriptDialogOpening", { type, message })
+    enabled && session.emit("message", {}, "Page.javascriptDialogOpening", { type, message })
   return { contents: contents as unknown as WebContents, session, sent, native, open }
 }
 

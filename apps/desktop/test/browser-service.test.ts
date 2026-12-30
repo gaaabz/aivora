@@ -359,6 +359,7 @@ describe("a page with frames and dialogs", () => {
       loader: "loader-1",
       mark: "one",
       signIn: false,
+      checkFails: false,
       farLoaded: true,
     }
     const box = (id: unknown) =>
@@ -410,9 +411,10 @@ describe("a page with frames and dialogs", () => {
         case "DOM.getBoxModel":
           return { model: box(params.backendNodeId) }
         case "Accessibility.getFullAXTree":
+          if (state.checkFails && where === "inner" && params.depth === 1) {
+            throw new Error("Internal error")
+          }
           return { nodes: NODES[where] }
-        case "Accessibility.getRootAXNode":
-          return { node: NODES[where][0] }
         case "DOM.resolveNode":
           return { object: { objectId: `${where}:${String(params.backendNodeId)}` } }
         case "Accessibility.getPartialAXTree": {
@@ -430,7 +432,9 @@ describe("a page with frames and dialogs", () => {
           if (source.includes("scrollIntoView")) {
             return { result: { value: { x: 10, y: 20, reachable: state.reachable } } }
           }
-          if (source.includes("querySelector")) return { result: { value: state.signIn } }
+          if (source.includes("querySelector")) {
+            return { result: { value: state.signIn && where === "inner" } }
+          }
           if (source.includes("elementFromPoint")) {
             const [x = 0] = (params.arguments as { value: number }[]).map(({ value }) => value)
             const id =
@@ -444,8 +448,10 @@ describe("a page with frames and dialogs", () => {
         }
         case "Page.captureScreenshot":
           return { data: "cGljdHVyZQ==" }
-        default:
+        case "Input.dispatchMouseEvent":
           return {}
+        default:
+          throw new Error(`${method} is not known to work without its domain enabled`)
       }
     }
     const contents = {
@@ -564,12 +570,50 @@ describe("a page with frames and dialogs", () => {
     expect(page.mouse()).toEqual([])
   })
 
-  it("does not read a frame that asks for a password", async () => {
+  it("does not read, picture or press a page whose frame asks for a password", async () => {
     const page = framedPage()
+    page.state.farLoaded = false
+    const ref = refOf((await page.look()).nodes, "Ahora no")
+    expect((await page.call("picture")).ok).toBe(true)
     page.state.signIn = true
-    expect(refusalOf(await page.call("snapshot")).code).toBe("sign_in_open")
-    expect(refusalOf(await page.call("picture")).code).toBe("sign_in_open")
+    const point = { captureId: 1, x: 156.8, y: 196 }
+    const calls = [
+      await page.call("snapshot"),
+      await page.call("picture"),
+      await page.call("point", point),
+      await page.call("click_ref", { ref, name: "Ahora no" }),
+      await page.call("click_ref", { ref: CREATE, name: "Crear", x: 10, y: 10 }),
+    ]
+    expect(calls.map((outcome) => refusalOf(outcome).code)).toEqual(calls.map(() => "sign_in_open"))
+    expect(page.sent.filter(({ method }) => method === "Page.captureScreenshot")).toHaveLength(1)
+    expect(page.mouse()).toEqual([])
+  })
+
+  it("only names an allowed frame that could not be checked for a sign-in", async () => {
+    const page = framedPage()
+    page.state.farLoaded = false
+    const ref = refOf((await page.look()).nodes, "Ahora no")
+    expect((await page.call("picture")).ok).toBe(true)
+    page.state.checkFails = true
+    page.sent.length = 0
+    const { nodes } = await page.look()
+    expect(nodes.map(({ role, name }) => [role, name])).toEqual([
+      ["button", "Crear"],
+      ["frame", FAR],
+      ["frame", "https://www.instagram.com"],
+    ])
+    const point = await page.call("point", { captureId: 1, x: 156.8, y: 196 })
+    expect(refusalOf(point).code).toBe("click_refused")
+    const click = await page.call("click_ref", { ref, name: "Ahora no" })
+    expect(refusalOf(click).code).toBe("element_not_found")
+    expect(refusalOf(await page.call("picture")).code).toBe("document_not_allowed")
     expect(page.sent.some(({ method }) => method === "Page.captureScreenshot")).toBe(false)
+    expect(
+      page.sent.filter(
+        ({ method, sessionId }) => method === "Runtime.callFunctionOn" && sessionId !== undefined,
+      ),
+    ).toEqual([])
+    expect(page.mouse()).toEqual([])
   })
 
   it("never takes a picture of a page that shows a foreign document", async () => {

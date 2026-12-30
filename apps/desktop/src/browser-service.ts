@@ -407,8 +407,10 @@ interface PageFrame {
   readonly loaderId: string
   readonly url: string
   readonly origin: string | undefined
+  readonly parent: PageFrame | undefined
   readonly main: boolean
-  readonly allowed: boolean
+  allowed: boolean
+  unchecked: boolean
   readonly sessionId: string | undefined
   readonly ownerSession: string | undefined
 }
@@ -429,6 +431,7 @@ type PointHit = PageHit | { readonly foreign: PageFrame | undefined } | undefine
 
 class PageFrames {
   readonly list: PageFrame[] = []
+  #complete = true
   readonly #contents: WebContents
   readonly #allows: (url: string) => boolean
   readonly #attached: { readonly sessionId: string; readonly parent: string | undefined }[] = []
@@ -460,8 +463,11 @@ class PageFrames {
     await this.#attach()
     await this.#add(undefined, undefined)
     for (const { sessionId, parent } of this.#attached) {
-      await this.#attach(sessionId).catch(() => undefined)
-      await this.#add(sessionId, parent).catch(() => undefined)
+      const missed = () => {
+        this.#complete = false
+      }
+      await this.#attach(sessionId).catch(missed)
+      await this.#add(sessionId, parent).catch(missed)
     }
   }
 
@@ -508,7 +514,9 @@ class PageFrames {
       this.list.push({
         id: frame.id,
         loaderId: frame.loaderId,
-        url: frame.url,
+        url: frame.unreachableUrl === undefined ? frame.url : "",
+        parent,
+        unchecked: false,
         origin: originOf(frame.unreachableUrl ?? address),
         main,
         allowed:
@@ -560,16 +568,16 @@ class PageFrames {
     values: readonly unknown[],
     returnByValue: boolean,
   ): Promise<T | undefined> {
-    const { node } = await send<{ node: AxNode }>(
+    const { nodes } = await send<{ nodes: readonly AxNode[] }>(
       this.#contents,
-      "Accessibility.getRootAXNode",
-      { frameId: frame.id },
+      "Accessibility.getFullAXTree",
+      { frameId: frame.id, depth: 1 },
       frame.sessionId,
     )
     const { object } = await send<{ object: { objectId: string } }>(
       this.#contents,
       "DOM.resolveNode",
-      { backendNodeId: node.backendDOMNodeId },
+      { backendNodeId: nodes[0]?.backendDOMNodeId },
       frame.sessionId,
     )
     return this.#call(frame, object.objectId, source, returnByValue, values)
@@ -596,11 +604,34 @@ class PageFrames {
     return (returnByValue ? result?.value : result?.objectId) as T | undefined
   }
 
-  async signInShown({ strict }: { readonly strict: boolean }): Promise<boolean> {
+  async signInShown(): Promise<boolean> {
     for (const frame of this.list) {
-      if (!frame.allowed || !(await this.visible(frame))) continue
-      const shown = this.callOnDocument(frame, HAS_SIGN_IN, [], true)
-      if ((await (strict ? shown : shown.catch(() => false))) === true) return true
+      if (!frame.allowed) continue
+      const shown = await this.#signInIn(frame)
+      if (shown === true) return true
+      if (shown === undefined) {
+        frame.allowed = false
+        frame.unchecked = true
+      }
+    }
+    return false
+  }
+
+  async #signInIn(frame: PageFrame): Promise<boolean | undefined> {
+    if (frame.main) {
+      const shown = await this.callOnDocument<boolean>(frame, HAS_SIGN_IN, [], true)
+      if (shown === undefined) throw new Error("the page could not be checked for a sign-in")
+      return shown
+    }
+    if (frame.parent?.allowed !== true || !(await this.visible(frame))) return undefined
+    return this.callOnDocument<boolean>(frame, HAS_SIGN_IN, [], true).catch(() => undefined)
+  }
+
+  async showsUnread(): Promise<boolean> {
+    if (!this.#complete) return true
+    for (const frame of this.list) {
+      const unread = frame.unchecked || (!frame.allowed && /^https?:/.test(frame.url))
+      if (unread && (await this.visible(frame))) return true
     }
     return false
   }
@@ -1026,7 +1057,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     const frames = framesOf(host, page.contents)
     try {
       await frames.open()
-      if (await frames.signInShown({ strict: false })) return signInRefusal("snapshot")
+      if (await frames.signInShown()) return signInRefusal("snapshot")
       const read = await readFrames(page.contents, frames, memory)
       if (host.signInOpen()) return signInRefusal("snapshot")
       if (call.abandoned) return notOpen("snapshot")
@@ -1114,16 +1145,13 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     const frames = framesOf(host, contents)
     try {
       await frames.open()
-      if (await frames.signInShown({ strict: true })) return signInRefusal("picture")
-      for (const frame of frames.list) {
-        if (!frame.allowed && /^https?:/.test(frame.url) && (await frames.visible(frame))) {
-          return refusal(
-            "picture",
-            "document_not_allowed",
-            "the page shows a frame of another origin",
-          )
-        }
-      }
+      if (await frames.signInShown()) return signInRefusal("picture")
+      const unread = refusal(
+        "picture",
+        "document_not_allowed",
+        "the page shows a frame of another origin, or one that could not be checked",
+      )
+      if (await frames.showsUnread()) return unread
       const view = (await evaluate(contents, PICTURE_VIEW)) as PictureView
       const scale = Math.min(1, MAX_PICTURE_SIDE / Math.max(view.width, view.height))
       const { data } = await send<{ data: string }>(contents, "Page.captureScreenshot", {
@@ -1141,10 +1169,11 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       if (
         host.signInOpen() ||
         (await evaluate(contents, SIGN_IN_CHECK)) ||
-        (await frames.signInShown({ strict: true }))
+        (await frames.signInShown())
       ) {
         return signInRefusal("picture")
       }
+      if (await frames.showsUnread()) return unread
       if (after.mark !== view.mark) {
         return refusal("picture", "stale_capture", "the page moved: try again")
       }
@@ -1192,6 +1221,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     const frames = framesOf(host, contents)
     try {
       await frames.open()
+      if (await frames.signInShown()) return signInRefusal("point")
       const hit = await frames.hitAt(x, y)
       if (hit === undefined || !("frame" in hit)) return nothing
       const node = await frames.nodeOf(hit, ACTION_OF)
@@ -1287,12 +1317,12 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     let kept = false
     try {
       await frames.open()
+      if (await frames.signInShown()) return no(signInRefusal(operation))
       const frame = frames.list.find(
         ({ id, loaderId, allowed }) =>
           allowed && id === element.frameId && loaderId === element.loaderId,
       )
       if (frame === undefined || !(await named(element.backendNodeId, frame.sessionId))) return gone
-      if (await frames.signInShown({ strict: false })) return no(signInRefusal(operation))
       kept = true
       return {
         ok: true,
@@ -1319,15 +1349,19 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     const memory = memoryOf(contents)
     const own = target.frames === undefined ? framesOf(host, contents) : undefined
     const frames = target.frames ?? (own as PageFrames)
+    const openOwn = async (): Promise<BrowserOutcome | undefined> => {
+      if (own === undefined) return undefined
+      await own.open()
+      return (await own.signInShown()) ? signInRefusal(operation) : undefined
+    }
     const cover = async (x: number, y: number) => {
-      const said = await Promise.resolve(frames.list.length === 0 ? own?.open() : undefined)
-        .then(() => coverOf(memory, frames, x, y))
-        .catch(() => "another element")
+      const said = await coverOf(memory, frames, x, y).catch(() => "another element")
       return { refused: covered(operation, url, said) }
     }
     try {
       if (at !== undefined) {
-        await own?.open()
+        const stopped = await openOwn()
+        if (stopped !== undefined) return { refused: stopped }
         const hit = await frames.hitAt(at.x, at.y)
         const found =
           hit !== undefined && "frame" in hit ? await frames.nodeOf(hit, ACTION_OF) : undefined
@@ -1345,7 +1379,10 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         }
       }
       if (frame === undefined && spot.reachable === true) return { x: spot.x, y: spot.y }
-      if (frame === undefined) return await cover(spot.x, spot.y)
+      if (frame === undefined) {
+        const stopped = await openOwn().catch(() => covered(operation, url, "another element"))
+        return stopped === undefined ? await cover(spot.x, spot.y) : { refused: stopped }
+      }
       const box = await frames.boxOf(frame)
       if (box === undefined) {
         return {

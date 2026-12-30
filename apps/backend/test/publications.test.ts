@@ -23,6 +23,7 @@ import {
   closesDialog,
   confirmationProblem,
   isAccepting,
+  isJobDialog,
   normalized,
   publishesElsewhere,
 } from "../src/publications/page-reading.ts"
@@ -597,6 +598,92 @@ describe("the dialogs of Meta", () => {
     job.page.extra = notice("Un cambio", [["Entendido", ACCEPT]])
     job.start()
     expect((await job.ended()).reason).toContain("«Un cambio»")
+  })
+
+  const calendar = (title: string): BrowserSnapshotNode[] => [
+    { role: "dialog", name: title, dialog: 1, states: ["modal"] },
+    { role: "button", name: "Mes siguiente", ref: 31, dialog: 1 },
+    { role: "gridcell", name: "23", ref: DAY, dialog: 1 },
+    { role: "button", name: "Aceptar", ref: ACCEPT, dialog: 1 },
+    { role: "button", name: "Eliminar", ref: 32, dialog: 1 },
+    { role: "button", name: "Publicar también en Instagram", ref: 33, dialog: 1 },
+    { role: "button", name: "Publicar", ref: 34, dialog: 1 },
+  ]
+  const DAY = 30
+
+  it("picks a day of the calendar of a scheduled piece, under the other rules", async () => {
+    const job = setup(
+      async (act) => {
+        await prepare(act)
+        job.page.extra = calendar("")
+        await act("look")
+        for (const ref of [ACCEPT, 32, 33, 34]) {
+          expect((await act("click", { ref })).ok).toBe(false)
+        }
+        expect((await act("click", { ref: DAY, final: true })).ok).toBe(false)
+        expect((await act("click", { ref: 31 })).ok).toBe(true)
+        expect((await act("click", { ref: DAY })).ok).toBe(true)
+        expect(job.finals()).toBe(0)
+        job.page.extra = []
+        await act("look")
+        expect((await act("click", { ref: PLAN, final: true })).ok).toBe(true)
+        await act("look")
+        await act("report_result", { confirmation: PLANNED })
+      },
+      { now: NOW },
+    )
+    job.page.confirmation = PLANNED
+    job.start()
+    expect((await job.ended()).status).toBe("scheduled_in_meta")
+    const pressed = job.page.calls.filter(({ operation }) => operation === "click_ref")
+    expect(pressed.map(({ args }) => (args as { ref: number }).ref)).toEqual([31, DAY, PLAN])
+  })
+
+  it("lets the agent close the calendar of a scheduled piece as often as it needs", async () => {
+    const job = setup(
+      async (act) => {
+        for (let turn = 0; turn < 3; turn += 1) {
+          job.page.extra = [
+            ...calendar("Elige una fecha"),
+            { role: "button", name: "Cerrar", ref: NOT_NOW, dialog: 1 },
+          ]
+          await act("look")
+          expect((await act("click", { ref: NOT_NOW })).ok).toBe(true)
+          job.page.extra = []
+          expect((await act("look")).ok).toBe(true)
+        }
+        await act("stop_publication", { reason: "Fin." })
+      },
+      { now: NOW },
+    )
+    job.start()
+    expect((await job.ended()).reason).not.toContain("vuelve a salir")
+  })
+
+  it("does not take a calendar for part of a piece published now", async () => {
+    const job = setup(async (act) => {
+      await act("look")
+      expect((await act("click", { ref: DAY })).text).toContain("over")
+    })
+    job.page.extra = calendar("Elige una fecha").slice(0, 3)
+    job.start()
+    const ended = await job.ended()
+    expect(ended.status).toBe("stopped")
+    expect(ended.reason).toContain("«Elige una fecha»")
+    expect(job.page.calls.filter(({ operation }) => operation === "click_ref")).toEqual([])
+  })
+
+  it.each([
+    ["Elige una fecha", true],
+    ["Fecha y hora", true],
+    ["Select date and time", true],
+    ["Fecha de publicación", true],
+    ["Choose a time-limited offer", false],
+    ["Prueba nuestro calendario", false],
+  ])("knows whether «%s» is about the date", (title, date) => {
+    const dialog = { id: 1, title, modal: true, nodes: [] }
+    expect(isJobDialog(dialog, "schedule")).toBe(date)
+    expect(isJobDialog(dialog, "now")).toBe(false)
   })
 
   it("stops when a dialog comes back after being closed twice", async () => {

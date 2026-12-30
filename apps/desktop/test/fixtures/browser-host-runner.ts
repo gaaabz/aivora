@@ -1431,6 +1431,18 @@ async function dialogsEvidence(): Promise<Record<string, unknown>> {
       return (await look()).nodes.find((entry) => entry.ref === ref)?.name ?? "nothing"
     }
     const points = [await at(60, 40), await at(40, 220), await at(60, 360)]
+    const inner = host.webContents?.mainFrame.frames.find(({ url }) =>
+      url.endsWith("/dialog-frame"),
+    )
+    await inner?.executeJavaScript(
+      `document.body.insertAdjacentHTML("beforeend", '<input id="pass" type="password">')`,
+    )
+    const signIn: string[] = []
+    for (const operation of ["snapshot", "picture"] as const) {
+      const { answer } = await serve(operation, {})
+      signIn.push(answer.ok ? "answered" : answer.refusal.code)
+    }
+    await inner?.executeJavaScript(`document.getElementById("pass").remove()`)
     const held = await pressUntil("Retener", "Retenido")
     const { answer: leaving } = await serve("navigate", { url: `${allowed.origin}/` })
     const stayed = {
@@ -1451,6 +1463,7 @@ async function dialogsEvidence(): Promise<Record<string, unknown>> {
       confirmed,
       shot,
       points,
+      signIn,
       held,
       stayed,
       listeners: host.webContents?.debugger.listenerCount("message"),

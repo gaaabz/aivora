@@ -20,6 +20,8 @@ const ELSEWHERE_LABEL =
   /\b(publicar|publica|compartir|comparte|post|publish|share)\b.*\b(tambien|also|as well)\b|\b(tambien|also)\b.*\b(publicar|publica|compartir|comparte|post|publish|share|en|on|to)\b/
 const JOB_TITLE =
   /^((crear|nueva|editar) (publicacion|reel|foto|video)|(create|new|edit) (a )?(new )?(post|reel|photo|video)|(programar|schedule)( (la |tu |your )?(publicacion|reel|post))?|(configuracion|opciones|ajustes) de( la)? publicacion|post (settings|options)|(agregar|anadir|subir|seleccionar|add|upload|select) (fotos?|videos?|archivos?|photos?|files?|media)( (o|y|or|and|\/) (fotos?|videos?|photos?))?)$/
+const CALENDAR_TITLE =
+  /^((elegir|elige|seleccionar|selecciona|escoger|escoge|cambiar|editar|choose|select|pick|set|change|edit) ((la|una|el|un|tu|a|the|your) )?)?(fecha|hora|dia|date|time|day)( (y|and|&) ((la|una|the|a) )?(hora|time))?( (de|para|for|of) ((la|tu|the|your) )?(publicacion|programacion|post|reel))?$|^(calendario|calendar|(date|time) picker)$/
 const SECURITY_NOTICE =
   /captcha|no soy un robot|not a robot|(control|comprobacion|verificacion) de seguridad|security check|confirma(r)? (tu|que|la) (identidad|eres|cuenta)|confirm (your identity|it.s you)|verify your (identity|account)|verifica(r)? tu (identidad|cuenta)|two-factor|en dos pasos|codigo de (verificacion|seguridad|inicio)|(security|verification|login) code|unusual (activity|login)|actividad (inusual|sospechosa)|automated behavio|comportamiento automatizado|temporarily (blocked|restricted)|bloque(o|ado|ada) temporal/
 const FAILED_TEXT =
@@ -94,8 +96,16 @@ export function isJobTitle(title: string): boolean {
   return JOB_TITLE.test(normalized(title))
 }
 
-export function isJobDialog({ title, nodes }: OpenDialog): boolean {
-  return isJobTitle(title) || nodes.some(isField)
+export function isCalendar({ title, nodes }: OpenDialog): boolean {
+  return CALENDAR_TITLE.test(normalized(title)) || nodes.some(({ role }) => role === "gridcell")
+}
+
+export function isJobDialog(dialog: OpenDialog, mode: PublicationMode): boolean {
+  return (
+    isJobTitle(dialog.title) ||
+    dialog.nodes.some(isField) ||
+    (mode === "schedule" && isCalendar(dialog))
+  )
 }
 
 export function closesDialog({ role, name, url }: BrowserSnapshotNode, title: string): boolean {
@@ -115,10 +125,10 @@ export function publishesElsewhere(node: BrowserSnapshotNode): boolean {
   return !isField(node) && on !== true && ELSEWHERE_LABEL.test(normalized(node.name))
 }
 
-export function onlyAccepts(dialog: OpenDialog): boolean {
+export function onlyAccepts(dialog: OpenDialog, mode: PublicationMode): boolean {
   const usable = dialog.nodes.filter(({ ref }) => ref !== undefined)
   return (
-    !isJobDialog(dialog) &&
+    !isJobDialog(dialog, mode) &&
     usable.some((node) => isAccepting(node) || isForbidden(node) || publishesElsewhere(node)) &&
     !usable.some((node) => closesDialog(node, dialog.title))
   )

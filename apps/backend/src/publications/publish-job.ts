@@ -24,6 +24,7 @@ import {
   confirmationProblem,
   hasSecurityNotice,
   isAccepting,
+  isCalendar,
   isField,
   isForbidden,
   isJobDialog,
@@ -462,7 +463,7 @@ export class PublishJob implements AgentTools {
       }
     }
     if (this.#sent) return
-    const stuck = this.#dialogs.find((dialog) => dialog.modal && onlyAccepts(dialog))
+    const stuck = this.#dialogs.find((dialog) => dialog.modal && onlyAccepts(dialog, this.mode))
     if (stuck !== undefined) this.#stopForDialog(stuck)
   }
 
@@ -578,7 +579,7 @@ export class PublishJob implements AgentTools {
     const accepts = node.dialog !== undefined && isAccepting(node)
     if (!accepts && !isForbidden(node) && !publishesElsewhere(node)) return
     const dialog = this.#dialogOf(node)
-    if (dialog !== undefined && onlyAccepts(dialog)) this.#stopForDialog(dialog)
+    if (dialog !== undefined && onlyAccepts(dialog, this.mode)) this.#stopForDialog(dialog)
     throw new Refused("That element is not part of this job.")
   }
 
@@ -594,7 +595,7 @@ export class PublishJob implements AgentTools {
       return this.#close(node, dialog, place)
     }
     this.#requireHarmless(node)
-    if (dialog !== undefined && !isJobDialog(dialog)) {
+    if (dialog !== undefined && !isJobDialog(dialog, this.mode)) {
       if (!dialog.nodes.some((inner) => closesDialog(inner, dialog.title))) {
         this.#stopForDialog(dialog)
       }
@@ -629,10 +630,11 @@ export class PublishJob implements AgentTools {
 
   async #close(
     node: BrowserSnapshotNode,
-    { title }: OpenDialog,
+    dialog: OpenDialog,
     place: Place | undefined,
   ): Promise<string> {
-    const notice = !isJobTitle(title)
+    const { title } = dialog
+    const notice = !isJobTitle(title) && !(this.mode === "schedule" && isCalendar(dialog))
     const closings = notice ? this.#closingsOf(normalized(title)) : { count: 0, gone: false }
     if (closings.count >= DIALOG_CLOSINGS) this.#stopForRepeated(title)
     const outcome = await this.#attempt(CLICK, { ref: node.ref, name: node.name, ...place })

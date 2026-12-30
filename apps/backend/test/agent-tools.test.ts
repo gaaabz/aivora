@@ -48,6 +48,7 @@ let lotes: LotesStore
 let tasks: TasksStore
 let library: LibraryStore
 let edited: readonly string[]
+let graph: string
 let mixed: readonly string[]
 let stillReport: string | undefined
 let levels: string
@@ -73,6 +74,9 @@ const converter: MediaConverter = {
           return
         }
         edited = args
+        graph = args.includes("graph.txt")
+          ? readFileSync(join(folder as string, "graph.txt"), "utf8")
+          : ""
         const output = args.at(-1)?.replace("file:", "") as string
         if (output === "mix.wav") {
           mixed = args
@@ -1031,7 +1035,8 @@ describe("design tools", () => {
   it("serves its video page and the reviewed third-party documents by id only", async () => {
     const { body } = await call("read_video_skill", {})
     expect(body.guide).toContain("gsap.timeline({ paused: true })")
-    expect(body.guide.length).toBeLessThan(10_000)
+    expect(body.guide).toContain("## 5. Reel of a person talking")
+    expect(body.guide.length).toBeLessThan(12_500)
     const ids: string[] = body.documents.map(({ id }: { id: string }) => id)
     expect(ids).toContain("motion-doctrine")
     for (const id of ids) {
@@ -1175,6 +1180,67 @@ describe("video editing tools", () => {
       expect.stringContaining("emojis"),
     ])
     expect(edited.join(" ")).toContain("ass=filename=subtitles.ass")
+  })
+
+  it("zooms and covers the picture with material of the client, and says what did not fit", async () => {
+    const videoId = await clip()
+    const photo = await library.add(sol, "pan.png", Readable.from([realPng(1200, 1600)]))
+    const { ok, body } = await call("edit_video", {
+      name: "Reel",
+      clips: [
+        { videoId, start: 1, end: 3 },
+        { videoId, start: 4, end: 6, transition: "dissolve" },
+      ],
+      shape: "9:16",
+      zooms: [
+        { start: 0, end: 1.5, x: 0.5, y: 0.35 },
+        { start: 9, end: 12, kind: "cut" },
+      ],
+      shots: [{ mediaId: photo.file.id, start: 2, end: 9, place: "bottom" }],
+    })
+    expect(ok).toBe(true)
+    expect(body).toMatchObject({
+      seconds: 4,
+      zoomsShown: 1,
+      shotsShown: 1,
+      from: ["clip.mp4", "pan.png"],
+    })
+    expect(body.movesNotes).toEqual([
+      expect.stringContaining("en el segundo 4: 2."),
+      expect.stringContaining("terminan con el vídeo"),
+      expect.stringContaining("resolución del original"),
+    ])
+    expect(edited).toContain("-/filter_complex")
+    expect(graph).toContain("perspective=")
+    expect(graph).toContain("loop=loop=59:size=1")
+    expect(readdirSync(join(dir, "video-jobs"))).toEqual([])
+  })
+
+  it("names the wrong field of a zoom, a support shot or a transition", async () => {
+    const videoId = await clip()
+    edited = []
+    const refused = async (input: object, field: string) =>
+      expect(
+        (await call("edit_video", { name: "Reel", clips: [{ videoId }], ...input })).body,
+      ).toMatchObject({ field })
+    const zoom = { start: 0, end: 2 }
+    const shot = { mediaId: videoId, start: 0, end: 2 }
+    await refused({ clips: [{ videoId, transition: "slide" }] }, "clips[0].transition")
+    await refused({ clips: [{ videoId }, { videoId, transition: "x" }] }, "clips[1].transition")
+    await refused({ zooms: [{ ...zoom, end: 0.2 }] }, "zooms[0].end")
+    await refused({ zooms: [{ ...zoom, scale: 3 }] }, "zooms[0].scale")
+    await refused({ zooms: [{ ...zoom, x: 2 }] }, "zooms[0].x")
+    await refused({ zooms: [{ ...zoom, kind: "spin" }] }, "zooms[0].kind")
+    await refused({ zooms: [zoom, { start: 1, end: 3 }] }, "zooms[1]")
+    await refused({ zooms: Array.from({ length: 41 }, () => zoom) }, "zooms")
+    await refused({ shots: [{ ...shot, mediaId: "../photo" }] }, "shots[0].mediaId")
+    await refused({ shots: [{ ...shot, end: 20 }] }, "shots[0].end")
+    await refused({ shots: [{ ...shot, end: 9 }] }, "shots[0].end")
+    await refused({ shots: [{ ...shot, from: 7 }] }, "shots[0].from")
+    await refused({ shots: [{ ...shot, place: "corner" }] }, "shots[0].place")
+    await refused({ shots: [shot, shot] }, "shots[1]")
+    await refused({ shots: Array.from({ length: 21 }, () => shot) }, "shots")
+    expect(edited).toEqual([])
   })
 
   it("takes only known values, never FFmpeg arguments or paths", async () => {

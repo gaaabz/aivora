@@ -24,7 +24,7 @@ export const TEXT_ANIMATIONS = ["fade", "slide", "pop", "none"] as const
 const ALIGNMENT = { top: 8, center: 5, bottom: 2 } as const
 const STYLE = "Text"
 const ANIMATED = 0.3
-const LEAST_SHOWN = 0.5
+export const LEAST_SHOWN = 0.5
 const UNDER_FIXED = 3.2
 const UNDER_WORDS = 2.7
 

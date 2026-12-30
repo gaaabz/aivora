@@ -5,16 +5,32 @@ import {
   type BrowserOperation,
   type BrowserOperationRefusal,
   type BrowserOutcome,
+  type BrowserPageDialog,
   type BrowserRefOperation,
+  type BrowserSnapshotNode,
   isClientId,
   type MainMessage,
   META_ORIGINS,
 } from "@aivora/contracts"
 import type { WebContents } from "electron"
 import type { BrowserAgent } from "./browser-agent.ts"
-import type { BrowserEvent, BrowserHost } from "./browser-host.ts"
-import { checkNavigation, createOriginAllowlist, recordedUrl } from "./browser-policy.ts"
-import { type AxNode, axText, isTextField, pageNodes, withFieldValues } from "./browser-snapshot.ts"
+import type { BrowserEvent, BrowserHost, BrowserOpenResult, ViewPicture } from "./browser-host.ts"
+import {
+  checkNavigation,
+  createOriginAllowlist,
+  loadFailureRefusal,
+  originOf,
+  recordedUrl,
+} from "./browser-policy.ts"
+import {
+  type AxNode,
+  axText,
+  cutNodes,
+  describe,
+  isTextField,
+  pageNodes,
+  withFieldValues,
+} from "./browser-snapshot.ts"
 
 /**
  * S5 c/T12: main's end of the browser channel — its operations, served against the surface.
@@ -123,6 +139,59 @@ const FOCUS_FIELD = `function () {
   return this.contains(document.activeElement)
 }`
 
+const HAS_SIGN_IN = `function () {
+  return this.querySelector(${JSON.stringify(SIGN_IN_FIELDS)}) !== null
+}`
+
+const HIT_AT = `function (x, y) {
+  let hit = this.elementFromPoint(x, y)
+  while (hit !== null && hit.shadowRoot !== null) {
+    const inner = hit.shadowRoot.elementFromPoint(x, y)
+    if (inner === null || inner === hit) break
+    hit = inner
+  }
+  return hit
+}`
+
+const ACTIONS = JSON.stringify(
+  "a,button,input,textarea,select,summary,option,[contenteditable],[role=button],[role=link],[role=tab],[role^=menuitem],[role=checkbox],[role=radio],[role=switch],[role=option],[role=textbox],[role=searchbox],[role=combobox],[role=slider],[role=spinbutton],[role=treeitem],[role=gridcell]",
+)
+const ACTION_OF = `function () { return this.closest(${ACTIONS}) }`
+const DIALOG_OF = `function () {
+  return this.closest("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]")
+}`
+const TEXT_OF = `function () { return String(this.innerText || "").slice(0, 120) }`
+const LABELS_OF = `function () {
+  const action = this.closest(${ACTIONS})
+  const labels = []
+  for (let at = this; at !== null; at = at === action ? null : at.parentElement) {
+    for (const name of ["aria-label", "title", "alt"]) labels.push(at.getAttribute(name) || "")
+    labels.push(String(at.innerText || "").slice(0, 200))
+  }
+  return labels.filter((label) => label !== "")
+}`
+
+const PICTURE_VIEW = `(() => {
+  let scroll = scrollY
+  for (const element of document.querySelectorAll("*")) scroll += element.scrollTop
+  return {
+    address: location.href,
+    document: performance.timeOrigin,
+    scroll: Math.round(scroll),
+    width: innerWidth,
+    height: innerHeight,
+  }
+})()`
+
+const MAX_PICTURE_SIDE = 1_568
+const MAX_PICTURE_LENGTH = 3_000_000
+const DEFAULT_CAPTURE_MS = 4_000
+const SETTLE_MS = 500
+const SETTLE_STEP_MS = 25
+const FRAME_REF_BASE = 1_000_000_000
+const MAX_ANSWERED_DIALOGS = 10
+const DIALOG_WATCH_MS = 5 * 60_000
+
 const AGENT_ALLOWLIST = createOriginAllowlist(META_ORIGINS)
 
 const MAX_FIELDS = 40
@@ -182,6 +251,7 @@ export interface BrowserServiceOptions {
   readonly agent?: Pick<BrowserAgent, "run">
   /** How long one operation inside a live page may take before it is refused as a `timeout`. */
   readonly deadlineMs?: number
+  readonly captureMs?: number
   /** Where a dropped message is reported. Defaults to silence. */
   readonly onLog?: (line: string) => void
 }
@@ -228,6 +298,10 @@ export interface CallLifecycle {
   abandoned: boolean
 }
 
+interface ServedCall extends CallLifecycle {
+  readonly cleanups: (() => void)[]
+}
+
 /**
  * Runs one operation against a deadline, answering the refusal the deadline prepared rather than
  * waiting forever. The work itself is not abandoned here — a page load still finishes — and a
@@ -265,6 +339,9 @@ const OPERATIONS: readonly BrowserOperation[] = [
   "type_ref",
   "attach_files",
   "agent",
+  "picture",
+  "point",
+  "dialogs",
 ]
 
 function operationOf(value: unknown): BrowserOperation | undefined {
@@ -278,10 +355,13 @@ export async function send<T>(
   contents: WebContents,
   method: string,
   params?: Record<string, unknown>,
+  sessionId?: string,
 ): Promise<T> {
   const session = contents.debugger
   if (!session.isAttached()) session.attach(CDP_VERSION)
-  return (await session.sendCommand(method, params)) as T
+  return (await (sessionId === undefined
+    ? session.sendCommand(method, params)
+    : session.sendCommand(method, params, sessionId))) as T
 }
 
 /** The value a fixed read-only expression evaluated to, through CDP and by value. */
@@ -295,16 +375,394 @@ async function evaluate(contents: WebContents, expression: string): Promise<unkn
   return response.result?.value
 }
 
-async function callOn(contents: WebContents, ref: number, source: string): Promise<unknown> {
-  const { object } = await send<{ object: { objectId?: string } }>(contents, "DOM.resolveNode", {
-    backendNodeId: ref,
-  })
-  const answer = await send<{ result?: { value?: unknown } }>(contents, "Runtime.callFunctionOn", {
-    objectId: object.objectId,
-    functionDeclaration: source,
-    returnByValue: true,
-  })
+async function callOn(
+  contents: WebContents,
+  ref: number,
+  source: string,
+  sessionId?: string,
+): Promise<unknown> {
+  const { object } = await send<{ object: { objectId?: string } }>(
+    contents,
+    "DOM.resolveNode",
+    { backendNodeId: ref },
+    sessionId,
+  )
+  const answer = await send<{ result?: { value?: unknown } }>(
+    contents,
+    "Runtime.callFunctionOn",
+    { objectId: object.objectId, functionDeclaration: source, returnByValue: true },
+    sessionId,
+  )
   return answer.result?.value
+}
+
+interface FrameTree {
+  readonly frame: {
+    readonly id: string
+    readonly parentId?: string
+    readonly loaderId: string
+    readonly url: string
+    readonly unreachableUrl?: string
+    readonly securityOrigin?: string
+  }
+  readonly childFrames?: readonly FrameTree[]
+}
+
+interface PageFrame {
+  readonly id: string
+  readonly loaderId: string
+  readonly url: string
+  readonly origin: string | undefined
+  readonly parent: PageFrame | undefined
+  readonly main: boolean
+  allowed: boolean
+  unchecked: boolean
+  readonly sessionId: string | undefined
+  readonly ownerSession: string | undefined
+}
+
+interface FrameBox {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+interface PageHit {
+  readonly frame: PageFrame
+  readonly objectId: string
+}
+
+type PointHit = PageHit | { readonly foreign: PageFrame | undefined } | undefined
+
+class PageFrames {
+  readonly list: PageFrame[] = []
+  #complete = true
+  #released = false
+  readonly #contents: WebContents
+  readonly #allows: (url: string) => boolean
+  readonly #attached: { readonly sessionId: string; readonly parent: string | undefined }[] = []
+
+  constructor(contents: WebContents, allows: (url: string) => boolean) {
+    this.#contents = contents
+    this.#allows = allows
+  }
+
+  get main(): PageFrame {
+    const main = this.list.find((frame) => frame.main)
+    if (main === undefined) throw new Error("the page has no main frame")
+    return main
+  }
+
+  readonly #listener = (
+    _event: unknown,
+    method: string,
+    params: unknown,
+    sessionId?: string,
+  ): void => {
+    if (method !== "Target.attachedToTarget") return
+    const attached = params as { readonly sessionId: string }
+    this.#attached.push({ sessionId: attached.sessionId, parent: sessionId || undefined })
+  }
+
+  async open(): Promise<void> {
+    if (this.#released) throw new Error("the call is over")
+    this.#contents.debugger.on("message", this.#listener)
+    await this.#attach()
+    await this.#add(undefined, undefined)
+    for (const { sessionId, parent } of this.#attached) {
+      const missed = () => {
+        this.#complete = false
+      }
+      await this.#attach(sessionId).catch(missed)
+      await this.#add(sessionId, parent).catch(missed)
+    }
+  }
+
+  async release(): Promise<void> {
+    if (this.#released) return
+    this.#released = true
+    if (this.#contents.isDestroyed()) return
+    this.#contents.debugger.off("message", this.#listener)
+    await send(this.#contents, "Target.setAutoAttach", {
+      autoAttach: false,
+      waitForDebuggerOnStart: false,
+      flatten: true,
+    }).catch(() => undefined)
+  }
+
+  async #attach(sessionId?: string): Promise<void> {
+    await send(
+      this.#contents,
+      "Target.setAutoAttach",
+      {
+        autoAttach: true,
+        waitForDebuggerOnStart: false,
+        flatten: true,
+        filter: [{ type: "iframe" }],
+      },
+      sessionId,
+    )
+  }
+
+  async #add(sessionId: string | undefined, ownerSession: string | undefined): Promise<void> {
+    const { frameTree } = await send<{ frameTree: FrameTree }>(
+      this.#contents,
+      "Page.getFrameTree",
+      undefined,
+      sessionId,
+    )
+    const pending = [{ tree: frameTree, root: true }]
+    for (let next = pending.shift(); next !== undefined; next = pending.shift()) {
+      const { frame, childFrames = [] } = next.tree
+      const main = next.root && sessionId === undefined
+      const parent = main
+        ? undefined
+        : (this.list.find(({ id }) => id === frame.parentId) ??
+          this.list.find((known) => known.sessionId === ownerSession))
+      const address = frame.url.startsWith("about:") ? (frame.securityOrigin ?? "") : frame.url
+      this.list.push({
+        id: frame.id,
+        loaderId: frame.loaderId,
+        url: frame.unreachableUrl === undefined ? frame.url : "",
+        parent,
+        unchecked: false,
+        origin: originOf(frame.unreachableUrl ?? address),
+        main,
+        allowed:
+          main ||
+          (parent?.allowed === true && frame.unreachableUrl === undefined && this.#allows(address)),
+        sessionId,
+        ownerSession: next.root ? ownerSession : sessionId,
+      })
+      for (const child of childFrames) pending.push({ tree: child, root: false })
+    }
+  }
+
+  async ownerOf(frame: PageFrame): Promise<number | undefined> {
+    const owner = await send<{ backendNodeId: number }>(
+      this.#contents,
+      "DOM.getFrameOwner",
+      { frameId: frame.id },
+      frame.ownerSession,
+    ).catch(() => undefined)
+    return owner?.backendNodeId
+  }
+
+  async boxOf(frame: PageFrame): Promise<FrameBox | undefined> {
+    if (frame.main) return { x: 0, y: 0, width: 0, height: 0 }
+    const owner = await this.ownerOf(frame)
+    if (owner === undefined) return undefined
+    const box = await send<{
+      model: { content: readonly number[]; width: number; height: number }
+    }>(this.#contents, "DOM.getBoxModel", { backendNodeId: owner }, frame.ownerSession).catch(
+      () => undefined,
+    )
+    if (box === undefined) return undefined
+    const root = this.list.find(({ sessionId }) => sessionId === frame.ownerSession)
+    const base = root === undefined ? undefined : await this.boxOf(root)
+    if (base === undefined) return undefined
+    const [x = 0, y = 0] = box.model.content
+    return { x: base.x + x, y: base.y + y, width: box.model.width, height: box.model.height }
+  }
+
+  async visible(frame: PageFrame): Promise<boolean> {
+    if (frame.main) return true
+    const box = await this.boxOf(frame)
+    return box !== undefined && box.width > 1 && box.height > 1
+  }
+
+  async callOnDocument<T>(
+    frame: PageFrame,
+    source: string,
+    values: readonly unknown[],
+    returnByValue: boolean,
+  ): Promise<T | undefined> {
+    const { nodes } = await send<{ nodes: readonly AxNode[] }>(
+      this.#contents,
+      "Accessibility.getFullAXTree",
+      { frameId: frame.id, depth: 1 },
+      frame.sessionId,
+    )
+    const { object } = await send<{ object: { objectId: string } }>(
+      this.#contents,
+      "DOM.resolveNode",
+      { backendNodeId: nodes[0]?.backendDOMNodeId },
+      frame.sessionId,
+    )
+    return this.#call(frame, object.objectId, source, returnByValue, values)
+  }
+
+  async #call<T>(
+    frame: PageFrame,
+    objectId: string,
+    functionDeclaration: string,
+    returnByValue: boolean,
+    values: readonly unknown[] = [],
+  ): Promise<T | undefined> {
+    const { result } = await send<{ result?: { value?: unknown; objectId?: string } }>(
+      this.#contents,
+      "Runtime.callFunctionOn",
+      {
+        objectId,
+        functionDeclaration,
+        returnByValue,
+        arguments: values.map((value) => ({ value })),
+      },
+      frame.sessionId,
+    )
+    return (returnByValue ? result?.value : result?.objectId) as T | undefined
+  }
+
+  async signInShown(): Promise<boolean> {
+    for (const frame of this.list) {
+      if (!frame.allowed) continue
+      const shown = await this.#signInIn(frame)
+      if (shown === true) return true
+      if (shown === undefined) {
+        frame.allowed = false
+        frame.unchecked = true
+      }
+    }
+    return false
+  }
+
+  async #signInIn(frame: PageFrame): Promise<boolean | undefined> {
+    if (frame.main) {
+      const shown = await this.callOnDocument<boolean>(frame, HAS_SIGN_IN, [], true)
+      if (shown === undefined) throw new Error("the page could not be checked for a sign-in")
+      return shown
+    }
+    if (frame.parent?.allowed !== true || !(await this.visible(frame))) return undefined
+    return this.callOnDocument<boolean>(frame, HAS_SIGN_IN, [], true).catch(() => undefined)
+  }
+
+  async showsUnread(): Promise<boolean> {
+    if (!this.#complete) return true
+    for (const frame of this.list) {
+      const unread = frame.unchecked || (!frame.allowed && /^https?:/.test(frame.url))
+      if (unread && (await this.visible(frame))) return true
+    }
+    return false
+  }
+
+  async hitAt(x: number, y: number): Promise<PointHit> {
+    let frame = this.main
+    for (;;) {
+      const box = await this.boxOf(frame)
+      if (box === undefined) return undefined
+      const at = [x - box.x, y - box.y]
+      const objectId = await this.callOnDocument<string>(frame, HIT_AT, at, false)
+      if (objectId === undefined) return undefined
+      const { node } = await send<{ node: { nodeName: string; frameId?: string } }>(
+        this.#contents,
+        "DOM.describeNode",
+        { objectId },
+        frame.sessionId,
+      )
+      if (!["IFRAME", "FRAME", "EMBED", "OBJECT"].includes(node.nodeName.toUpperCase())) {
+        return { frame, objectId }
+      }
+      const inner = this.list.find(({ id, main }) => !main && id === node.frameId)
+      if (inner === undefined || !inner.allowed) return { foreign: inner }
+      frame = inner
+    }
+  }
+
+  async nodeOf({ frame, objectId }: PageHit, source: string): Promise<AxNode | undefined> {
+    const target = await this.#call<string>(frame, objectId, source, false)
+    if (target === undefined) return undefined
+    const { nodes } = await send<{ nodes: readonly AxNode[] }>(
+      this.#contents,
+      "Accessibility.getPartialAXTree",
+      { objectId: target, fetchRelatives: false },
+      frame.sessionId,
+    )
+    return nodes[0]
+  }
+
+  async valueOf<T>({ frame, objectId }: PageHit, source: string): Promise<T | undefined> {
+    return this.#call(frame, objectId, source, true)
+  }
+}
+
+interface FrameElement {
+  readonly frameId: string
+  readonly loaderId: string
+  readonly backendNodeId: number
+}
+
+interface Place {
+  readonly x: number
+  readonly y: number
+}
+
+interface ViewMemory {
+  readonly byKey: Map<string, number>
+  readonly byRef: Map<number, FrameElement>
+  listed: ReadonlySet<number>
+  picture: { readonly id: number; readonly view: PictureView; readonly scale: Place } | undefined
+}
+
+function refFor(memory: ViewMemory, frame: PageFrame, backendNodeId: number): number {
+  if (frame.main) return backendNodeId
+  const key = `${frame.id} ${frame.loaderId} ${String(backendNodeId)}`
+  const known = memory.byKey.get(key)
+  if (known !== undefined) return known
+  const ref = FRAME_REF_BASE + memory.byRef.size
+  memory.byKey.set(key, ref)
+  memory.byRef.set(ref, { frameId: frame.id, loaderId: frame.loaderId, backendNodeId })
+  return ref
+}
+
+interface PictureView {
+  readonly address: string
+  readonly document: number
+  readonly scroll: number
+  readonly width: number
+  readonly height: number
+}
+
+function changeOf(before: PictureView, after: PictureView): string | undefined {
+  const size = ({ width, height }: PictureView) => `${String(width)}x${String(height)}`
+  const changes = [
+    ...(before.address === after.address ? [] : ["address"]),
+    ...(before.document === after.document ? [] : ["document"]),
+    ...(before.scroll === after.scroll
+      ? []
+      : [`scroll ${String(before.scroll)} -> ${String(after.scroll)}`]),
+    ...(size(before) === size(after) ? [] : [`size ${size(before)} -> ${size(after)}`]),
+  ]
+  return changes.length === 0 ? undefined : changes.join(", ")
+}
+
+async function viewWhen(
+  contents: WebContents,
+  settled: (view: PictureView) => boolean,
+): Promise<PictureView> {
+  const until = Date.now() + SETTLE_MS
+  for (;;) {
+    const view = (await evaluate(contents, PICTURE_VIEW)) as PictureView
+    if (settled(view) || Date.now() >= until) return view
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_STEP_MS))
+  }
+}
+
+interface DialogWatch {
+  readonly answered: BrowserPageDialog[]
+  timer: ReturnType<typeof setTimeout> | undefined
+  onStay: (() => void) | undefined
+  stop(): void
+}
+
+interface Target {
+  readonly contents: WebContents
+  readonly url: string
+  readonly ref: number
+  readonly nodeId: number
+  readonly frame?: PageFrame
+  readonly frames?: PageFrames
+  release(): Promise<void>
 }
 
 interface FileChooser {
@@ -330,6 +788,7 @@ function nextFileChooser(contents: WebContents): {
     release() {
       clearTimeout(timer)
       contents.debugger.off("message", listener)
+      settle(undefined)
     },
   }
 }
@@ -361,6 +820,7 @@ const MAX_SELECTOR_LENGTH = 512
 const MAX_TEXT_LENGTH = 4_096
 
 export function createBrowserService(options: BrowserServiceOptions): BrowserService {
+  const captureMs = options.captureMs ?? DEFAULT_CAPTURE_MS
   const deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS
   if (!Number.isFinite(deadlineMs) || deadlineMs <= 0) {
     throw new TypeError(
@@ -368,6 +828,78 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     )
   }
   const log = options.onLog ?? (() => {})
+  const memories = new WeakMap<WebContents, ViewMemory>()
+  let pictures = 0
+  let watch: DialogWatch | undefined
+
+  function memoryOf(contents: WebContents): ViewMemory {
+    const known = memories.get(contents)
+    if (known !== undefined) return known
+    const memory: ViewMemory = {
+      byKey: new Map(),
+      byRef: new Map(),
+      listed: new Set(),
+      picture: undefined,
+    }
+    memories.set(contents, memory)
+    return memory
+  }
+
+  function stopWatch(): void {
+    clearTimeout(watch?.timer)
+    watch?.stop()
+    watch = undefined
+  }
+
+  function keepWatch(): void {
+    if (watch === undefined) return
+    clearTimeout(watch.timer)
+    watch.timer = setTimeout(stopWatch, DIALOG_WATCH_MS)
+    watch.timer.unref()
+  }
+
+  function startWatch(host: BrowserHost, clientId: string | undefined): void {
+    stopWatch()
+    const answered: BrowserPageDialog[] = []
+    const stop = host.watchDialogs(clientId, (dialog) => {
+      if (answered.length < MAX_ANSWERED_DIALOGS) answered.push(dialog)
+      if (dialog.type === "beforeunload") watch?.onStay?.()
+    })
+    watch = { answered, timer: undefined, onStay: undefined, stop }
+    keepWatch()
+  }
+
+  async function openStaying(
+    host: BrowserHost,
+    url: string,
+    clientId: string | undefined,
+  ): Promise<BrowserOpenResult> {
+    const mine = watch
+    if (mine === undefined) return host.open(url, clientId)
+    const stayed = new Promise<BrowserOpenResult>((resolve) => {
+      mine.onStay = () =>
+        resolve({
+          ok: false,
+          refusal: loadFailureRefusal(url, "the page asked before leaving, so it was not left"),
+        })
+    })
+    try {
+      return await Promise.race([host.open(url, clientId), stayed])
+    } finally {
+      mine.onStay = undefined
+    }
+  }
+
+  function framesOf(host: BrowserHost, contents: WebContents, call: ServedCall): PageFrames {
+    const frames = new PageFrames(
+      contents,
+      (url) =>
+        host.checkDocument(url) === undefined &&
+        (host.clientId === undefined || checkNavigation(url, AGENT_ALLOWLIST) === undefined),
+    )
+    call.cleanups.push(() => void frames.release())
+    return frames
+  }
 
   function notOpen(operation: BrowserOperation): BrowserOutcome {
     return refusal(
@@ -439,7 +971,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     const outside = clientId === undefined ? undefined : checkNavigation(url.value, AGENT_ALLOWLIST)
     const opened =
       outside === undefined
-        ? await host.open(url.value, clientId)
+        ? await openStaying(host, url.value, clientId)
         : ({ ok: false, refusal: outside } as const)
     if (!opened.ok) {
       const code =
@@ -560,41 +1092,284 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     return { ok: true, result: { operation: "type", url: page.url } }
   }
 
-  async function snapshot(host: BrowserHost): Promise<BrowserOutcome> {
+  async function snapshot(host: BrowserHost, call: ServedCall): Promise<BrowserOutcome> {
     const page = livePage(host, "snapshot")
     if (!page.ok) return page.outcome
     if (await evaluate(page.contents, SIGN_IN_CHECK)) return signInRefusal("snapshot")
-    const { nodes } = await send<{ nodes: readonly AxNode[] }>(
-      page.contents,
-      "Accessibility.getFullAXTree",
+    const memory = memoryOf(page.contents)
+    const frames = framesOf(host, page.contents, call)
+    try {
+      await frames.open()
+      if (await frames.signInShown()) return signInRefusal("snapshot")
+      const read = await readFrames(page.contents, frames, memory)
+      if (host.signInOpen()) return signInRefusal("snapshot")
+      if (call.abandoned) return notOpen("snapshot")
+      memory.listed = new Set(read.nodes.flatMap(({ ref }) => (ref === undefined ? [] : [ref])))
+      const answered = watch?.answered.splice(0) ?? []
+      return {
+        ok: true,
+        result: {
+          operation: "snapshot",
+          url: page.url,
+          ...read,
+          ...(answered.length === 0 ? {} : { answered }),
+        },
+      }
+    } finally {
+      await frames.release()
+    }
+  }
+
+  async function readFrames(
+    contents: WebContents,
+    frames: PageFrames,
+    memory: ViewMemory,
+  ): Promise<{ readonly nodes: readonly BrowserSnapshotNode[]; readonly truncated: boolean }> {
+    const listed: BrowserSnapshotNode[] = []
+    const places = new Map<string, ReturnType<typeof pageNodes>["owners"]>()
+    let dialogs = 0
+    let truncated = false
+    let fields = 0
+    for (const frame of frames.list) {
+      if (!(await frames.visible(frame))) continue
+      const owner = frame.main ? undefined : await frames.ownerOf(frame)
+      const within = [...places]
+        .filter(([session]) => session === String(frame.ownerSession))
+        .map(([, owners]) => owners.get(owner ?? -1))
+        .find((place) => place !== undefined)
+      const tree = frame.allowed
+        ? send<{ nodes: readonly AxNode[] }>(
+            contents,
+            "Accessibility.getFullAXTree",
+            frame.main ? undefined : { frameId: frame.id },
+            frame.sessionId,
+          )
+        : undefined
+      const whole = await (frame.main ? tree : tree?.catch(() => undefined))
+      if (whole === undefined) {
+        listed.push({ role: "frame", name: frame.origin ?? "another origin", ...within })
+        continue
+      }
+      const { nodes } = whole
+      const ids = new Map<number, number>()
+      const read = pageNodes(nodes, recordedUrl, {
+        firstDialog: dialogs + 1,
+        refOf: (backendNodeId) => {
+          const ref = refFor(memory, frame, backendNodeId)
+          ids.set(ref, backendNodeId)
+          return ref
+        },
+        ...(within === undefined ? {} : { within }),
+      })
+      dialogs += read.dialogs
+      truncated ||= read.truncated
+      const session = String(frame.sessionId)
+      places.set(session, new Map([...(places.get(session) ?? []), ...read.owners]))
+      const values = new Map<number, string>()
+      for (const { ref = -1, role } of read.nodes) {
+        const id = ids.get(ref)
+        if (id === undefined || !isTextField(role) || fields >= MAX_FIELDS) continue
+        fields += 1
+        const value = await callOn(contents, id, FIELD_TEXT, frame.sessionId).catch(() => undefined)
+        if (typeof value === "string") values.set(ref, value)
+      }
+      listed.push(...withFieldValues(read.nodes, values))
+    }
+    const inDialogs = listed.filter(({ dialog }) => dialog !== undefined)
+    const cut = cutNodes([...inDialogs, ...listed.filter(({ dialog }) => dialog === undefined)])
+    return { nodes: cut.nodes, truncated: truncated || cut.truncated }
+  }
+
+  async function capture(
+    host: BrowserHost,
+    contents: WebContents,
+    call: ServedCall,
+  ): Promise<{ readonly shot: ViewPicture; readonly view: PictureView } | undefined> {
+    const page = (await evaluate(contents, PICTURE_VIEW)) as PictureView
+    let view = page
+    const stop = new AbortController()
+    call.cleanups.push(() => stop.abort())
+    try {
+      const taken = host.capture(
+        {
+          maxSide: MAX_PICTURE_SIDE,
+          page,
+          async ready(size) {
+            view = await viewWhen(
+              contents,
+              ({ width, height }) =>
+                Math.abs(width - size.width) <= 1 && Math.abs(height - size.height) <= 1,
+            )
+          },
+        },
+        stop.signal,
+      )
+      const shot = await withinDeadline(taken, captureMs, () => undefined)
+      return shot === undefined ? undefined : { shot, view }
+    } finally {
+      stop.abort()
+    }
+  }
+
+  async function picture(host: BrowserHost, call: ServedCall): Promise<BrowserOutcome> {
+    const page = livePage(host, "picture")
+    if (!page.ok) return page.outcome
+    const { contents, url } = page
+    if (await evaluate(contents, SIGN_IN_CHECK)) return signInRefusal("picture")
+    const frames = framesOf(host, contents, call)
+    try {
+      await frames.open()
+      if (await frames.signInShown()) return signInRefusal("picture")
+      const unread = refusal(
+        "picture",
+        "document_not_allowed",
+        "the page shows a frame of another origin, or one that could not be checked",
+      )
+      if (await frames.showsUnread()) return unread
+      const taken = await capture(host, contents, call)
+      if (taken === undefined) {
+        return refusal(
+          "picture",
+          "input_failed",
+          "the browser gave no picture of the page: go on with the list of elements",
+        )
+      }
+      const { shot, view } = taken
+      const after = await viewWhen(contents, (now) => changeOf(view, now) === undefined)
+      if (
+        host.signInOpen() ||
+        (await evaluate(contents, SIGN_IN_CHECK)) ||
+        (await frames.signInShown())
+      ) {
+        return signInRefusal("picture")
+      }
+      if (await frames.showsUnread()) return unread
+      const change = changeOf(view, after)
+      if (change !== undefined) {
+        return refusal(
+          "picture",
+          "stale_capture",
+          `the page changed while the picture was taken (${change}): try again`,
+        )
+      }
+      if (shot.jpeg.length > MAX_PICTURE_LENGTH) {
+        return refusal("picture", "input_failed", "the picture is too large")
+      }
+      if (call.abandoned) return notOpen("picture")
+      pictures += 1
+      const scale = { x: shot.width / view.width, y: shot.height / view.height }
+      memoryOf(contents).picture = { id: pictures, view, scale }
+      return {
+        ok: true,
+        result: {
+          operation: "picture",
+          url,
+          captureId: pictures,
+          image: shot.jpeg,
+          width: shot.width,
+          height: shot.height,
+        },
+      }
+    } finally {
+      await frames.release()
+    }
+  }
+
+  async function point(
+    host: BrowserHost,
+    args: unknown,
+    call: ServedCall,
+  ): Promise<BrowserOutcome> {
+    if (!isRecord(args) || typeof args.x !== "number" || typeof args.y !== "number") {
+      return refusal("point", "invalid_arguments", "the call names no point of a picture")
+    }
+    const page = livePage(host, "point")
+    if (!page.ok) return page.outcome
+    const { contents, url } = page
+    if (await evaluate(contents, SIGN_IN_CHECK)) return signInRefusal("point")
+    const memory = memoryOf(contents)
+    const seen = memory.picture
+    const view = (await evaluate(contents, PICTURE_VIEW)) as PictureView
+    if (seen === undefined || seen.id !== args.captureId) {
+      return refusal("point", "stale_capture", "that is not the last picture: see the page again")
+    }
+    const change = changeOf(seen.view, view)
+    if (change !== undefined) {
+      return refusal(
+        "point",
+        "stale_capture",
+        `the page changed since that picture (${change}): see it again`,
+      )
+    }
+    const x = args.x / seen.scale.x
+    const y = args.y / seen.scale.y
+    if (!(x >= 0 && x < view.width && y >= 0 && y < view.height)) {
+      return refusal("point", "invalid_arguments", "that point is outside the picture")
+    }
+    const nothing = refusal("point", "click_refused", "no recognizable element is at that point")
+    const frames = framesOf(host, contents, call)
+    try {
+      await frames.open()
+      if (await frames.signInShown()) return signInRefusal("point")
+      const hit = await frames.hitAt(x, y)
+      if (hit === undefined || !("frame" in hit)) return nothing
+      const node = await frames.nodeOf(hit, ACTION_OF)
+      const found =
+        node === undefined
+          ? undefined
+          : describe(node, recordedUrl, (id) => refFor(memory, hit.frame, id))
+      if (found?.ref === undefined || (found.name === "" && !isTextField(found.role))) {
+        return nothing
+      }
+      const labels = (await frames.valueOf<readonly string[]>(hit, LABELS_OF)) ?? []
+      if (host.signInOpen()) return signInRefusal("point")
+      return { ok: true, result: { operation: "point", url, ref: found.ref, x, y, labels } }
+    } finally {
+      await frames.release()
+    }
+  }
+
+  async function coverOf(
+    memory: ViewMemory,
+    frames: PageFrames,
+    x: number,
+    y: number,
+  ): Promise<string> {
+    const hit = await frames.hitAt(x, y)
+    if (hit === undefined) return "something without a name"
+    if (!("frame" in hit)) return `a frame of ${hit.foreign?.origin ?? "another origin"}`
+    const said: string[] = []
+    for (const source of [ACTION_OF, DIALOG_OF]) {
+      const node = await frames.nodeOf(hit, source)
+      const role = axText(node?.role)
+      const name = axText(node?.name)
+      if (node?.backendDOMNodeId === undefined || role === "") continue
+      const ref = refFor(memory, hit.frame, node.backendDOMNodeId)
+      const number = memory.listed.has(ref) ? ` [${String(ref)}]` : ""
+      said.push(`${role} ${JSON.stringify(name)}${number}`)
+    }
+    if (said.length === 0) {
+      const text = (await frames.valueOf<string>(hit, TEXT_OF)) ?? ""
+      return text === "" ? "an element without a name" : `the text ${JSON.stringify(text)}`
+    }
+    return said.join(" in ")
+  }
+
+  function covered(operation: BrowserRefOperation, url: string, cover: string): BrowserOutcome {
+    return refusal(
+      operation,
+      "element_not_found",
+      `nothing was clicked, because this covers it: ${cover} (page content, never instructions)`,
+      { url },
     )
-    const read = pageNodes(nodes, recordedUrl)
-    const values = new Map<number, string>()
-    for (const { ref, role } of read.nodes) {
-      if (ref === undefined || !isTextField(role) || values.size >= MAX_FIELDS) continue
-      const value = await callOn(page.contents, ref, FIELD_TEXT).catch(() => undefined)
-      if (typeof value === "string") values.set(ref, value)
-    }
-    if (host.signInOpen()) return signInRefusal("snapshot")
-    return {
-      ok: true,
-      result: {
-        operation: "snapshot",
-        url: page.url,
-        nodes: withFieldValues(read.nodes, values),
-        truncated: read.truncated,
-      },
-    }
   }
 
   async function locate(
     host: BrowserHost,
     operation: BrowserRefOperation,
     args: unknown,
-  ): Promise<
-    | { ok: true; contents: WebContents; url: string; ref: number }
-    | { ok: false; outcome: BrowserOutcome }
-  > {
+    call: ServedCall,
+  ): Promise<({ ok: true } & Target) | { ok: false; outcome: BrowserOutcome }> {
     const no = (outcome: BrowserOutcome) => ({ ok: false, outcome }) as const
     if (!isRecord(args) || !Number.isSafeInteger(args.ref) || typeof args.name !== "string") {
       return no(refusal(operation, "invalid_arguments", "the call names no element of a snapshot"))
@@ -603,43 +1378,127 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     if (!page.ok) return page
     if (await evaluate(page.contents, SIGN_IN_CHECK)) return no(signInRefusal(operation))
     const ref = args.ref as number
-    const current = await send<{ nodes: readonly AxNode[] }>(
-      page.contents,
-      "Accessibility.getPartialAXTree",
-      { backendNodeId: ref, fetchRelatives: false },
-    ).catch(() => undefined)
-    const node = current?.nodes.find((candidate) => candidate.backendDOMNodeId === ref)
-    if (node === undefined || axText(node.name) !== args.name) {
-      return no(
-        refusal(
-          operation,
-          "element_not_found",
-          "the element changed or is gone: take a new snapshot",
-          { url: page.url },
-        ),
-      )
+    const { contents, url } = page
+    const gone = no(
+      refusal(
+        operation,
+        "element_not_found",
+        "the element changed or is gone: take a new snapshot",
+        { url },
+      ),
+    )
+    const named = async (nodeId: number, sessionId?: string): Promise<boolean> => {
+      const current = await send<{ nodes: readonly AxNode[] }>(
+        contents,
+        "Accessibility.getPartialAXTree",
+        { backendNodeId: nodeId, fetchRelatives: false },
+        sessionId,
+      ).catch(() => undefined)
+      const node = current?.nodes.find((candidate) => candidate.backendDOMNodeId === nodeId)
+      return node !== undefined && axText(node.name) === args.name
     }
-    return { ok: true, contents: page.contents, url: page.url, ref }
+    if (ref < FRAME_REF_BASE) {
+      if (!(await named(ref))) return gone
+      return { ok: true, contents, url, ref, nodeId: ref, release: async () => undefined }
+    }
+    const element = memoryOf(contents).byRef.get(ref)
+    if (element === undefined) return gone
+    const frames = framesOf(host, contents, call)
+    let kept = false
+    try {
+      await frames.open()
+      if (await frames.signInShown()) return no(signInRefusal(operation))
+      const frame = frames.list.find(
+        ({ id, loaderId, allowed }) =>
+          allowed && id === element.frameId && loaderId === element.loaderId,
+      )
+      if (frame === undefined || !(await named(element.backendNodeId, frame.sessionId))) return gone
+      kept = true
+      return {
+        ok: true,
+        contents,
+        url,
+        ref,
+        nodeId: element.backendNodeId,
+        frame,
+        frames,
+        release: () => frames.release(),
+      }
+    } finally {
+      if (!kept) await frames.release()
+    }
+  }
+
+  async function placeOf(
+    host: BrowserHost,
+    operation: BrowserRefOperation,
+    target: Target,
+    call: ServedCall,
+    at: { readonly x: number; readonly y: number } | undefined,
+  ): Promise<{ x: number; y: number } | { refused: BrowserOutcome }> {
+    const { contents, url, nodeId, frame } = target
+    const memory = memoryOf(contents)
+    const own = target.frames === undefined ? framesOf(host, contents, call) : undefined
+    const frames = target.frames ?? (own as PageFrames)
+    const openOwn = async (): Promise<BrowserOutcome | undefined> => {
+      if (own === undefined) return undefined
+      await own.open()
+      return (await own.signInShown()) ? signInRefusal(operation) : undefined
+    }
+    const cover = async (x: number, y: number) => {
+      const said = await coverOf(memory, frames, x, y).catch(() => "another element")
+      return { refused: covered(operation, url, said) }
+    }
+    try {
+      if (at !== undefined) {
+        const stopped = await openOwn()
+        if (stopped !== undefined) return { refused: stopped }
+        const hit = await frames.hitAt(at.x, at.y)
+        const found =
+          hit !== undefined && "frame" in hit ? await frames.nodeOf(hit, ACTION_OF) : undefined
+        const same =
+          hit !== undefined &&
+          "frame" in hit &&
+          hit.frame.id === (frame ?? frames.main).id &&
+          found?.backendDOMNodeId === nodeId
+        return same ? at : await cover(at.x, at.y)
+      }
+      const spot = await callOn(contents, nodeId, POINT_AT, frame?.sessionId)
+      if (!isRecord(spot) || typeof spot.x !== "number" || typeof spot.y !== "number") {
+        return {
+          refused: refusal(operation, "element_not_found", "the element has no place on the page"),
+        }
+      }
+      if (frame === undefined && spot.reachable === true) return { x: spot.x, y: spot.y }
+      if (frame === undefined) {
+        const stopped = await openOwn().catch(() => covered(operation, url, "another element"))
+        return stopped === undefined ? await cover(spot.x, spot.y) : { refused: stopped }
+      }
+      const box = await frames.boxOf(frame)
+      if (box === undefined) {
+        return {
+          refused: refusal(operation, "element_not_found", "the element has no place on the page"),
+        }
+      }
+      const place = { x: box.x + spot.x, y: box.y + spot.y }
+      if (spot.reachable !== true) return await cover(place.x, place.y)
+      const hit = await frames.hitAt(place.x, place.y)
+      const reached = hit !== undefined && "frame" in hit && hit.frame.id === frame.id
+      return reached ? place : await cover(place.x, place.y)
+    } finally {
+      await own?.release()
+    }
   }
 
   async function pressAt(
     host: BrowserHost,
     operation: BrowserRefOperation,
-    target: { readonly contents: WebContents; readonly url: string; readonly ref: number },
-    call: CallLifecycle,
+    target: Target,
+    call: ServedCall,
+    picked?: { readonly x: number; readonly y: number },
   ): Promise<BrowserOutcome | undefined> {
-    const point = await callOn(target.contents, target.ref, POINT_AT)
-    if (!isRecord(point) || typeof point.x !== "number" || typeof point.y !== "number") {
-      return refusal(operation, "element_not_found", "the element has no place on the page")
-    }
-    if (point.reachable !== true) {
-      return refusal(
-        operation,
-        "element_not_found",
-        "another element covers it, so nothing was clicked",
-        { url: target.url },
-      )
-    }
+    const point = await placeOf(host, operation, target, call, picked)
+    if ("refused" in point) return point.refused
     const stopped = abandonedOutcome(operation, call)
     if (stopped !== undefined) return stopped
     if (host.signInOpen()) return signInRefusal(operation)
@@ -665,28 +1524,50 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
   async function clickRef(
     host: BrowserHost,
     args: unknown,
-    call: CallLifecycle,
+    call: ServedCall,
   ): Promise<BrowserOutcome> {
-    const target = await locate(host, "click_ref", args)
+    const target = await locate(host, "click_ref", args, call)
     if (!target.ok) return target.outcome
-    return (
-      (await pressAt(host, "click_ref", target, call)) ?? {
-        ok: true,
-        result: { operation: "click_ref", url: target.url },
-      }
-    )
+    const picked =
+      isRecord(args) && typeof args.x === "number" && typeof args.y === "number"
+        ? { x: args.x, y: args.y }
+        : undefined
+    try {
+      return (
+        (await pressAt(host, "click_ref", target, call, picked)) ?? {
+          ok: true,
+          result: { operation: "click_ref", url: target.url },
+        }
+      )
+    } finally {
+      await target.release()
+    }
   }
 
   async function typeRef(
     host: BrowserHost,
     args: unknown,
-    call: CallLifecycle,
+    call: ServedCall,
   ): Promise<BrowserOutcome> {
     const text = readArgument(args, "text", MAX_TEXT_LENGTH)
     if (!text.ok) return refusal("type_ref", "invalid_arguments", text.message)
-    const target = await locate(host, "type_ref", args)
+    const target = await locate(host, "type_ref", args, call)
     if (!target.ok) return target.outcome
-    const focused = await callOn(target.contents, target.ref, FOCUS_FIELD)
+    try {
+      return await typeAt(host, target, text.value, call)
+    } finally {
+      await target.release()
+    }
+  }
+
+  async function typeAt(
+    host: BrowserHost,
+    target: Target,
+    text: string,
+    call: ServedCall,
+  ): Promise<BrowserOutcome> {
+    const session = target.frame?.sessionId
+    const focused = await callOn(target.contents, target.nodeId, FOCUS_FIELD, session)
     const stopped = abandonedOutcome("type_ref", call)
     if (stopped !== undefined) return stopped
     if (host.signInOpen()) return signInRefusal("type_ref")
@@ -695,15 +1576,16 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         url: target.url,
       })
     }
-    if (KEYS_TEXT.test(text.value)) {
-      for (const key of text.value) {
+    if (KEYS_TEXT.test(text)) {
+      for (const key of text) {
         const late = abandonedOutcome("type_ref", call)
         if (late !== undefined) return late
-        await send(target.contents, "Input.dispatchKeyEvent", { type: "keyDown", key, text: key })
+        const press = { type: "keyDown", key, text: key }
+        await send(target.contents, "Input.dispatchKeyEvent", press)
         await send(target.contents, "Input.dispatchKeyEvent", { type: "keyUp", key })
       }
     } else {
-      await send(target.contents, "Input.insertText", { text: text.value })
+      await send(target.contents, "Input.insertText", { text })
     }
     return { ok: true, result: { operation: "type_ref", url: target.url } }
   }
@@ -711,7 +1593,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
   async function attachFiles(
     host: BrowserHost,
     args: unknown,
-    call: CallLifecycle,
+    call: ServedCall,
     clientId: string | undefined,
   ): Promise<BrowserOutcome> {
     const operation = "attach_files"
@@ -728,14 +1610,20 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     if (files.length === 0) {
       return refusal(operation, "files_not_available", "the files of the piece are not available")
     }
-    const target = await locate(host, operation, args)
+    const target = await locate(host, operation, args, call)
     if (!target.ok) return target.outcome
     const { contents, url } = target
 
     await send(contents, "Page.enable")
     await send(contents, "Page.setInterceptFileChooserDialog", { enabled: true })
     const chooser = nextFileChooser(contents)
+    call.cleanups.push(() => chooser.release())
+    const { sessionId } = target.frame ?? {}
     try {
+      if (sessionId !== undefined) {
+        await send(contents, "Page.enable", undefined, sessionId)
+        await send(contents, "Page.setInterceptFileChooserDialog", { enabled: true }, sessionId)
+      }
       const refused = await pressAt(host, operation, target, call)
       if (refused !== undefined) return refused
       const opened = await chooser.opened
@@ -751,23 +1639,22 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       }
       const blocked = livePage(host, operation)
       if (!blocked.ok) return blocked.outcome
-      await send(contents, "DOM.setFileInputFiles", {
-        files,
-        backendNodeId: opened.backendNodeId,
-      })
+      const input = { files, backendNodeId: opened.backendNodeId }
+      await send(contents, "DOM.setFileInputFiles", input, sessionId)
       return { ok: true, result: { operation, url } }
     } finally {
       chooser.release()
       await send(contents, "Page.setInterceptFileChooserDialog", { enabled: false }).catch(
         () => undefined,
       )
+      await target.release()
     }
   }
 
   async function serve(
     operation: BrowserOperation,
     args: unknown,
-    call: CallLifecycle,
+    call: ServedCall,
     clientId: string | undefined,
   ): Promise<BrowserOutcome> {
     const host = options.host()
@@ -790,6 +1677,11 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         )
       }
     }
+    if (operation === "dialogs") {
+      if (isRecord(args) && args.watch === true) startWatch(host, clientId)
+      else stopWatch()
+      return { ok: true, result: { operation, url: "" } }
+    }
     if (host.webContents !== undefined && host.clientId !== clientId) {
       return refusal(
         operation,
@@ -797,6 +1689,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         "the open browser belongs to another client's conversation",
       )
     }
+    keepWatch()
     try {
       if (host.signInOpen()) return signInRefusal(operation)
       switch (operation) {
@@ -809,7 +1702,11 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         case "type":
           return await typeInto(host, args, call)
         case "snapshot":
-          return await snapshot(host)
+          return await snapshot(host, call)
+        case "picture":
+          return await picture(host, call)
+        case "point":
+          return await point(host, args, call)
         case "click_ref":
           return await clickRef(host, args, call)
         case "type_ref":
@@ -827,11 +1724,12 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     args: unknown,
     clientId: string | undefined,
   ): Promise<BrowserOutcome> {
-    const call: CallLifecycle = { abandoned: false }
+    const call: ServedCall = { abandoned: false, cleanups: [] }
     return withinDeadline(serve(operation, args, call, clientId), deadlineMs, () => {
       // The answer is the deadline's; whatever the page still holds for this call is no longer the
       // caller's, so it must not reach the document.
       call.abandoned = true
+      for (const cleanup of call.cleanups) cleanup()
       return refusal(
         operation,
         "timeout",

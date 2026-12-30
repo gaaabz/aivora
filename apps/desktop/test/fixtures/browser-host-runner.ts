@@ -9,7 +9,15 @@ import type {
   BrowserViewStatus,
   MainMessage,
 } from "@aivora/contracts"
-import { app, BrowserWindow, session, type WebContents, type WebPreferences } from "electron"
+import {
+  app,
+  BaseWindow,
+  BrowserWindow,
+  nativeImage,
+  session,
+  type WebContents,
+  type WebPreferences,
+} from "electron"
 import { type BrowserEvent, createBrowserHost } from "../../src/browser-host.ts"
 import {
   DEFAULT_BROWSER_PROFILE_ID,
@@ -223,6 +231,48 @@ function slowHandlerPage(): string {
   </body></html>`
 }
 
+function dialogsPage(frameOrigin: string, foreignOrigin: string): string {
+  const at = (top: number, height: number, left = 10, width = 200) =>
+    `position:absolute;box-sizing:border-box;left:${left}px;top:${top}px;width:${width}px;height:${height}px`
+  return `<!doctype html><html><body style="margin:0">
+    <button id="create" style="${at(20, 40)}">Crear</button>
+    <iframe src="${frameOrigin}/dialog-frame" style="${at(200, 120)}"></iframe>
+    <iframe src="${foreignOrigin}/frame-doc" style="${at(330, 60)}"></iframe>
+    <button id="alert" style="${at(400, 40)}">Avisar</button>
+    <button id="confirm" style="${at(450, 40)}">Confirmar</button>
+    <button id="hold" style="${at(500, 40)}">Retener</button>
+    <div role="alertdialog" aria-label="Aviso" style="${at(0, 160, 0, 260)};background:#fff">
+      <button id="close" style="${at(100, 40)}">Cerrar</button>
+    </div>
+    <script>
+      const on = (id, act) => {
+        const button = document.getElementById(id)
+        button.addEventListener("click", () => act(button))
+      }
+      on("create", (button) => { button.textContent = "Creado" })
+      on("close", (button) => button.parentElement.remove())
+      on("alert", (button) => { alert("Hola"); button.textContent = "Avisado" })
+      on("confirm", (button) => { button.textContent = "Respuesta " + confirm("¿Seguir?") })
+      on("hold", (button) => {
+        addEventListener("beforeunload", (event) => event.preventDefault())
+        button.textContent = "Retenido"
+      })
+    </script>
+  </body></html>`
+}
+
+function dialogFramePage(): string {
+  return `<!doctype html><html><body style="margin:0">
+    <div role="dialog" aria-label="Novedades">
+      <button id="later" style="width:120px;height:40px">Ahora no</button>
+    </div>
+    <script>
+      const later = document.getElementById("later")
+      later.addEventListener("click", () => { later.textContent = "Pospuesto" })
+    </script>
+  </body></html>`
+}
+
 function serveAllowed(foreignOrigin: string): Promise<FixtureServer> {
   const hits: Record<string, number> = {}
   const server = createServer((request, response) => {
@@ -246,6 +296,17 @@ function serveAllowed(foreignOrigin: string): Promise<FixtureServer> {
     if (path.startsWith("/never")) return
     if (path === "/broken") {
       request.socket.destroy()
+      return
+    }
+    if (path === "/dialogs") {
+      const { port } = new URL(`http://${request.headers.host ?? ""}`)
+      response.setHeader("content-type", "text/html; charset=utf-8")
+      response.end(dialogsPage(`http://localhost:${port}`, foreignOrigin))
+      return
+    }
+    if (path === "/dialog-frame") {
+      response.setHeader("content-type", "text/html; charset=utf-8")
+      response.end(dialogFramePage())
       return
     }
     if (path === "/inner") {
@@ -1310,6 +1371,161 @@ async function navigationEvidence(): Promise<Record<string, unknown>> {
   }
 }
 
+function pixelsOf(picture: { image: string; width: number; height: number }) {
+  const image = nativeImage.createFromBuffer(Buffer.from(picture.image, "base64"))
+  const { width, height } = image.getSize()
+  const pixels = image.toBitmap()
+  return {
+    sizeMatches: width === picture.width && height === picture.height,
+    drawn: pixels.some((value, index) => Math.abs(value - (pixels[index % 4] ?? 0)) > 60),
+  }
+}
+
+async function dialogsEvidence(): Promise<Record<string, unknown>> {
+  const foreign = await serveForeign()
+  const allowed = await serveAllowed(foreign.origin)
+  const { port } = new URL(allowed.origin)
+  const window = new BrowserWindow({ width: 960, height: 720, show: false })
+  const host = createBrowserHost({
+    window,
+    allowedOrigins: [allowed.origin, `http://localhost:${port}`],
+  })
+  const posted: MainMessage[] = []
+  const service = createBrowserService({
+    host: () => host,
+    post: (message) => posted.push(message),
+  })
+  const serve = makeServe(service, posted, "call")
+  const look = async () => {
+    const { answer } = await serve("snapshot", {})
+    if (!answer.ok || answer.result.operation !== "snapshot") {
+      throw new Error(`no snapshot: ${JSON.stringify(answer)}`)
+    }
+    return answer.result
+  }
+  const press = async (name: string) => {
+    const node = (await look()).nodes.find((entry) => entry.name === name && entry.ref)
+    return (await serve("click_ref", { ref: node?.ref ?? -1, name })).answer
+  }
+  const pressUntil = async (name: string, changed: string) => {
+    const deadline = Date.now() + 8_000
+    const answered: unknown[] = []
+    let last: BrowserOutcome | undefined
+    for (;;) {
+      const page = await look()
+      answered.push(...(page.answered ?? []))
+      if (page.nodes.some((entry) => entry.name === changed)) return { changed: true, answered }
+      if (Date.now() > deadline) return { changed: false, answered, last }
+      last = await press(name)
+      await delay(150)
+    }
+  }
+
+  try {
+    await serve("dialogs", { watch: true })
+    await serve("navigate", { url: `${allowed.origin}/dialogs` })
+    await awaitFrame(host.webContents)
+    const first = await look()
+    const covered = await press("Crear")
+    const closed = await press("Cerrar")
+    await delay(150)
+    const created = await pressUntil("Crear", "Creado")
+    const postponed = await pressUntil("Ahora no", "Pospuesto")
+    const alerted = await pressUntil("Avisar", "Avisado")
+    const confirmed = await pressUntil("Confirmar", "Respuesta false")
+    const windows = BaseWindow.getAllWindows().length
+    const layout = async () => {
+      const view = host.webContents
+      if (view === undefined) return "no view"
+      const page = await view.executeJavaScript(
+        "[innerWidth, innerHeight, scrollX, scrollY, devicePixelRatio, document.visibilityState].join(' ')",
+      )
+      const [bounds] = window.contentView.children.map((child) => child.getBounds())
+      const place = bounds === undefined ? "away" : `${bounds.width}x${bounds.height}`
+      const { width, height } = window.getContentBounds()
+      return `page ${String(page)}, view ${place}, window ${width}x${height}`
+    }
+    const layouts = [`before: ${await layout()}`]
+    let taking = true
+    const watching = (async () => {
+      while (taking) {
+        const seen = `during: ${await layout()}`
+        if (layouts.at(-1) !== seen) layouts.push(seen)
+        await delay(10)
+      }
+    })()
+    const { answer: picture } = await serve("picture", {})
+    taking = false
+    await watching
+    layouts.push(`after: ${await layout()}`)
+    const after = {
+      visible: window.isVisible(),
+      views: window.contentView.children.length,
+      extraWindows: BaseWindow.getAllWindows().length - windows,
+    }
+    const shot =
+      picture.ok && picture.result.operation === "picture"
+        ? {
+            jpeg: picture.result.image.startsWith("/9j/"),
+            ...pixelsOf(picture.result),
+            width: picture.result.width,
+            height: picture.result.height,
+            captureId: picture.result.captureId,
+          }
+        : { refused: picture }
+    const at = async (x: number, y: number) => {
+      const { answer } = await serve("point", { captureId: 1, x, y })
+      const ref = answer.ok && answer.result.operation === "point" ? answer.result.ref : -1
+      return (await look()).nodes.find((entry) => entry.ref === ref)?.name ?? "nothing"
+    }
+    const points = [await at(60, 40), await at(40, 220), await at(60, 360)]
+    const inner = host.webContents?.mainFrame.frames.find(({ url }) =>
+      url.endsWith("/dialog-frame"),
+    )
+    await inner?.executeJavaScript(
+      `document.body.insertAdjacentHTML("beforeend", '<input id="pass" type="password">')`,
+    )
+    const signIn: string[] = []
+    for (const operation of ["snapshot", "picture"] as const) {
+      const { answer } = await serve(operation, {})
+      signIn.push(answer.ok ? "answered" : answer.refusal.code)
+    }
+    await inner?.executeJavaScript(`document.getElementById("pass").remove()`)
+    const held = await pressUntil("Retener", "Retenido")
+    const { answer: leaving } = await serve("navigate", { url: `${allowed.origin}/` })
+    const stayed = {
+      code: leaving.ok ? "left" : leaving.refusal.code,
+      url: host.webContents?.getURL(),
+      answered: (await look()).answered,
+    }
+    await serve("dialogs", { watch: false })
+    return {
+      nodes: first.nodes,
+      foreignOrigin: foreign.origin,
+      origin: allowed.origin,
+      covered,
+      closed: closed.ok,
+      created,
+      postponed,
+      alerted,
+      confirmed,
+      shot,
+      layouts,
+      after,
+      points,
+      signIn,
+      held,
+      stayed,
+      listeners: host.webContents?.debugger.listenerCount("message"),
+    }
+  } finally {
+    await host.close()
+    window.destroy()
+    foreign.close()
+    allowed.close()
+  }
+}
+
 function diskEvidence(): Record<string, unknown> {
   const files = listFiles(userDataPath)
   const leaked: string[] = []
@@ -1341,7 +1557,7 @@ function diskEvidence(): Record<string, unknown> {
 const timeout = setTimeout(() => {
   process.stdout.write(`[report] ${JSON.stringify({ failed: "the harness did not finish" })}\n`)
   app.exit(70)
-}, 60_000)
+}, 80_000)
 timeout.unref()
 
 app.whenReady().then(
@@ -1350,7 +1566,11 @@ app.whenReady().then(
       .then(async (report) => {
         const disk = diskEvidence()
         const clients = await clientProfilesEvidence()
-        const evidence = { ...report, disk, clients, navigation: await navigationEvidence() }
+        const navigation = await navigationEvidence()
+        const dialogs = await dialogsEvidence().catch((error: unknown) => ({
+          failed: messageOf(error),
+        }))
+        const evidence = { ...report, disk, clients, navigation, dialogs }
         process.stdout.write(`[report] ${JSON.stringify(evidence)}\n`)
         clearTimeout(timeout)
         app.exit(0)

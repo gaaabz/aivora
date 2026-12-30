@@ -32,16 +32,58 @@ const withoutQuery = (url: string) => url.split("?")[0] ?? ""
 
 describe("a page snapshot", () => {
   it("lists dialogs first, joins labels and cuts the query of a link", () => {
-    expect(pageNodes(PAGE, withoutQuery)).toEqual({
+    expect(pageNodes(PAGE, withoutQuery)).toMatchObject({
       truncated: false,
+      dialogs: 1,
       nodes: [
-        { role: "dialog", name: "Aviso" },
-        { role: "link", name: "Ver", ref: 80, url: "https://www.facebook.com/x" },
+        { role: "dialog", name: "Aviso", dialog: 1 },
+        { role: "link", name: "Ver", ref: 80, url: "https://www.facebook.com/x", dialog: 1 },
         { role: "button", name: "Crear publicación", ref: 20, states: ["disabled"] },
         { role: "StaticText", name: "Hola" },
         { role: "textbox", name: "", ref: 60 },
       ],
     })
+  })
+
+  function dialogPage(role: string, modal: boolean, name = "Aviso"): readonly AxNode[] {
+    return [
+      { nodeId: "1", role: text("RootWebArea"), childIds: ["2", "3", "4", "9"] },
+      { nodeId: "2", role: text("button"), name: text("Crear"), backendDOMNodeId: 20 },
+      { nodeId: "3", role: text("dialog"), name: text("Crear publicación"), childIds: ["5"] },
+      {
+        nodeId: "4",
+        role: text(role),
+        name: text(name),
+        childIds: ["6", "7"],
+        properties: [{ name: "modal", value: { value: modal } }],
+      },
+      { nodeId: "9", role: text("listbox"), childIds: ["8"] },
+      { nodeId: "5", role: text("textbox"), name: text("Texto"), backendDOMNodeId: 50 },
+      { nodeId: "6", role: text("heading"), name: text("Novedades") },
+      { nodeId: "7", role: text("button"), name: text("Cerrar"), backendDOMNodeId: 70 },
+      { nodeId: "8", role: text("option"), name: text("Lunes"), backendDOMNodeId: 80 },
+    ]
+  }
+
+  it.each([
+    ["dialog", true],
+    ["alertdialog", false],
+  ])("marks what is inside a %s and what stays behind it", (role, modal) => {
+    expect(pageNodes(dialogPage(role, modal), withoutQuery).nodes).toEqual([
+      { role, name: "Aviso", states: ["modal"], dialog: 1 },
+      { role: "heading", name: "Novedades", dialog: 1 },
+      { role: "button", name: "Cerrar", ref: 70, dialog: 1 },
+      { role: "dialog", name: "Crear publicación", dialog: 2, blocked: true },
+      { role: "textbox", name: "Texto", ref: 50, dialog: 2, blocked: true },
+      { role: "button", name: "Crear", ref: 20, blocked: true },
+      { role: "option", name: "Lunes", ref: 80 },
+    ])
+  })
+
+  it("blocks nothing behind an ordinary dialog and titles one without a name", () => {
+    const { nodes } = pageNodes(dialogPage("dialog", false, ""), withoutQuery)
+    expect(nodes[0]).toEqual({ role: "dialog", name: "Novedades", dialog: 1 })
+    expect(nodes.some(({ blocked }) => blocked === true)).toBe(false)
   })
 
   it("says when it was cut", () => {

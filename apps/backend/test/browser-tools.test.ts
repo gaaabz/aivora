@@ -45,6 +45,9 @@ const SNAPSHOT: BrowserToolId = "aivora.tool.browser.snapshot"
 const CLICK_REF: BrowserToolId = "aivora.tool.browser.click-ref"
 const TYPE_REF: BrowserToolId = "aivora.tool.browser.type-ref"
 const ATTACH: BrowserToolId = "aivora.tool.browser.attach-files"
+const PICTURE: BrowserToolId = "aivora.tool.browser.picture"
+const POINT: BrowserToolId = "aivora.tool.browser.point"
+const DIALOGS: BrowserToolId = "aivora.tool.browser.dialogs"
 
 const ALLOWED = "http://127.0.0.1:4100"
 const FOREIGN = "http://127.0.0.1:4200"
@@ -236,6 +239,9 @@ describe("S5 c's tools", () => {
       CLICK_REF,
       TYPE_REF,
       ATTACH,
+      PICTURE,
+      POINT,
+      DIALOGS,
     ])
   })
 
@@ -275,6 +281,48 @@ describe("the tools that work on a snapshot", () => {
         truncated: true,
       },
     })
+  })
+
+  it("carry the dialogs of a page and the ones the browser showed", async () => {
+    const { tools, main } = build({ tool: SNAPSHOT })
+    const pending = tools.call({ tool: SNAPSHOT, arguments: {} })
+    const inside = [
+      { role: "dialog", name: "Aviso", dialog: 1, states: ["modal"] },
+      { role: "button", name: "Crear", ref: 4, blocked: true as const },
+    ]
+    const answered = [{ type: "alert" as const, message: "Hola" }]
+    main.answerLast({
+      ok: true,
+      result: { operation: "snapshot", url: ALLOWED, nodes: inside, truncated: false, answered },
+    })
+    expect(expectOk(await pending)).toMatchObject({ page: { nodes: inside, answered } })
+  })
+
+  it("answer a picture as untrusted content that the audit never holds", async () => {
+    const { tools, main, audit } = build({ tool: PICTURE })
+    const pending = tools.call({ tool: PICTURE, arguments: {} })
+    const picture = { captureId: 1, image: "cGljdHVyZQ==", width: 480, height: 720 }
+    main.answerLast({ ok: true, result: { operation: "picture", url: ALLOWED, ...picture } })
+    expect(expectOk(await pending)).toMatchObject({
+      page: { trust: "untrusted", label: UNTRUSTED_PAGE_TEXT_LABEL, ...picture },
+    })
+    expect(JSON.stringify(audit.records())).not.toContain(picture.image)
+    const large = tools.call({ tool: PICTURE, arguments: {} })
+    const image = "a".repeat(3_000_001)
+    main.answerLast({ ok: true, result: { operation: "picture", url: ALLOWED, ...picture, image } })
+    expect(expectRefused(await large).code).toBe("browser_unavailable")
+  })
+
+  it("answer the element at a point, and need the point", async () => {
+    const { tools, main } = build({ tool: POINT })
+    const without = await tools.call({ tool: POINT, arguments: { captureId: 1, x: 3 } })
+    expect(expectRefused(without).code).toBe("invalid_arguments")
+    expect(main.sent).toEqual([])
+    const pending = tools.call({ tool: POINT, arguments: { captureId: 1, x: 3, y: 4 } })
+    expect(main.sent[0]?.arguments).toEqual({ captureId: 1, x: 3, y: 4 })
+    const point = { ref: 4, x: 3, y: 4, labels: ["Publicar"] }
+    main.answerLast({ ok: true, result: { operation: "point", url: ALLOWED, ...point } })
+    expect(expectOk(await pending)).toMatchObject({ point })
   })
 
   it("attach the files of a piece, and a path never reaches main", async () => {

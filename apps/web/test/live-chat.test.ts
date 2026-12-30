@@ -178,7 +178,8 @@ describe("live chat", () => {
 
     const done = renderLive(double.chat())
     expect(done).toContain("Uno, dos.")
-    expect(done).toContain("Ejecutó 1 comando")
+    expect(done).not.toContain("Ejecutó 1 comando")
+    expect(done).toContain('aria-expanded="false"')
     expect(done).toContain("Trabajó durante 20 s")
     expect(done).not.toContain('data-slot-name="cursor"')
     expect(done).not.toContain('data-slot-name="typing"')

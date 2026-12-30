@@ -12,7 +12,7 @@ import {
   WrenchIcon,
   XIcon,
 } from "lucide-react"
-import { Fragment, type JSX, type ReactNode } from "react"
+import { Fragment, type JSX, type ReactNode, useState } from "react"
 
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -37,6 +37,7 @@ import type {
 import { PlanCard, TodoListCard } from "../plan-card"
 import { QuestionSummary } from "../question-summary"
 import type { RespondToRequest } from "../use-request-responder"
+import { ActivityLabel, ThinkingLine, TurnHeader } from "../working-row"
 
 function toneClass(status: ProviderRowStatus): string {
   switch (status) {
@@ -76,10 +77,20 @@ function Chevron(): JSX.Element {
   )
 }
 
+type Thought = Pick<ProviderThinkingRow, "active" | "text" | "preview">
+
+function ThoughtContent({ thought }: { readonly thought: Thought }): JSX.Element {
+  return (
+    <CollapsibleContent className="whitespace-pre-wrap pl-7 text-sm text-(--ink-250)">
+      {thought.active ? <span className="line-clamp-1">{thought.preview}</span> : thought.text}
+    </CollapsibleContent>
+  )
+}
+
 function ThinkingRowView({
   row,
 }: {
-  readonly row: Pick<ProviderThinkingRow, "label" | "active" | "text" | "preview" | "status">
+  readonly row: Thought & Pick<ProviderThinkingRow, "label" | "status">
 }): JSX.Element {
   return (
     <Collapsible data-slot-name="thinking" data-active={row.active}>
@@ -89,9 +100,7 @@ function ThinkingRowView({
         <Activity active={row.active} />
         <Chevron />
       </CollapsibleTrigger>
-      <CollapsibleContent className="whitespace-pre-wrap pl-7 text-sm text-(--ink-250)">
-        {row.active ? <span className="line-clamp-1">{row.preview}</span> : row.text}
-      </CollapsibleContent>
+      <ThoughtContent thought={row} />
     </Collapsible>
   )
 }
@@ -222,33 +231,71 @@ function WorkEntryView({ entry }: { readonly entry: ProviderWorkEntry }): JSX.El
   }
 }
 
-function WorkGroupView({ row }: { readonly row: ProviderWorkGroupRow }): JSX.Element {
+const STEP_ICONS: Readonly<Record<ProviderWorkEntry["kind"], typeof TerminalIcon>> = {
+  thinking: BrainIcon,
+  command: TerminalIcon,
+  "file-change": FileDiffIcon,
+  "file-search": SearchIcon,
+  "web-search": SearchIcon,
+  tool: WrenchIcon,
+}
+
+interface Disclosure {
+  readonly open?: boolean | undefined
+  readonly onToggle?: (() => void) | undefined
+}
+
+function WorkRowView({
+  row,
+  open,
+  onToggle,
+}: Disclosure & { readonly row: ProviderWorkGroupRow | ProviderThinkingRow }): JSX.Element {
+  const thought = row.kind === "provider-thinking" ? row : null
+  const group = row.kind === "provider-work-group" ? row : null
+  const step = group === null ? "thinking" : group.step
+  const Icon = step === null ? null : STEP_ICONS[step]
+  const failures = group?.failures ?? 0
+  const shownInside = open === true && group?.entries.some(({ status }) => isActive(status))
   return (
-    <Collapsible data-slot-name="work-group">
+    <Collapsible
+      data-slot-name={group === null ? "thinking" : "work-group"}
+      data-active={row.active}
+      open={open}
+      onOpenChange={onToggle}
+    >
       <CollapsibleTrigger
         className={cn(
           lineClass,
-          "rounded-none border-b border-line-1 text-(--ink-250) hover:bg-transparent hover:text-(--ink-150)",
+          "border-b border-transparent",
+          thought === null ? "text-(--ink-250) hover:text-(--ink-150)" : toneClass(thought.status),
+          step === null && "rounded-none border-line-1 hover:bg-transparent",
         )}
       >
-        <span className="min-w-0 truncate">{row.summary}</span>
-        {row.failures === 0 ? null : (
+        {Icon === null ? null : (
+          <Icon aria-hidden="true" strokeWidth={1.7} className="size-4 flex-none" />
+        )}
+        <ActivityLabel active={row.active && shownInside !== true}>
+          {row.kind === "provider-thinking" ? row.label : row.summary}
+        </ActivityLabel>
+        {failures === 0 ? null : (
           <span
             data-slot-name="failures"
             className="flex flex-none items-center gap-1 text-xs text-danger"
           >
             <XIcon aria-hidden="true" className="size-3" />
-            {row.failures === 1 ? "1 fallo" : `${row.failures} fallos`}
+            {failures === 1 ? "1 fallo" : `${failures} fallos`}
           </span>
         )}
-        <Activity active={row.active} />
         <Chevron />
       </CollapsibleTrigger>
-      <CollapsibleContent className="flex flex-col pt-2">
-        {row.entries.map((entry) => (
-          <WorkEntryView key={entry.id} entry={entry} />
-        ))}
-      </CollapsibleContent>
+      {thought === null ? null : <ThoughtContent thought={thought} />}
+      {group === null ? null : (
+        <CollapsibleContent className="flex flex-col pt-2">
+          {group.entries.map((entry) => (
+            <WorkEntryView key={entry.id} entry={entry} />
+          ))}
+        </CollapsibleContent>
+      )}
     </Collapsible>
   )
 }
@@ -311,7 +358,9 @@ function SentText({
 export function ProviderRowView({
   row,
   respond = responderUnavailable,
-}: {
+  open,
+  onToggle,
+}: Disclosure & {
   readonly row: ProviderRow
   readonly respond?: RespondToRequest
 }): JSX.Element | null {
@@ -359,9 +408,10 @@ export function ProviderRowView({
         </Message>
       )
     case "provider-thinking":
-      return <ThinkingRowView row={row} />
     case "provider-work-group":
-      return <WorkGroupView row={row} />
+      return <WorkRowView row={row} open={open} onToggle={onToggle} />
+    case "provider-activity":
+      return <ThinkingLine />
     case "provider-todo":
       return <TodoListCard steps={row.steps} />
     case "provider-plan":
@@ -414,12 +464,12 @@ export function ProviderRowView({
       )
     case "provider-turn-header":
       return (
-        <div
-          data-slot-name="turn-header"
-          className="flex items-center gap-3 text-xs text-(--ink-250) before:h-px before:flex-1 before:bg-white/[0.06] after:h-px after:flex-1 after:bg-white/[0.06]"
-        >
-          {row.label}
-        </div>
+        <TurnHeader
+          label={row.label}
+          since={row.since}
+          open={open}
+          onToggle={row.folds.length === 0 ? undefined : onToggle}
+        />
       )
     case "provider-handoff":
       return (
@@ -443,20 +493,54 @@ export function ProviderTimeline({
   respond,
   markedRowId,
   marker,
+  onFold,
+  readsTurn,
 }: {
   readonly rows: readonly ProviderRow[]
   readonly respond?: RespondToRequest
   readonly markedRowId?: string | undefined
   readonly marker?: ReactNode
+  readonly onFold?: () => void
+  readonly readsTurn?: () => boolean
 }): JSX.Element {
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  const [seen, setSeen] = useState<{ readonly marked?: string; readonly live?: string }>({})
+  const headers = rows.filter((row) => row.kind === "provider-turn-header")
+  const live = headers.find(({ since }) => since !== undefined)?.id
+  if (seen.marked !== markedRowId || seen.live !== live) {
+    setSeen({ marked: markedRowId, live })
+    const marked =
+      markedRowId === undefined || markedRowId === seen.marked
+        ? undefined
+        : headers.find(({ folds }) => folds.includes(markedRowId))?.id
+    const ended = seen.live !== live && readsTurn?.() === true ? seen.live : undefined
+    const kept = [marked, ended].filter((id) => id !== undefined)
+    if (kept.length > 0) setOpened(new Set([...opened, ...kept]))
+  }
+  const hidden = new Set(headers.flatMap(({ id, folds }) => (opened.has(id) ? [] : folds)))
+  const toggle = (row: ProviderRow): void => {
+    if (row.kind === "provider-turn-header") onFold?.()
+    setOpened((previous) => {
+      const next = new Set(previous)
+      if (!next.delete(row.id)) next.add(row.id)
+      return next
+    })
+  }
   return (
     <div data-slot-name="provider-timeline" className="flex flex-col gap-3">
-      {rows.map((row) => (
-        <Fragment key={row.id}>
-          {row.id === markedRowId ? marker : null}
-          <ProviderRowView row={row} respond={respond} />
-        </Fragment>
-      ))}
+      {rows.map((row) =>
+        hidden.has(row.id) ? null : (
+          <Fragment key={row.id}>
+            {row.id === markedRowId ? marker : null}
+            <ProviderRowView
+              row={row}
+              respond={respond}
+              open={opened.has(row.id)}
+              onToggle={() => toggle(row)}
+            />
+          </Fragment>
+        ),
+      )}
     </div>
   )
 }

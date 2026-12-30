@@ -1,5 +1,5 @@
 import { useReducedMotion } from "motion/react"
-import type { JSX } from "react"
+import type { ComponentProps, JSX } from "react"
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { useStickToBottomContext } from "use-stick-to-bottom"
 
@@ -39,7 +39,7 @@ import {
 import type { ProviderRow } from "./model/rows"
 import { modelSelectionStore, resolveSelection } from "./model-picker"
 import { useNewChat } from "./new-chat-context"
-import { projectProviderRows, workingSince } from "./provider-rows"
+import { activeRun, projectProviderRows } from "./provider-rows"
 import { useProviders } from "./providers"
 import { rowOfRun, TaskPoint } from "./task-point"
 import { ProviderTimeline } from "./timeline/provider-timeline"
@@ -162,6 +162,19 @@ function KeepBottom({ lastUserId }: { readonly lastUserId: string | undefined })
   return null
 }
 
+function LiveTimeline(props: ComponentProps<typeof ProviderTimeline>): JSX.Element {
+  const { scrollRef, stopScroll, state } = useStickToBottomContext()
+  const readsTurn = (): boolean => {
+    const viewport = scrollRef.current
+    const header = viewport?.querySelector('[role="timer"]')
+    if (state.isAtBottom || !viewport || !header) return false
+    return header.getBoundingClientRect().top < viewport.getBoundingClientRect().bottom
+  }
+  return (
+    <ProviderTimeline {...props} marker={<TaskPoint />} onFold={stopScroll} readsTurn={readsTurn} />
+  )
+}
+
 export interface LiveMessagesViewProps {
   readonly rows: readonly ProviderRow[]
   readonly respond: RespondToRequest
@@ -185,12 +198,7 @@ export function LiveMessagesView({
       {...(reduced ? INSTANT_SPRING : {})}
     >
       <ConversationContent className={cn(CONTENT_COLUMN, "gap-3")}>
-        <ProviderTimeline
-          rows={rows}
-          respond={respond}
-          markedRowId={markedRowId}
-          marker={<TaskPoint />}
-        />
+        <LiveTimeline rows={rows} respond={respond} markedRowId={markedRowId} />
         {pending === undefined || pending === null ? null : (
           <div className="mt-8">
             <HandoffRow
@@ -254,7 +262,9 @@ export function Messages(): JSX.Element | null {
           respond={respond}
           pending={pending}
           markedRowId={rowOfRun(rows, provider.items, focusRunId)}
-          workingSince={workingSince(provider, sendingAt(activeConversationId))}
+          workingSince={
+            activeRun(provider) === undefined ? (sendingAt(activeConversationId) ?? null) : null
+          }
         />
       </AttachmentThread>
     )

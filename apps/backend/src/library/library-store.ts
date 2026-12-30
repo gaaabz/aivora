@@ -67,6 +67,7 @@ export interface LibraryStoreOptions {
   readonly inBrand?: (clientId: string, id: string) => boolean
   readonly fit?: FitImage
   readonly download?: Download
+  readonly onChange?: (clientId: string) => void
 }
 
 export interface ImportWork {
@@ -180,6 +181,7 @@ export class LibraryStore {
   readonly #inBrand: (clientId: string, id: string) => boolean
   readonly #fit: FitImage
   readonly #download: Download
+  readonly #onChange: (clientId: string) => void
   readonly #ready: Promise<unknown>
   readonly #attached = new Map<string, AttachedFile & { readonly threadId: string }>()
 
@@ -191,6 +193,7 @@ export class LibraryStore {
     inBrand = () => false,
     fit = async () => undefined,
     download = createDownload(),
+    onChange = () => undefined,
   }: LibraryStoreOptions) {
     this.#dir = dir
     this.#clients = clients
@@ -199,6 +202,7 @@ export class LibraryStore {
     this.#inBrand = inBrand
     this.#fit = fit
     this.#download = download
+    this.#onChange = onChange
     this.#ready =
       dir === undefined
         ? Promise.resolve()
@@ -549,5 +553,6 @@ export class LibraryStore {
     if (!writeRecord(root, this.#key(clientId), JSON.stringify({ version: 1, files }))) {
       throw new LibraryError("library_failed", "La biblioteca no se pudo guardar en el disco.")
     }
+    this.#onChange(clientId)
   }
 }

@@ -294,6 +294,8 @@ describe("the rest of the bridge", () => {
       () => bridge.appUpdate(),
       () => bridge.changeMemory("install"),
       () => bridge.changeVideoSuite("install"),
+      () => bridge.chooseFolder(),
+      () => bridge.openClientFolder("ca"),
     ]) {
       await expect(ask()).rejects.toThrow(ONLY_ON_COMPUTER)
     }

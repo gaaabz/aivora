@@ -1,4 +1,9 @@
-import { type Client, type ClientsRefusalCode, parseClientDraft } from "@aivora/contracts"
+import {
+  type Client,
+  type ClientDraft,
+  type ClientsRefusalCode,
+  parseClientDraft,
+} from "@aivora/contracts"
 import type { RouteAnswer } from "../harness-routes.ts"
 import { type ClientsStore, ClientsStoreError } from "./clients-store.ts"
 
@@ -28,7 +33,16 @@ export function answerClientsList(store: ClientsStore): RouteAnswer {
   return answer(() => store.list())
 }
 
-export function answerClientSave(store: ClientsStore, rawBody: string): RouteAnswer {
+function withKeptFolder(store: ClientsStore, { folder: _, ...draft }: ClientDraft): ClientDraft {
+  const folder = store.list().find(({ id }) => id === draft.id)?.folder
+  return folder === undefined ? draft : { ...draft, folder }
+}
+
+export function answerClientSave(
+  store: ClientsStore,
+  rawBody: string,
+  viaRemote = false,
+): RouteAnswer {
   let body: unknown
   try {
     body = JSON.parse(rawBody)
@@ -37,5 +51,5 @@ export function answerClientSave(store: ClientsStore, rawBody: string): RouteAns
   }
   const parsed = parseClientDraft(body)
   if (!parsed.ok) return refusal("malformed_request", parsed.error)
-  return answer(() => store.save(parsed.value))
+  return answer(() => store.save(viaRemote ? withKeptFolder(store, parsed.value) : parsed.value))
 }

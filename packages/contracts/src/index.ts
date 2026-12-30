@@ -327,6 +327,18 @@ export {
   parseClients,
 } from "./client.ts"
 export {
+  CLIENT_FOLDERS_PATH,
+  type ClientFolderBridge,
+  type ClientFolderCommand,
+  type ClientFolderOutcome,
+  type ClientFolderPlace,
+  type ClientFolderStatus,
+  type FolderPlaceOutcome,
+  type FolderRefusal,
+  type OpenFolderOutcome,
+  parseClientFolderCommand,
+} from "./client-folder.ts"
+export {
   DICTATION_PATH,
   DICTATION_RATE,
   DICTATION_SECONDS,

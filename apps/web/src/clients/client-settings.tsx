@@ -25,6 +25,7 @@ import {
   useClientWork,
 } from "./client-drafts"
 import { FIELD_CLASS, Field, FormError, IdentityFields } from "./client-fields"
+import { ClientFolderField } from "./client-folder"
 import { useClients } from "./clients-context"
 
 interface SectionProps {
@@ -38,16 +39,11 @@ function GeneralSection({ client, edits, onChange }: SectionProps): JSX.Element 
   return (
     <>
       <IdentityFields name={name} initials={initials} color={color} onChange={onChange} />
-      <Field id="client-folder" label="Carpeta (opcional)">
-        <Input
-          id="client-folder"
-          value={folder}
-          onChange={(event) => onChange({ folder: event.target.value })}
-          placeholder="Ruta completa de una carpeta que ya exista"
-          spellCheck={false}
-          className={`${FIELD_CLASS} font-mono`}
-        />
-      </Field>
+      <ClientFolderField
+        client={client}
+        value={folder}
+        onChange={(next) => onChange({ folder: next })}
+      />
     </>
   )
 }

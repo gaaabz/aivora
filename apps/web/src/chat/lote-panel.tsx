@@ -3,6 +3,7 @@ import { CheckIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { type JSX, type ReactNode, useEffect, useRef, useState } from "react"
 
 import { CAPTION_LIMITS } from "@/calendar/publication-detail-model"
+import { OpenPieceFolder } from "@/clients/client-folder"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
@@ -199,6 +200,7 @@ export function PieceEditor({
         piece={piece}
         className="overflow-hidden rounded-xl border border-line-subtle"
       />
+      <OpenPieceFolder clientId={piece.clientId} pieceId={piece.id} />
       {piece.media.length > 0 || draft !== undefined || !isEditableStatus(piece.status) ? null : (
         <Button
           type="button"

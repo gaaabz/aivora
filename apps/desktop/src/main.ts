@@ -54,8 +54,12 @@ import {
   BROWSER_OPEN_CHANNEL,
   BROWSER_PROFILE_CHANNEL,
   BROWSER_STATUS_CHANNEL,
+  CLIENT_FOLDER_CHANNEL,
+  CLIENT_FOLDER_FILL_CHANNEL,
+  CLIENT_FOLDER_OPEN_CHANNEL,
   CLIENTS_LIST_CHANNEL,
   CLIENTS_SAVE_CHANNEL,
+  FOLDER_CHOOSE_CHANNEL,
   LOTES_CHANGE_CHANNEL,
   LOTES_LIST_CHANNEL,
   MEDIA_READ_CHANNEL,
@@ -90,6 +94,7 @@ import {
   VIDEO_STATUS_CHANNEL,
   VIDEO_SUITE_CHANNEL,
 } from "./channels.ts"
+import { createClientFolderClient } from "./client-folder.ts"
 import { createClientsClient } from "./clients.ts"
 import { externalUrl } from "./external-links.ts"
 import { runAcceptanceProbe } from "./harness.ts"
@@ -354,6 +359,26 @@ function serveInterface(): void {
   })
 }
 
+function documentsFolder(): string | undefined {
+  try {
+    return app.getPath("documents")
+  } catch (error) {
+    log(`the documents folder is not available: ${messageOf(error)}`)
+    return undefined
+  }
+}
+
+async function chooseFolder(): Promise<string | null> {
+  const window = mainWindow
+  if (window === undefined || window.isDestroyed()) return null
+  const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+    title: "Elige la carpeta del cliente",
+    buttonLabel: "Elegir carpeta",
+    properties: ["openDirectory", "createDirectory"],
+  })
+  return canceled ? null : (filePaths[0] ?? null)
+}
+
 function createUpdater(): MacUpdater | NsisUpdater {
   const updater = MAC ? new MacUpdater() : new NsisUpdater()
   updater.autoDownload = false
@@ -457,6 +482,7 @@ async function start(): Promise<void> {
         token: createLaunchToken(),
         allowedOrigins: [rendererOrigin],
         dataDir: app.getPath("userData"),
+        documentsDir: documentsFolder(),
         cwd: workspace,
         signal,
         onLog: log,
@@ -624,6 +650,24 @@ async function start(): Promise<void> {
   })
   ipcMain.handle(CLIENTS_LIST_CHANNEL, () => clientsClient.list())
   ipcMain.handle(CLIENTS_SAVE_CHANNEL, (_event, draft?: unknown) => clientsClient.save(draft))
+
+  const clientFolders = createClientFolderClient({
+    baseUrl,
+    token,
+    origin: () => rendererOrigin,
+    openFolder: (path) => shell.openPath(path),
+    showFile: (path) => shell.showItemInFolder(path),
+  })
+  ipcMain.handle(CLIENT_FOLDER_CHANNEL, (_event, clientId?: unknown) =>
+    clientFolders.status(clientId),
+  )
+  ipcMain.handle(CLIENT_FOLDER_FILL_CHANNEL, (_event, clientId?: unknown) =>
+    clientFolders.fill(clientId),
+  )
+  ipcMain.handle(CLIENT_FOLDER_OPEN_CHANNEL, (_event, clientId?: unknown, pieceId?: unknown) =>
+    clientFolders.open(clientId, pieceId),
+  )
+  ipcMain.handle(FOLDER_CHOOSE_CHANNEL, chooseFolder)
 
   const lotesClient = createLotesClient({
     baseUrl,

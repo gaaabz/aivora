@@ -60,8 +60,9 @@ describe("startBackend", () => {
         token: "supervision-test-token-7c1d",
         allowedOrigins: origins,
         dataDir: "C:/userData/aivora",
+        documentsDir: "C:/OneDrive/Documentos",
         startupTimeoutMs: 15_000,
       }),
-    ).rejects.toThrow("data-dir=C:/userData/aivora")
+    ).rejects.toThrow("data-dir=C:/userData/aivora documents-dir=C:/OneDrive/Documentos")
   })
 })

@@ -1,5 +1,13 @@
 import type { Client, Piece, PieceStatus } from "@aivora/contracts"
-import { Clock, GraduationCap, Palette, SquareCheck } from "lucide-react"
+import {
+  Clock,
+  FolderOpen,
+  FolderPlus,
+  GraduationCap,
+  Palette,
+  SquareCheck,
+  TriangleAlert,
+} from "lucide-react"
 import {
   type ComponentProps,
   type JSX,
@@ -14,6 +22,7 @@ import { STATUS } from "@/calendar/calendar-model"
 import { STATUS_ICONS } from "@/calendar/status-icons"
 import { dateKey, useToday } from "@/calendar/today"
 import { ClientAvatar } from "@/clients/client-avatar"
+import { useClientFolder } from "@/clients/client-folder"
 import { useActiveConversation } from "@/layout/conversation-context"
 import { cn } from "@/lib/utils"
 import { useLotes } from "@/lotes/lotes-context"
@@ -35,6 +44,7 @@ import {
 } from "./client-card-layout"
 import {
   type ClientCardData,
+  type ClientCardFolder,
   type ClientPieces,
   clientCardData,
   countLabel,
@@ -195,19 +205,64 @@ function PieceRows({
   )
 }
 
+function FolderRows({
+  folder: { canOpen, offered, notice },
+  onOpenFolder,
+  onSettings,
+}: {
+  readonly folder: ClientCardFolder
+  readonly onOpenFolder: () => void
+  readonly onSettings: () => void
+}): JSX.Element {
+  return (
+    <>
+      {canOpen ? (
+        <Row
+          icon={<FolderOpen aria-hidden="true" className="text-muted-foreground" />}
+          onClick={onOpenFolder}
+        >
+          Abrir carpeta
+        </Row>
+      ) : null}
+      {offered ? (
+        <Row
+          icon={<FolderPlus aria-hidden="true" className="text-muted-foreground" />}
+          onClick={onSettings}
+        >
+          Llenar su carpeta
+        </Row>
+      ) : null}
+      {notice === undefined ? null : (
+        <button
+          type="button"
+          className={cn(ROW_CLASS, "items-start py-1.5 text-danger")}
+          onClick={onSettings}
+        >
+          <TriangleAlert aria-hidden="true" />
+          <span role="status" className="min-w-0 flex-1 text-xs font-normal wrap-anywhere">
+            {notice}
+          </span>
+        </button>
+      )}
+    </>
+  )
+}
+
 export interface ClientCardLinks {
   readonly onOpenClient: (section: ClientSectionId) => void
   readonly onOpenPiece: (id: string) => void
   readonly onOpenTask: (id?: string) => void
+  readonly onOpenFolder?: () => void
 }
 
 export function ClientCardContent({
-  data: { client, pieces, tasks, routine, notes, proposals, lessons },
+  data: { client, pieces, tasks, routine, notes, proposals, lessons, folder },
   density,
   today,
   onOpenClient,
   onOpenPiece,
   onOpenTask,
+  onOpenFolder = () => undefined,
 }: ClientCardLinks & {
   readonly data: ClientCardData
   readonly density: ClientCardDensity
@@ -220,6 +275,13 @@ export function ClientCardContent({
     <>
       <Section title="Cliente" showHeading={false}>
         <ClientRow client={client} onOpen={() => onOpenClient("general")} />
+        {folder === undefined ? null : (
+          <FolderRows
+            folder={folder}
+            onOpenFolder={onOpenFolder}
+            onSettings={() => onOpenClient("general")}
+          />
+        )}
       </Section>
       {Object.values(pieces).every((group) => group.length === 0) ? null : (
         <Section title="Publicaciones" showHeading={showHeading}>
@@ -330,7 +392,12 @@ export function ClientCard({
     client.id,
     lotesChangeKey(liveThreadId(activeConversationId), provider, threads),
   )
-  const data = clientCardData({ client, pieces, tasks, ...extras, now: Date.now() })
+  const { status, notice, open } = useClientFolder(client)
+  const folder =
+    status === undefined
+      ? undefined
+      : { canOpen: status.folder !== undefined, offered: status.state === "offer", notice }
+  const data = clientCardData({ client, pieces, tasks, ...extras, folder, now: Date.now() })
   const contentKey = JSON.stringify(data)
   const contentRef = useRef<HTMLDivElement>(null)
   const [measured, setMeasured] = useState({ key: contentKey, heights: NO_HEIGHTS })
@@ -373,6 +440,7 @@ export function ClientCard({
             onOpenClient={(section) => openClient({ clientId: client.id, section })}
             onOpenPiece={onOpenPiece}
             onOpenTask={onOpenTask}
+            onOpenFolder={() => void open()}
           />
         </div>
       </div>

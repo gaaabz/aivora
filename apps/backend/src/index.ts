@@ -15,6 +15,7 @@ import { saveBrandPost } from "./brand/routes.ts"
 import { createBrowserChannel, createIpcBrowserPort } from "./browser-channel.ts"
 import { BrowserLease } from "./browsing/browser-lease.ts"
 import { createBrowsing } from "./browsing/browsing.ts"
+import { ClientFolders } from "./client-folder/client-folders.ts"
 import { ClientsStore } from "./clients/clients-store.ts"
 import { bundledFont, createDesignRenderer } from "./designs/design-renderer.ts"
 import { createDesignStudio, type DesignStudio } from "./designs/design-studio.ts"
@@ -111,6 +112,7 @@ async function main(): Promise<void> {
   let videos: VideoStudio | undefined
   let designs: DesignStudio | undefined
   let library: LibraryStore | undefined
+  let folders: ClientFolders | undefined
   let memory: MemoryService | undefined
   let providerSetup: ProviderSetupService | undefined
   let routines: Routines | undefined
@@ -134,6 +136,7 @@ async function main(): Promise<void> {
         videos?.close(),
         designs?.close(),
         library?.close(),
+        folders?.close(),
         memory?.close(),
         providerSetup?.close(),
       ])
@@ -173,11 +176,20 @@ async function main(): Promise<void> {
     locate: programs.locate,
     defaults: registryOptions,
   })
-  const clients = new ClientsStore(sessionDir)
+  const folderChanged = (clientId: string) => folders?.changed(clientId)
+  const clients = new ClientsStore({
+    ...sessionDir,
+    documents: process.env.AIVORA_DOCUMENTS_DIR || undefined,
+    onSaved: (client, isNew, hasOwnFolder) => {
+      if (isNew && client.folder !== undefined) folders?.accept(client, !hasOwnFolder)
+      else folderChanged(client.id)
+    },
+  })
   const lotes = new LotesStore({
     ...sessionDir,
     clients,
     isRecreation: (clientId, id) => library?.isRecreation(clientId, id) === true,
+    onChange: folderChanged,
   })
   const brand = new BrandStore({ ...sessionDir, clients })
   const suite = createVideoSuite(sessionDir)
@@ -193,7 +205,11 @@ async function main(): Promise<void> {
     converter,
     inBrand: (clientId, id) => brand.uses(clientId, id),
     fit,
+    onChange: folderChanged,
   })
+  if (sessionDir.dir !== undefined) {
+    folders = new ClientFolders({ dir: sessionDir.dir, clients, lotes, library })
+  }
   const tasks = new TasksStore({ ...sessionDir, clients })
   const channel = createBrowserChannel({ port: createIpcBrowserPort(), audit })
   const lease = new BrowserLease()
@@ -354,6 +370,7 @@ async function main(): Promise<void> {
     allowedOrigins: env.allowedOrigins,
     orchestrator: threads,
     clients,
+    ...(folders === undefined ? {} : { clientFolders: folders }),
     lotes,
     library: { ...sessionDir, store: library },
     mentions: {
@@ -392,6 +409,7 @@ async function main(): Promise<void> {
   providerSetup.start()
   routines.start()
   remote.start()
+  folders?.start()
 }
 
 void main().catch(async (error: unknown) => {

@@ -19,6 +19,8 @@ import type {
   BrowserViewStatus,
   CaptureOutcome,
   ClientDraft,
+  ClientFolderBridge,
+  ClientFolderOutcome,
   ClientsBridge,
   ClientsOutcome,
   LotesBridge,
@@ -31,6 +33,7 @@ import type {
   MemoryEntriesOutcome,
   MemoryEntriesRequest,
   MemoryOutcome,
+  OpenFolderOutcome,
   PersonLoteCommand,
   PromptAttachment,
   ProviderInstanceMutation,
@@ -78,8 +81,12 @@ import {
   BROWSER_OPEN_CHANNEL,
   BROWSER_PROFILE_CHANNEL,
   BROWSER_STATUS_CHANNEL,
+  CLIENT_FOLDER_CHANNEL,
+  CLIENT_FOLDER_FILL_CHANNEL,
+  CLIENT_FOLDER_OPEN_CHANNEL,
   CLIENTS_LIST_CHANNEL,
   CLIENTS_SAVE_CHANNEL,
+  FOLDER_CHOOSE_CHANNEL,
   LOTES_CHANGE_CHANNEL,
   LOTES_LIST_CHANNEL,
   MEDIA_READ_CHANNEL,
@@ -172,6 +179,7 @@ export type AivoraWindowBridge = AivoraBridge &
   ProvidersBridge &
   ProviderSettingsBridge &
   ClientsBridge &
+  ClientFolderBridge &
   LotesBridge &
   TasksBridge &
   PublicationsBridge &
@@ -377,6 +385,14 @@ export function createBridge(
       (await invoke(CLIENTS_LIST_CHANNEL)) as ClientsOutcome,
     saveClient: async (draft: ClientDraft): Promise<ClientsOutcome> =>
       (await invoke(CLIENTS_SAVE_CHANNEL, draft)) as ClientsOutcome,
+    clientFolder: async (clientId: string): Promise<ClientFolderOutcome> =>
+      (await invoke(CLIENT_FOLDER_CHANNEL, clientId)) as ClientFolderOutcome,
+    fillClientFolder: async (clientId: string): Promise<ClientFolderOutcome> =>
+      (await invoke(CLIENT_FOLDER_FILL_CHANNEL, clientId)) as ClientFolderOutcome,
+    openClientFolder: async (clientId: string, pieceId?: string): Promise<OpenFolderOutcome> =>
+      (await invoke(CLIENT_FOLDER_OPEN_CHANNEL, clientId, pieceId)) as OpenFolderOutcome,
+    chooseFolder: async (): Promise<string | null> =>
+      (await invoke(FOLDER_CHOOSE_CHANNEL)) as string | null,
     listLotes: async (): Promise<LotesOutcome> =>
       (await invoke(LOTES_LIST_CHANNEL)) as LotesOutcome,
     changeLote: async (command: PersonLoteCommand): Promise<LotesOutcome> =>

@@ -9,6 +9,7 @@ import {
   type BrowserRefOperation,
   type BrowserSnapshotNode,
   isClientId,
+  isSecurityText,
   type MainMessage,
   META_ORIGINS,
 } from "@aivora/contracts"
@@ -19,6 +20,7 @@ import {
   checkNavigation,
   createOriginAllowlist,
   loadFailureRefusal,
+  metaAddressOf,
   originOf,
   recordedUrl,
 } from "./browser-policy.ts"
@@ -1092,7 +1094,12 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     return { ok: true, result: { operation: "type", url: page.url } }
   }
 
-  async function snapshot(host: BrowserHost, call: ServedCall): Promise<BrowserOutcome> {
+  async function snapshot(
+    host: BrowserHost,
+    args: unknown,
+    call: ServedCall,
+  ): Promise<BrowserOutcome> {
+    const checkOnly = isRecord(args) && args.checkOnly === true
     const page = livePage(host, "snapshot")
     if (!page.ok) return page.outcome
     if (await evaluate(page.contents, SIGN_IN_CHECK)) return signInRefusal("snapshot")
@@ -1101,11 +1108,23 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     try {
       await frames.open()
       if (await frames.signInShown()) return signInRefusal("snapshot")
-      const read = await readFrames(page.contents, frames, memory)
+      const read = await readFrames(page.contents, frames, memory, checkOnly ? 0 : MAX_FIELDS)
       if (host.signInOpen()) return signInRefusal("snapshot")
       if (call.abandoned) return notOpen("snapshot")
+      if (checkOnly) {
+        const asks = read.nodes.some(
+          ({ role, name }) => role !== "link" && !isTextField(role) && isSecurityText(name),
+        )
+        return asks
+          ? signInRefusal("snapshot")
+          : {
+              ok: true,
+              result: { operation: "snapshot", url: page.url, nodes: [], truncated: false },
+            }
+      }
       memory.listed = new Set(read.nodes.flatMap(({ ref }) => (ref === undefined ? [] : [ref])))
       const answered = watch?.answered.splice(0) ?? []
+      const metaAddress = metaAddressOf(page.contents.getURL())
       return {
         ok: true,
         result: {
@@ -1113,6 +1132,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
           url: page.url,
           ...read,
           ...(answered.length === 0 ? {} : { answered }),
+          ...(metaAddress === undefined ? {} : { metaAddress }),
         },
       }
     } finally {
@@ -1124,6 +1144,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     contents: WebContents,
     frames: PageFrames,
     memory: ViewMemory,
+    maxFields: number,
   ): Promise<{ readonly nodes: readonly BrowserSnapshotNode[]; readonly truncated: boolean }> {
     const listed: BrowserSnapshotNode[] = []
     const places = new Map<string, ReturnType<typeof pageNodes>["owners"]>()
@@ -1168,7 +1189,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       const values = new Map<number, string>()
       for (const { ref = -1, role } of read.nodes) {
         const id = ids.get(ref)
-        if (id === undefined || !isTextField(role) || fields >= MAX_FIELDS) continue
+        if (id === undefined || !isTextField(role) || fields >= maxFields) continue
         fields += 1
         const value = await callOn(contents, id, FIELD_TEXT, frame.sessionId).catch(() => undefined)
         if (typeof value === "string") values.set(ref, value)
@@ -1702,7 +1723,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         case "type":
           return await typeInto(host, args, call)
         case "snapshot":
-          return await snapshot(host, call)
+          return await snapshot(host, args, call)
         case "picture":
           return await picture(host, call)
         case "point":

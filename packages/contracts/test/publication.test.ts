@@ -5,6 +5,7 @@ import {
   parsePublicationCommand,
   parsePublications,
   pieceCaption,
+  publicationAccount,
   publicationMode,
   publicationProblem,
 } from "../src/index.ts"
@@ -57,6 +58,12 @@ describe("what can be published", () => {
     expect(publicationProblem({ ...PIECE, ...change }, client)).toEqual(expect.any(String))
   })
 
+  it("uses the linked page as the Facebook account", () => {
+    const client = { ...CLIENT, instagramAccount: "andino", metaPageName: "Café Lima" }
+    expect(publicationAccount("facebook", client)).toBe("Café Lima")
+    expect(publicationAccount("instagram", client)).toBe("andino")
+  })
+
   it("asks for the account of the network", () => {
     expect(publicationProblem(PIECE, { instagramAccount: "andino" })).toContain("Facebook")
   })
@@ -80,6 +87,14 @@ describe("publication messages", () => {
       value: start,
     })
     expect(parsePublicationCommand({ kind: "stop", id: "x" }).ok).toBe(true)
+    expect(parsePublicationCommand({ kind: "use_page", id: "x", name: " Café  Lima " })).toEqual({
+      ok: true,
+      value: { kind: "use_page", id: "x", name: "Café Lima" },
+    })
+    expect(parsePublicationCommand({ kind: "use_page", id: "x", name: " " }).ok).toBe(false)
+    expect(parsePublicationCommand({ ...start, relink: true })).toMatchObject({
+      value: { relink: true },
+    })
     for (const input of [null, { ...start, mode: "later" }, { ...start, revision: 0 }, {}]) {
       expect(parsePublicationCommand(input).ok).toBe(false)
     }
@@ -87,8 +102,15 @@ describe("publication messages", () => {
 
   it("keeps a record and refuses a damaged one", () => {
     expect(parsePublications([RECORD])).toEqual({ ok: true, value: [RECORD] })
+    const waiting = {
+      ...RECORD,
+      relink: true,
+      request: { need: "confirm_page", pageName: "Café Lima", sharedWith: ["Luna"] },
+    }
+    expect(parsePublications([waiting])).toEqual({ ok: true, value: [waiting] })
     for (const change of [
       { status: "lost" },
+      { request: { need: "password" } },
       { steps: [{ at: "nunca", text: "x" }] },
       { evidence: { text: "Publicada", link: "https://www.facebook.com.evil.example/x" } },
     ]) {

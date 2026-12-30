@@ -450,6 +450,15 @@ export {
   MEMORY_LESSON_LIMITS,
   parseMemoryEntriesRequest,
 } from "./memory.ts"
+export type { MetaAddress, MetaPage } from "./meta-page.ts"
+export {
+  isSecurityText,
+  META_BUSINESS_ORIGIN,
+  parseMetaAddress,
+  parseMetaPage,
+  parsePageName,
+  plannerUrl,
+} from "./meta-page.ts"
 export type {
   PermissionDeniedBody,
   PermissionDeniedError,
@@ -535,10 +544,12 @@ export type {
 } from "./provider-setup.ts"
 export { PROVIDER_CODE_MAX_LENGTH, parseProviderSetupCommand } from "./provider-setup.ts"
 export type {
+  ClientAccounts,
   Publication,
   PublicationCommand,
   PublicationMode,
   PublicationParseResult,
+  PublicationRequest,
   PublicationStatus,
   PublicationStep,
   PublicationsBridge,
@@ -551,6 +562,7 @@ export {
   parsePublicationCommand,
   parsePublications,
   pieceCaption,
+  publicationAccount,
   publicationMode,
   publicationProblem,
 } from "./publication.ts"

@@ -117,7 +117,7 @@ function ClientRow({
 }): JSX.Element {
   const accounts = [
     { network: "instagram", account: client.instagramAccount },
-    { network: "facebook", account: client.facebookAccount },
+    { network: "facebook", account: client.metaPageName ?? client.facebookAccount },
   ] as const
   return (
     <button type="button" className={cn(ROW_CLASS, "py-1.5")} onClick={onOpen}>

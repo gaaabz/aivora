@@ -4,6 +4,8 @@ import {
   PUBLICATION_LIMITS,
   type Publication,
   type PublicationCommand,
+  type PublicationRequest,
+  publicationAccount,
   publicationMode,
   publicationProblem,
 } from "@aivora/contracts"
@@ -14,7 +16,13 @@ import { BrowserLease } from "../browsing/browser-lease.ts"
 import type { ClientsStore } from "../clients/clients-store.ts"
 import type { LotesStore } from "../lotes/lotes-store.ts"
 import { PublicationsError, PublicationsStore } from "./publications-store.ts"
-import { DOUBT_REASON, type JobEnding, PublishJob, stepText } from "./publish-job.ts"
+import {
+  DOUBT_REASON,
+  type JobEnding,
+  type JobTiming,
+  PublishJob,
+  stepText,
+} from "./publish-job.ts"
 
 const TIMEOUT_MS = 20 * 60 * 1000
 const RESTART_REASON =
@@ -33,7 +41,7 @@ export type RunPublishAgent = (run: PublishRun) => Promise<void>
 
 export interface PublisherOptions {
   readonly dir?: string
-  readonly clients: Pick<ClientsStore, "list">
+  readonly clients: Pick<ClientsStore, "list" | "metaPageOf" | "clientsWithPage" | "linkMetaPage">
   readonly lotes: LotesStore
   readonly audit: AuditLog
   readonly channel: BrowserChannel
@@ -41,19 +49,47 @@ export interface PublisherOptions {
   readonly run: RunPublishAgent
   readonly now?: () => number
   readonly timeoutMs?: number
+  readonly timing?: Partial<JobTiming>
+}
+
+class WorkTimer {
+  readonly #end: () => void
+  #left: number
+  #since: number | undefined
+  #timer: ReturnType<typeof setTimeout> | undefined
+
+  constructor(ms: number, end: () => void) {
+    this.#left = ms
+    this.#end = end
+  }
+
+  run(): void {
+    if (this.#since !== undefined) return
+    this.#since = Date.now()
+    this.#timer = setTimeout(this.#end, Math.max(this.#left, 0))
+  }
+
+  pause(): void {
+    if (this.#since === undefined) return
+    clearTimeout(this.#timer)
+    this.#left -= Date.now() - this.#since
+    this.#since = undefined
+  }
 }
 
 interface Running {
   readonly id: string
   readonly job: PublishJob
   readonly controller: AbortController
+  readonly timer: WorkTimer
   done: Promise<void>
 }
 
-function promptFor(piece: Piece, mode: Publication["mode"]): string {
+function promptFor(piece: Piece, mode: Publication["mode"], account: string): string {
   const { network, format, media, schedule } = piece
   return [
     `Network: ${network}`,
+    `Account: ${JSON.stringify(account)}`,
     `Format: ${format}`,
     `Files to attach: ${media.length}`,
     mode === "schedule" && schedule !== undefined
@@ -82,7 +118,7 @@ export class Publisher {
     return this.#store.list()
   }
 
-  start({ pieceId, revision, mode }: Extract<PublicationCommand, { kind: "start" }>): void {
+  start({ pieceId, revision, mode, relink }: Extract<PublicationCommand, { kind: "start" }>): void {
     if (this.#closed || this.#running !== undefined) {
       throw new PublicationsError("already_running", "Ya hay una publicación en marcha.")
     }
@@ -107,8 +143,9 @@ export class Publisher {
       )
     }
     const { network, clientId } = piece
-    const account = network === "facebook" ? client?.facebookAccount : client?.instagramAccount
-    if (account === undefined || (network !== "facebook" && network !== "instagram")) return
+    if (network !== "facebook" && network !== "instagram") return
+    const account = publicationAccount(network, client)
+    if (account === undefined) return
     const id = randomUUID()
     if (!this.#lease.take(id)) {
       throw new PublicationsError(
@@ -133,8 +170,25 @@ export class Publisher {
       this.#lease.release(id)
       throw error
     }
+    const page = relink === true ? undefined : clients.metaPageOf(clientId)
+    const suggested = client?.metaPageName ?? client?.facebookAccount
+    const timer = new WorkTimer(this.#options.timeoutMs ?? TIMEOUT_MS, () =>
+      job.end({ kind: "failed", reason: "La publicación tardó demasiado y se detuvo." }),
+    )
     const job = new PublishJob({
       piece,
+      ...(page === undefined ? {} : { page }),
+      ...(suggested === undefined ? {} : { suggestedPage: suggested }),
+      clients,
+      ask: (request) => {
+        if (request === undefined) timer.run()
+        else timer.pause()
+        this.#ask(id, request)
+      },
+      linked: ({ name }) => {
+        if (network === "facebook") this.#store.put({ ...this.#record(id), account: name })
+      },
+      ...(this.#options.timing === undefined ? {} : { timing: this.#options.timing }),
       mode,
       account,
       lotes,
@@ -146,6 +200,7 @@ export class Publisher {
       id,
       job,
       controller: new AbortController(),
+      timer,
       done: Promise.resolve(),
     }
     this.#running = running
@@ -157,6 +212,11 @@ export class Publisher {
       throw new PublicationsError("unknown_publication", "Esta publicación no existe.")
     }
     if (this.#running?.id === id) this.#running.job.cancel()
+  }
+
+  usePage(id: string, name?: string): void {
+    this.#record(id)
+    if (this.#running?.id === id) void this.#running.job.usePage(name)
   }
 
   async close(): Promise<void> {
@@ -184,12 +244,14 @@ export class Publisher {
     this.#store.put({ ...publication, steps: steps.slice(-PUBLICATION_LIMITS.steps) })
   }
 
+  #ask(id: string, request: PublicationRequest | undefined): void {
+    const { request: _, ...publication } = this.#record(id)
+    this.#store.put({ ...publication, ...(request === undefined ? {} : { request }) })
+  }
+
   async #run(running: Running, piece: Piece, mode: Publication["mode"]): Promise<void> {
-    const { id, job, controller } = running
-    const timer = setTimeout(
-      () => job.end({ kind: "failed", reason: "La publicación tardó demasiado y se detuvo." }),
-      this.#options.timeoutMs ?? TIMEOUT_MS,
-    )
+    const { id, job, controller, timer } = running
+    timer.run()
     const work = this.#work(running, piece, mode).catch((error: unknown) =>
       job.end({
         kind: error instanceof PublisherUnavailable ? "stopped" : "failed",
@@ -197,7 +259,7 @@ export class Publisher {
       }),
     )
     const ending = await job.finished
-    clearTimeout(timer)
+    timer.pause()
     controller.abort()
     if (!this.#closed) this.#finish(id, job, piece, ending)
     await work
@@ -209,7 +271,12 @@ export class Publisher {
     await job.open()
     const { signal } = controller
     if (!signal.aborted) {
-      await this.#options.run({ id, prompt: promptFor(piece, mode), tools: job, signal })
+      await this.#options.run({
+        id,
+        prompt: promptFor(piece, mode, job.account),
+        tools: job,
+        signal,
+      })
     }
     job.end({ kind: "failed", reason: "El agente terminó sin comprobar el resultado en Meta." })
   }
@@ -242,8 +309,15 @@ export class Publisher {
         ? { status: "doubtful", reason: reason === "" ? DOUBT_REASON : reason }
         : { status: "stopped", reason }
     }
+    const relink = ending.kind !== "done" && ending.relink === true && !job.sent
     try {
-      this.#store.put({ ...this.#record(id), ...result, endedAt: this.#time() })
+      const { request: _, ...publication } = this.#record(id)
+      this.#store.put({
+        ...publication,
+        ...result,
+        ...(relink ? { relink } : {}),
+        endedAt: this.#time(),
+      })
     } catch {
       process.stderr.write("aivora-backend: the end of a publication could not be saved\n")
     }
@@ -251,7 +325,7 @@ export class Publisher {
 
   #recover(): void {
     const { lotes } = this.#options
-    for (const publication of this.list()) {
+    for (const { request: _, ...publication } of this.list()) {
       if (publication.status !== "running") continue
       const piece = lotes.list().pieces.find(({ id }) => id === publication.pieceId)
       const endedAt = this.#time()

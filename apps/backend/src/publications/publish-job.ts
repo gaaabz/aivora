@@ -2,14 +2,19 @@ import {
   type BrowserPageDialog,
   type BrowserSnapshotNode,
   type BrowserToolOutcome,
+  META_BUSINESS_ORIGIN,
   META_ORIGINS,
-  META_START_URL,
+  type MetaAddress,
+  type MetaPage,
   type Piece,
   PUBLICATION_LIMITS,
   type PublicationEvidence,
   type PublicationMode,
+  type PublicationRequest,
   parseEvidence,
+  parseMetaPage,
   pieceCaption,
+  plannerUrl,
   type ToolCallGrant,
   type UntrustedPageSnapshot,
 } from "@aivora/contracts"
@@ -18,6 +23,7 @@ import type { AgentToolResult, AgentTools } from "../agent-tools/agent-tools.ts"
 import type { AuditLog } from "../audit-log.ts"
 import type { BrowserChannel } from "../browser-channel.ts"
 import { createBrowserTools } from "../browser-tools.ts"
+import type { ClientsStore } from "../clients/clients-store.ts"
 import type { LotesStore } from "../lotes/lotes-store.ts"
 import {
   closesDialog,
@@ -57,6 +63,9 @@ const MIN_CONFIRMATION = 8
 const DIALOG_CLOSINGS = 2
 const LABEL_LENGTH = 60
 const REASON_LENGTH = 500
+const ARRIVAL_LOOKS = 15
+const CLEAR_POLLS = 2
+const DEFAULT_TIMING = { pollMs: 2_000, waitMs: 10 * 60_000 }
 const DATE_TEXT =
   /^(?=.*\d)(?:[\d\s:/.,-]|a\.?\s?m\.?|p\.?\s?m\.?|(?:ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|jan|apr|aug|dec)\p{L}*|de)+$/iu
 const NOT_SENT: readonly string[] = [
@@ -97,12 +106,24 @@ const GRANT: ToolCallGrant = {
 
 export type JobEnding =
   | { readonly kind: "done"; readonly evidence: PublicationEvidence }
-  | { readonly kind: "stopped" | "failed"; readonly reason: string }
+  | {
+      readonly kind: "stopped" | "failed"
+      readonly reason: string
+      readonly relink?: true
+    }
+
+export type JobTiming = typeof DEFAULT_TIMING
 
 export interface PublishJobOptions {
   readonly piece: Piece
   readonly mode: PublicationMode
   readonly account: string
+  readonly page?: MetaPage
+  readonly suggestedPage?: string
+  readonly clients: Pick<ClientsStore, "clientsWithPage" | "linkMetaPage">
+  readonly ask: (request: PublicationRequest | undefined) => void
+  readonly linked: (page: MetaPage) => void
+  readonly timing?: Partial<JobTiming>
   readonly lotes: LotesStore
   readonly audit: AuditLog
   readonly channel: BrowserChannel
@@ -110,6 +131,8 @@ export interface PublishJobOptions {
 }
 
 class Refused extends Error {}
+
+type PersonNeed = Extract<PublicationRequest["need"], "sign_in" | "captcha">
 
 type Answer = string | { readonly text: string; readonly preview: string }
 
@@ -138,8 +161,8 @@ const DEFINITIONS: readonly AgentToolDefinition[] = [
   {
     name: "open_page",
     description:
-      "Open a Meta page in the embedded browser. It empties what was prepared: the account, the caption and the files have to be done again.",
-    inputSchema: schema({ url: { type: "string" } }, ["url"]),
+      "Without url, go back to the planner of the client's page, where the post is made. With url, open another Meta page to read it. It empties what was prepared: the account, the caption and the files have to be done again.",
+    inputSchema: schema({ url: { type: "string" } }, []),
   },
   {
     name: "look",
@@ -229,6 +252,7 @@ export class PublishJob implements AgentTools {
   readonly finished: Promise<JobEnding>
   readonly #options: PublishJobOptions
   readonly #caption: string
+  readonly #timing: JobTiming
   readonly #browser: ReturnType<typeof createBrowserTools>
   readonly #settle: (ending: JobEnding) => void
   readonly #seenBefore = new Set<string>()
@@ -246,6 +270,13 @@ export class PublishJob implements AgentTools {
   #queue: Promise<unknown> = Promise.resolve()
   #accountMisses = 0
   #accountReady = false
+  #page: MetaPage | undefined
+  #account: string
+  #pageReady = false
+  #otherPage: MetaAddress | undefined
+  #candidate: MetaAddress | undefined
+  #chosen: (() => void) | undefined
+  #reading = false
   #captionRef: number | undefined
   #attached = false
   #sent = false
@@ -255,6 +286,9 @@ export class PublishJob implements AgentTools {
     this.#options = options
     this.#revision = options.piece.revision
     this.#caption = pieceCaption(options.piece)
+    this.#page = options.page
+    this.#account = options.account
+    this.#timing = { ...DEFAULT_TIMING, ...options.timing }
     this.#browser = createBrowserTools({
       audit: options.audit,
       grant: GRANT,
@@ -270,6 +304,10 @@ export class PublishJob implements AgentTools {
 
   get sent(): boolean {
     return this.#sent
+  }
+
+  get account(): string {
+    return this.#account
   }
 
   get mode(): PublicationMode {
@@ -293,21 +331,222 @@ export class PublishJob implements AgentTools {
 
   async open(): Promise<void> {
     this.#options.step("Abrió Meta en el navegador del cliente")
-    await this.#browser.call({ tool: DIALOGS, arguments: { watch: true } })
-    if (this.#ending !== undefined) return
-    const outcome = await this.#browser.call({ tool: NAVIGATE, arguments: { url: META_START_URL } })
-    if (outcome.ok) return
-    const { code } = outcome.refusal
-    if (code === "load_failed" || code === "timeout") return
-    if (code === "origin_not_allowed") {
-      this.end({
-        kind: "stopped",
-        reason: "Meta no está activado para este cliente. Actívalo en Ajustes › Clientes.",
-      })
-      return
+    await this.#enter()
+    if (this.#ending !== undefined || this.#page !== undefined) return
+    await this.#choosePage()
+    if (this.#ending === undefined) await this.#enter()
+  }
+
+  async usePage(name?: string): Promise<void> {
+    if (this.#chosen === undefined || this.#reading || this.#ending !== undefined) return
+    this.#reading = true
+    try {
+      this.#ask({ need: "read_page" })
+      const request = await this.#readPage(name)
+      if (request !== undefined) this.#ask(request)
+    } catch {
+      this.end({ kind: "failed", reason: "Aivora no pudo guardar la página de este cliente." })
+    } finally {
+      this.#reading = false
     }
-    this.#checkRefusal(code)
-    this.end({ kind: "stopped", reason: "No se pudo abrir Meta en el navegador de Aivora." })
+  }
+
+  async #enter(): Promise<void> {
+    const need = await this.#openPlanner()
+    if (need !== undefined) await this.#waitForPerson(need)
+  }
+
+  async #openPlanner(): Promise<PersonNeed | undefined> {
+    this.#forget()
+    await this.#browser.call({ tool: DIALOGS, arguments: { watch: true } })
+    if (this.#ending !== undefined) return undefined
+    const outcome = await this.#browser.call({
+      tool: NAVIGATE,
+      arguments: { url: plannerUrl(this.#page) },
+    })
+    if (!outcome.ok) {
+      const { code } = outcome.refusal
+      if (code === "sign_in_open") return "sign_in"
+      if (code === "origin_not_allowed") {
+        this.end({
+          kind: "stopped",
+          reason: "Meta no está activado para este cliente. Actívalo en Ajustes › Clientes.",
+        })
+      }
+      if (code !== "load_failed" && code !== "timeout") {
+        this.#checkRefusal(code)
+        this.end({ kind: "stopped", reason: "No se pudo abrir Meta en el navegador de Aivora." })
+      }
+    }
+    for (let looks = 0; looks < ARRIVAL_LOOKS && this.#ending === undefined; looks += 1) {
+      const seen = await this.#glance()
+      if (typeof seen === "string") return seen
+      if (this.#page === undefined) return undefined
+      if (seen !== undefined && this.#ending === undefined) {
+        this.#take(seen)
+        if (this.#otherPage !== undefined) this.#stopForOtherPage()
+        if (this.#pageReady) {
+          this.#options.step(`Abrió el planificador de «${short(this.#page.name, LABEL_LENGTH)}»`)
+          return undefined
+        }
+      }
+      await this.#pause(this.#timing.pollMs)
+    }
+    this.end({
+      kind: "stopped",
+      relink: true,
+      reason: `Meta no muestra la página «${this.#page?.name ?? ""}». Puede que ya no tengas acceso o que haya cambiado de nombre. Vincula la página otra vez.`,
+    })
+    return undefined
+  }
+
+  async #glance(): Promise<UntrustedPageSnapshot | PersonNeed | undefined> {
+    const outcome = await this.#browser.call({ tool: SNAPSHOT, arguments: {} })
+    if (!outcome.ok) {
+      const { code } = outcome.refusal
+      if (code === "sign_in_open") return "sign_in"
+      this.#checkRefusal(code)
+      return undefined
+    }
+    if (outcome.result.operation !== "snapshot") return undefined
+    const { page } = outcome.result
+    return hasSecurityNotice(page, this.#caption) ? "captcha" : page
+  }
+
+  async #waitForPerson(first: PersonNeed): Promise<void> {
+    const limit = Date.now() + this.#timing.waitMs
+    this.#options.step("Espera a que la persona entre en Meta")
+    let need: PersonNeed | undefined = first
+    while (need !== undefined && this.#ending === undefined) {
+      this.#ask({ need })
+      await this.#untilClear(limit)
+      if (this.#ending === undefined) need = await this.#openPlanner()
+    }
+    this.#ask(undefined)
+  }
+
+  async #untilClear(limit: number): Promise<void> {
+    const { channel, piece } = this.#options
+    let clear = 0
+    while (clear < CLEAR_POLLS) {
+      await this.#pause(this.#timing.pollMs)
+      if (this.#ending !== undefined) return
+      if (Date.now() >= limit) {
+        this.end({
+          kind: "stopped",
+          reason:
+            "Meta pedía iniciar sesión o una comprobación de seguridad y nadie la completó a tiempo. Vuelve a empezar cuando puedas.",
+        })
+        return
+      }
+      const outcome = await channel.call("snapshot", { checkOnly: true }, piece.clientId)
+      if (!outcome.ok && outcome.refusal.code === "browser_unavailable") {
+        this.#checkRefusal(outcome.refusal.code)
+      }
+      clear = outcome.ok ? clear + 1 : 0
+    }
+  }
+
+  async #startAgain(need: PersonNeed): Promise<never> {
+    await this.#waitForPerson(need)
+    this.#checkOpen()
+    throw new Refused(
+      "The person had to sign in or pass a check. Aivora opened the planner again and nothing is prepared: start again from step 1.",
+    )
+  }
+
+  async #choosePage(): Promise<void> {
+    const chosen = new Promise<void>((resolve) => {
+      this.#chosen = resolve
+    })
+    const timer = setTimeout(
+      () =>
+        this.end({
+          kind: "stopped",
+          reason:
+            "Nadie eligió a tiempo la página de este cliente. Vuelve a empezar cuando puedas.",
+        }),
+      this.#timing.waitMs,
+    )
+    this.#ask({ need: "choose_page" })
+    await Promise.race([chosen, this.finished])
+    clearTimeout(timer)
+    this.#chosen = undefined
+    this.#ask(undefined)
+  }
+
+  async #readPage(name: string | undefined): Promise<PublicationRequest | undefined> {
+    const { clients, piece, suggestedPage, linked, step } = this.#options
+    const seen = await this.#glance()
+    if (this.#ending !== undefined) return undefined
+    const choose = (problem: string) => ({ need: "choose_page", problem }) as const
+    if (seen === undefined) return choose("La página no se pudo leer. Inténtalo otra vez.")
+    if (typeof seen === "string") {
+      return choose(
+        "Meta pide iniciar sesión o una comprobación. Complétala y vuelve a intentarlo.",
+      )
+    }
+    const address = seen.metaAddress
+    const pageId = address?.pageId
+    if (address === undefined || pageId === undefined) {
+      return choose(
+        "La dirección de Meta no dice qué página es. Elígela en el selector de Meta y vuelve a intentarlo.",
+      )
+    }
+    const known = this.#candidate
+    this.#candidate = address
+    const sharedWith = clients
+      .clientsWithPage(pageId)
+      .filter(({ id }) => id !== piece.clientId)
+      .map((client) => client.name)
+    const confirm = (pageName: string | undefined, problem?: string) =>
+      ({
+        need: "confirm_page",
+        ...(pageName === undefined ? {} : { pageName }),
+        ...(problem === undefined ? {} : { problem }),
+        ...(sharedWith.length === 0 ? {} : { sharedWith }),
+      }) as const
+    const suggested =
+      suggestedPage !== undefined && pageNames(seen, suggestedPage) ? suggestedPage : undefined
+    if (name === undefined) return confirm(suggested)
+    if (known?.pageId !== pageId || known.businessId !== address.businessId) {
+      return confirm(suggested, "Meta tiene abierta ahora otra página. Revísala antes de guardar.")
+    }
+    if (!pageNames(seen, name)) {
+      return confirm(name, "Meta no muestra ese nombre. Escríbelo tal como aparece en Meta.")
+    }
+    const page = parseMetaPage({ ...address, name })
+    if (page === undefined) return choose("La página no se pudo leer. Inténtalo otra vez.")
+    clients.linkMetaPage(piece.clientId, page)
+    linked(page)
+    if (piece.network === "facebook") this.#account = page.name
+    this.#page = page
+    step(`Vinculó la página «${short(page.name, LABEL_LENGTH)}»`)
+    this.#chosen?.()
+    return undefined
+  }
+
+  #ask(request: PublicationRequest | undefined): void {
+    if (this.#ending === undefined) this.#options.ask(request)
+  }
+
+  #forget(): void {
+    this.#refs.clear()
+    this.#accountReady = false
+    this.#pageReady = false
+    this.#otherPage = undefined
+    this.#captionRef = undefined
+    this.#attached = false
+    this.#filesToCheck = false
+  }
+
+  async #pause(ms: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const waited = new Promise((resolve) => {
+      timer = setTimeout(resolve, ms)
+    })
+    await Promise.race([waited, this.finished])
+    clearTimeout(timer)
   }
 
   call(_threadId: string, name: string, input: unknown): Promise<AgentToolResult> {
@@ -408,7 +647,13 @@ export class PublishJob implements AgentTools {
 
   async #attempt(tool: string, input: Fields): Promise<BrowserToolOutcome> {
     const outcome = await this.#browser.call({ tool, arguments: input })
-    if (!outcome.ok) this.#checkRefusal(outcome.refusal.code)
+    if (!outcome.ok) {
+      const { code } = outcome.refusal
+      if (code === "sign_in_open" && !this.#sent && this.#ending === undefined) {
+        return this.#startAgain("sign_in")
+      }
+      this.#checkRefusal(code)
+    }
     this.#checkOpen()
     return outcome
   }
@@ -418,13 +663,20 @@ export class PublishJob implements AgentTools {
     if (result.operation !== "snapshot") throw new Refused("The page could not be read.")
     const { page } = result
     if (hasSecurityNotice(page, this.#caption)) {
+      if (!this.#sent) return this.#startAgain("captcha")
       this.#stopForPerson()
       throw new Refused("Meta asks for a security check. The job is over.")
     }
+    this.#take(page)
+    return page
+  }
+
+  #take(page: UntrustedPageSnapshot): void {
     this.#refs = new Map(
       page.nodes.flatMap((node) => (node.ref === undefined ? [] : [[node.ref, node] as const])),
     )
     this.#dialogs = openDialogs(page)
+    this.#checkAddress(page)
     this.#noteAnswered(page.answered ?? [])
     this.#checkDialogs()
     const texts = this.#sent ? this.#seenAfter : this.#seenBefore
@@ -433,7 +685,38 @@ export class PublishJob implements AgentTools {
       if (!isField(node)) texts.add(normalized(node.name))
       if (node.url !== undefined) links.add(node.url)
     }
-    return page
+  }
+
+  #checkAddress(page: UntrustedPageSnapshot): void {
+    const linked = this.#page
+    if (linked === undefined) return
+    const { pageId, businessId } = page.metaAddress ?? {}
+    const other =
+      (pageId !== undefined && pageId !== linked.pageId) ||
+      (businessId !== undefined &&
+        linked.businessId !== undefined &&
+        businessId !== linked.businessId)
+    this.#otherPage = other ? page.metaAddress : undefined
+    if (other || !page.url.startsWith(`${META_BUSINESS_ORIGIN}/`)) {
+      this.#pageReady = false
+      this.#accountReady = false
+    } else if (pageId !== undefined && pageNames(page, linked.name)) {
+      this.#pageReady = true
+    }
+  }
+
+  #stopForOtherPage(shown?: string): never {
+    const own = short(this.#page?.name ?? "", LABEL_LENGTH)
+    const known = this.#options.clients.clientsWithPage(this.#otherPage?.pageId ?? "")[0]
+    const other = shown ?? known?.metaPageName
+    const open =
+      other === undefined
+        ? `otra página o empresa y la de este cliente es «${own}»`
+        : sameAccount(other, own)
+          ? `otra página o empresa con el mismo nombre, «${own}», que no es la de este cliente`
+          : `la página «${short(other, LABEL_LENGTH)}» y la de este cliente es «${own}»`
+    this.end({ kind: "stopped", relink: true, reason: `Meta tiene abierta ${open}.` })
+    throw new Refused("Another page is open. The job is over.")
   }
 
   #noteAnswered(answered: readonly BrowserPageDialog[]): void {
@@ -544,18 +827,20 @@ export class PublishJob implements AgentTools {
   }
 
   #requireAccount(): void {
+    if (this.#otherPage !== undefined) this.#stopForOtherPage()
     if (!this.#accountReady) throw new Refused("Call check_account first.")
   }
 
   async #openPage({ url }: Fields): Promise<string> {
-    if (typeof url !== "string") throw new Refused("url must be a text.")
-    this.#refs.clear()
-    this.#accountReady = false
-    this.#captionRef = undefined
-    this.#attached = false
-    this.#filesToCheck = false
+    if (url !== undefined && typeof url !== "string") throw new Refused("url must be a text.")
+    if (url === undefined && !this.#sent) {
+      await this.#enter()
+      this.#checkOpen()
+      return "The planner is open and nothing is prepared. Look at it."
+    }
+    this.#forget()
     if (this.#sent) this.#closed = true
-    const outcome = await this.#attempt(NAVIGATE, { url })
+    const outcome = await this.#attempt(NAVIGATE, { url: url ?? plannerUrl(this.#page) })
     if (outcome.ok && outcome.result.operation === "navigate") {
       this.#options.step(`Abrió ${short(outcome.result.url, 150)}`)
       return "The page is open. Look at it."
@@ -652,7 +937,7 @@ export class PublishJob implements AgentTools {
   }
 
   async #requireReady(node: BrowserSnapshotNode): Promise<void> {
-    const { mode, account, piece } = this.#options
+    const { mode, piece } = this.#options
     this.#requireAccount()
     if (labelMode(node) !== mode) {
       throw new Refused(
@@ -664,6 +949,7 @@ export class PublishJob implements AgentTools {
     if (piece.media.length > 0 && !this.#attached) throw new Refused("Attach the files first.")
     if (this.#captionRef === undefined) throw new Refused("Call write_caption first.")
     const page = await this.#look()
+    if (this.#otherPage !== undefined) this.#stopForOtherPage()
     const written = page.nodes.some(
       (field) =>
         isField(field) &&
@@ -671,7 +957,7 @@ export class PublishJob implements AgentTools {
         sameText(field.value ?? "", this.#caption),
     )
     if (!written) throw new Refused("The page does not show exactly the approved text.")
-    if (!pageNames(page, account)) {
+    if (!pageNames(page, this.#account)) {
       throw new Refused("The page no longer shows the account that was checked.")
     }
     this.#requireAccount()
@@ -703,8 +989,14 @@ export class PublishJob implements AgentTools {
   async #checkAccount({ name, files }: Fields): Promise<string> {
     this.#requireWritable()
     if (typeof name !== "string" || name.trim() === "") throw new Refused("name must be a text.")
-    const { account, step } = this.#options
-    if (!pageNames(await this.#look(), name)) {
+    const { piece, step } = this.#options
+    const account = this.#account
+    const page = await this.#look()
+    const shown = pageNames(page, name)
+    if (this.#otherPage !== undefined) {
+      this.#stopForOtherPage(shown && piece.network === "facebook" ? name : undefined)
+    }
+    if (!shown) {
       this.#accountMisses += 1
       if (this.#accountMisses >= ACCOUNT_ATTEMPTS) {
         this.end({
@@ -716,12 +1008,18 @@ export class PublishJob implements AgentTools {
     }
     if (!sameAccount(name, account)) {
       this.end({
-        kind: "failed",
+        kind: "stopped",
+        relink: true,
         reason: `Meta tiene abierta la cuenta «${short(name, LABEL_LENGTH)}» y la de este cliente es «${account}».`,
       })
       throw new Refused("That is not the account of the client. The job is over.")
     }
-    if (this.#filesToCheck && files !== this.#options.piece.media.length) {
+    if (!this.#pageReady) {
+      throw new Refused(
+        "Aivora cannot confirm here that this is the page of the client. Call open_page without url and start again.",
+      )
+    }
+    if (this.#filesToCheck && files !== piece.media.length) {
       throw new Refused(
         "Look at the composer, or see the page, and say in files how many files it shows. If any is missing, start again with open_page.",
       )
@@ -737,6 +1035,7 @@ export class PublishJob implements AgentTools {
     this.#requireAccount()
     this.#node(input)
     await this.#look()
+    this.#requireAccount()
     const node = this.#node(input)
     if (!isField(node)) throw new Refused("That element is not a text field.")
     const value = node.value ?? ""
@@ -809,7 +1108,7 @@ export class PublishJob implements AgentTools {
 
   async #wait({ seconds }: Fields): Promise<string> {
     const time = typeof seconds === "number" ? Math.min(Math.max(seconds, 1), MAX_WAIT_SECONDS) : 1
-    await Promise.race([new Promise((resolve) => setTimeout(resolve, time * 1000)), this.finished])
+    await this.#pause(time * 1000)
     this.#checkOpen()
     return "Look at the page."
   }

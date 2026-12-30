@@ -30,6 +30,30 @@ describe("ClientsStore", () => {
     expect(new ClientsStore({ dir }).list()).toEqual([edited])
   })
 
+  it("keeps the linked page across edits, says only its name, and removes it when asked", () => {
+    const page = { pageId: "100000000000001", businessId: "200000000000002", name: "Sol Lima" }
+    const store = new ClientsStore({ dir })
+    const [client] = store.save(DRAFT) as [Client]
+    store.linkMetaPage(client.id, page)
+    store.save({ ...client, name: "Sol y Luna" })
+    const again = new ClientsStore({ dir })
+    expect(again.metaPageOf(client.id)).toEqual(page)
+    expect(again.list()).toEqual([{ ...client, name: "Sol y Luna", metaPageName: "Sol Lima" }])
+    expect(again.clientsWithPage(page.pageId).map(({ id }) => id)).toEqual([client.id])
+    again.save({ ...client, unlinkMetaPage: true })
+    expect(new ClientsStore({ dir }).metaPageOf(client.id)).toBeUndefined()
+    expect(new ClientsStore({ dir }).list()).toEqual([client])
+  })
+
+  it("loads a client saved before pages existed, and drops a page it cannot read", () => {
+    const old = { ...DRAFT, id: "a", facebookAccount: "Sol" }
+    const damaged = { ...old, id: "b", metaPage: { pageId: "1x", name: "Sol" } }
+    writeRecord(dir, CLIENTS_FILE, JSON.stringify({ version: 1, clients: [old, damaged] }))
+    const store = new ClientsStore({ dir })
+    expect(store.list()).toEqual([old, { ...old, id: "b" }])
+    expect(store.metaPageOf("b")).toBeUndefined()
+  })
+
   it("gives every client its own id, even with the same name", () => {
     const store = new ClientsStore({ dir })
     store.save(DRAFT)
@@ -81,6 +105,21 @@ describe("ClientsStore", () => {
 
 describe("the clients route", () => {
   const headers = { authorization: "Bearer launch", origin: "http://localhost:5173" }
+
+  it("never sends the identifiers of a linked page", async () => {
+    const clients = new ClientsStore({ dir })
+    const [client] = clients.save(DRAFT) as [Client]
+    clients.linkMetaPage(client.id, { pageId: "100000000000001", name: "Sol Lima" })
+    const server = await startServer({ token: "launch", allowedOrigins: [headers.origin], clients })
+    try {
+      const url = `http://127.0.0.1:${server.port}/clients`
+      const text = await (await fetch(url, { headers })).text()
+      expect(text).toContain("Sol Lima")
+      expect(text).not.toContain("100000000000001")
+    } finally {
+      await server.close()
+    }
+  })
 
   it("lists, saves and refuses with a reason", async () => {
     const server = await startServer({

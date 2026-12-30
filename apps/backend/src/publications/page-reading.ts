@@ -1,8 +1,9 @@
-import type {
-  BrowserPageDialog,
-  BrowserSnapshotNode,
-  PublicationMode,
-  UntrustedPageSnapshot,
+import {
+  type BrowserPageDialog,
+  type BrowserSnapshotNode,
+  isSecurityText,
+  type PublicationMode,
+  type UntrustedPageSnapshot,
 } from "@aivora/contracts"
 
 const FIELD_ROLES: readonly string[] = ["combobox", "searchbox", "spinbutton", "textbox"]
@@ -22,8 +23,6 @@ const JOB_TITLE =
   /^((crear|nueva|editar) (publicacion|reel|foto|video)|(create|new|edit) (a )?(new )?(post|reel|photo|video)|(programar|schedule)( (la |tu |your )?(publicacion|reel|post))?|(configuracion|opciones|ajustes) de( la)? publicacion|post (settings|options)|(agregar|anadir|subir|seleccionar|add|upload|select) (fotos?|videos?|archivos?|photos?|files?|media)( (o|y|or|and|\/) (fotos?|videos?|photos?))?)$/
 const CALENDAR_TITLE =
   /^((elegir|elige|seleccionar|selecciona|escoger|escoge|cambiar|editar|choose|select|pick|set|change|edit) ((la|una|el|un|tu|a|the|your) )?)?(fecha|hora|dia|date|time|day)( (y|and|&) ((la|una|the|a) )?(hora|time))?( (de|para|for|of) ((la|tu|the|your) )?(publicacion|programacion|post|reel))?$|^(calendario|calendar|(date|time) picker)$/
-const SECURITY_NOTICE =
-  /captcha|no soy un robot|not a robot|(control|comprobacion|verificacion) de seguridad|security check|confirma(r)? (tu|que|la) (identidad|eres|cuenta)|confirm (your identity|it.s you)|verify your (identity|account)|verifica(r)? tu (identidad|cuenta)|two-factor|en dos pasos|codigo de (verificacion|seguridad|inicio)|(security|verification|login) code|unusual (activity|login)|actividad (inusual|sospechosa)|automated behavio|comportamiento automatizado|temporarily (blocked|restricted)|bloque(o|ado|ada) temporal/
 const FAILED_TEXT =
   /\b(error|fallo|failed|no se pudo|no se ha podido|no pudimos|couldn.t|could not|wasn.t|not published|no se public|problema|problem|intentalo|try again|salio mal|went wrong)\b/
 const PENDING_TEXT =
@@ -157,9 +156,7 @@ export function hasSecurityNotice(page: UntrustedPageSnapshot, caption: string):
   const said = (page.answered ?? []).map(({ message }) => ({ role: "alert", name: message }))
   return [...page.nodes, ...said].some((node: BrowserSnapshotNode) => {
     const text = normalized(node.name)
-    return (
-      node.role !== "link" && !isField(node) && !own.includes(text) && SECURITY_NOTICE.test(text)
-    )
+    return node.role !== "link" && !isField(node) && !own.includes(text) && isSecurityText(text)
   })
 }
 

@@ -1,16 +1,17 @@
-import type {
-  BackendMessage,
-  BrowserAgentPage,
-  BrowserAgentResult,
-  BrowserCallMessage,
-  BrowserChannelEvent,
-  BrowserOperation,
-  BrowserOperationRefusal,
-  BrowserOperationResult,
-  BrowserOutcome,
-  BrowserPageDialog,
-  BrowserRefusalReason,
-  BrowserSnapshotNode,
+import {
+  type BackendMessage,
+  type BrowserAgentPage,
+  type BrowserAgentResult,
+  type BrowserCallMessage,
+  type BrowserChannelEvent,
+  type BrowserOperation,
+  type BrowserOperationRefusal,
+  type BrowserOperationResult,
+  type BrowserOutcome,
+  type BrowserPageDialog,
+  type BrowserRefusalReason,
+  type BrowserSnapshotNode,
+  parseMetaAddress,
 } from "@aivora/contracts"
 import type { AuditLog } from "./audit-log.ts"
 
@@ -233,12 +234,14 @@ function resultOf(operation: BrowserOperation, value: unknown): BrowserOperation
     const nodes = value.nodes.map(snapshotNodeOf).filter((node) => node !== undefined)
     if (nodes.length !== value.nodes.length) return undefined
     const answered = pageDialogsOf(value.answered)
+    const metaAddress = parseMetaAddress(value.metaAddress)
     return {
       operation,
       url,
       nodes,
       truncated: value.truncated,
       ...(answered.length === 0 ? {} : { answered }),
+      ...(metaAddress === undefined ? {} : { metaAddress }),
     }
   }
   if (operation === "picture") {

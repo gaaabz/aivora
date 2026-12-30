@@ -293,7 +293,14 @@ describe("the tools that work on a snapshot", () => {
     const answered = [{ type: "alert" as const, message: "Hola" }]
     main.answerLast({
       ok: true,
-      result: { operation: "snapshot", url: ALLOWED, nodes: inside, truncated: false, answered },
+      result: {
+        operation: "snapshot",
+        url: ALLOWED,
+        nodes: inside,
+        truncated: false,
+        answered,
+        metaAddress: { pageId: "100000000000001", businessId: "not digits" },
+      },
     })
     expect(expectOk(await pending)).toMatchObject({ page: { nodes: inside, answered } })
   })

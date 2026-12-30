@@ -87,11 +87,12 @@ describe("the publication of a piece", () => {
 })
 
 describe("the publication panel", () => {
-  const view = (publication: Publication) =>
+  const view = (publication: Publication, remote = false) =>
     renderToStaticMarkup(
       createElement(PublicationPanelView, {
         publication,
         stopping: false,
+        remote,
         onStop: vi.fn(),
         onClose: vi.fn(),
       }),
@@ -102,6 +103,27 @@ describe("the publication panel", () => {
     expect(html).toContain("Abrió Meta")
     expect(html).toContain("Detener")
     expect(html).not.toContain("Cerrar")
+  })
+
+  it("says what the job needs from the person", () => {
+    const signIn = view({ ...RUNNING, request: { need: "sign_in" } })
+    expect(signIn).toContain("Inicia sesión en Facebook")
+    expect(signIn).toContain("Detener")
+    const choose: Publication = { ...RUNNING, request: { need: "choose_page" } }
+    expect(view(choose)).toContain("Usar esta página")
+    expect(view(choose, true)).not.toContain("Usar esta página")
+    const confirm = view({
+      ...RUNNING,
+      request: { need: "confirm_page", pageName: "Café Lima", sharedWith: ["Luna"] },
+    })
+    expect(confirm).toContain('value="Café Lima"')
+    expect(confirm).toContain("ya está vinculada a: Luna")
+  })
+
+  it("offers to link the page again", () => {
+    const stopped = { ...RUNNING, status: "stopped", reason: "Otra página." } as const
+    expect(view({ ...stopped, relink: true })).toContain("Vincular la página otra vez")
+    expect(view(stopped)).not.toContain("Vincular la página otra vez")
   })
 
   it("shows the reason at the end", () => {
